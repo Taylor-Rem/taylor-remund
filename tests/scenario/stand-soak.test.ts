@@ -19,7 +19,7 @@ const CRATES = scene.projects ?? [];
 const pl = OPENING_STAND.places[PLACE];
 const TOP: Vec3 = [pl.at[0], pl.at[1] + STAND_STATION_SIZE.h, pl.at[2]];
 const SPOTS: Vec3[] = [[-5.6, 0, 1.6], [-3.4, 0, 1.2], [0.9, 0, 1.4], TOP];
-const SEEN = { set: 0, opened: 0, lifted: 0, liftUndone: 0, second: 0, thrown: 0, undone: 0, resets: 0, sessions: 0 };
+const SEEN = { set: 0, opened: 0, lifted: 0, liftUndone: 0, taken: 0, second: 0, thrown: 0, undone: 0, resets: 0, sessions: 0 };
 
 describe('the opening stand under a random hand', () => {
   test(`${SESSIONS} sessions at ${PLACE}: never open off the stand, never a thing out of its crate`, async () => {
@@ -79,6 +79,17 @@ describe('the opening stand under a random hand', () => {
           // (round two) half the time, a lift-off of an open crate taken back at once: on the stand again, open, looked at
           if (wasOpen && r.next() < 0.5) {
             run(steps(1.5));
+            // (2026-11-26, session 129) the place may be taken: the upper of two crates, carried up on the lower one and
+            // let fall, still rocks on the deck when the lever puts the lower one back there; the physics parts them
+            // (§ E5 rule 9 as built: put back exactly where it was, "the physics separates anything that now overlaps"),
+            // so it is open on the deck (every step's check holds that) but not within a hair of where it stood
+            const taken = CRATES.some((o) => {
+              if (o.crate === c.crate) return false;
+              const q = w.motion(o.crate)!.pose.p;
+              const reach = Math.max(w.halfExtents(o.crate)![0], w.halfExtents(o.crate)![2]) + Math.max(w.halfExtents(c.crate)![0], w.halfExtents(c.crate)![2]);
+              return w.mode(o.crate) === 'free' && Math.abs(q[0] - was[0]) < reach && Math.abs(q[2] - was[2]) < reach && q[1] > TOP[1];
+            });
+            if (taken) SEEN.taken++;
             w.dispatch({ type: 'press', id: 'undo-lever' });
             let undone = false;
             let looked = false;
@@ -93,7 +104,8 @@ describe('the opening stand under a random hand', () => {
               SEEN.liftUndone++;
               const p = w.motion(c.crate)!.pose.p;
               expect(w.setting(c.crate, 'open'), `session ${s}: an undo of ${c.crate}'s lift-off restores it open`).toBe(true);
-              expect(Math.hypot(p[0] - was[0], p[2] - was[2]), `session ${s}: on the stand where it was`).toBeLessThan(0.08);
+              if (!taken) expect(Math.hypot(p[0] - was[0], p[2] - was[2]), `session ${s}: on the stand where it was`).toBeLessThan(0.08);
+              else expect(Math.abs(p[0] - TOP[0]) <= STAND_STATION_SIZE.half[0] && Math.abs(p[2] - TOP[2]) <= STAND_STATION_SIZE.half[1], `session ${s}: on the deck (its place was taken)`).toBe(true);
               expect(looked, `session ${s}: looked at again`).toBe(true);
             }
           }

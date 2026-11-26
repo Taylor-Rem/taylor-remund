@@ -234,6 +234,11 @@ export function createOpeningStand(ctx: SimContext, spec: OpeningStandSpec): Mac
           // never be reported (the lead's run: squared, then shut on the deck for good, the deck-clearing held off by a
           // `falling` that never came down)
           const c = projects.find((x) => x.crate === k.crate);
+          // (2026-11-26, the soak's session 559) and where it now stands is recorded now, under its placing, with the
+          // opening: the world writes a rest only once the crate has lain still a third of a second, and a hand that
+          // took it sooner lifted it off with its durable place still the leaning one it was caught from; the lever then
+          // put it back there, on its side at the deck's edge, and it shut again in the same step
+          if (c) ctx.commit([{ target: c.crate, field: 'location', after: { at: 'rest', pose: { p: to.p, q: to.q } } }], k.cause);
           if (c && ctx.setting(c.crate, 'open') !== true) openHere(c, k.cause);
           caught.delete(k.crate);
         }
