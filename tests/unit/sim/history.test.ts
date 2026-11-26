@@ -282,6 +282,37 @@ describe('history: who is charged (rule 4)', () => {
     L.commit([{ target: 'other', field: 'location', after: AWAY }], 'crew'); // Fetch put a fresh crate down
     expect(L.h.chargeMachine('other')).toBe('crew');
   });
+
+  test('D8: a rest nobody is charged for goes to whoever last placed the part, while that is on the stack; never to the crew', () => {
+    const L = ledger();
+    const ELSEWHERE = { at: 'rest', pose: { p: [1, 0.4, -1], q: [0, 0, 0, 1] } } as const;
+    expect(L.h.chargeKnock('crate')).toBe('system'); // nobody has placed it
+    const t = L.h.open('place', 'crate', L.step);
+    L.commit([{ target: 'crate', field: 'location', after: AWAY }], t);
+    L.tick(steps(HISTORY_TUNING.windowSeconds) + 1); // long after: no window
+    expect(L.h.chargeRest('crate', L.step)).toBe('system'); // what a machine it came to rest in is told: nobody's placing
+    expect(L.h.chargeKnock('crate')).toBe(t); // what its new place is recorded under
+    L.commit([{ target: 'crate', field: 'location', after: ELSEWHERE }], L.h.chargeKnock('crate'));
+    expect(L.h.stack().at(-1)!.entries).toMatchObject([{ target: 'crate', field: 'location', before: HOME, after: ELSEWHERE }]);
+    // so the lever takes the placing back, wherever the part was pushed to since
+    const out = L.h.undo({ by: 'lever' }, L.step);
+    expect(out).toMatchObject({ ok: true, undone: { kept: [], restores: [{ target: 'crate', field: 'location', from: ELSEWHERE, to: HOME }] } });
+    expect(L.store.get('crate', 'location')).toEqual(HOME);
+    expect(L.h.chargeKnock('crate')).toBe('system'); // its placing is gone
+    // a part the crew put down and something then pushed: the system's, not the crew's (rule 5 would refuse the crew a
+    // part the visitor has touched, and a rest must commit)
+    L.commit([{ target: 'other', field: 'location', after: AWAY }], 'crew');
+    expect(L.h.chargeKnock('other')).toBe('system');
+    // a placing that has been forgotten (rule 14) is settled: the system's again
+    const old = L.h.open('place', 'other', L.step);
+    L.commit([{ target: 'other', field: 'location', after: HOME }], old);
+    for (let i = 0; i < HISTORY_TUNING.depth; i++) {
+      const n = L.h.open('turn', 'belt', L.step);
+      L.commit([{ target: 'belt', field: 'speed', after: 2 + i }], n);
+    }
+    expect(L.store.writer('other', 'location')).toBe('settled');
+    expect(L.h.chargeKnock('other')).toBe('system');
+  });
 });
 
 describe('history: single writers (rule 5) and the Button (rule 13)', () => {

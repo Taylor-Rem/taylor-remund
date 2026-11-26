@@ -1079,7 +1079,8 @@ export function createWorld(opts: WorldOptions): World {
         lastChuteRelease = l.chuteAt;
         continue;
       }
-      const cause = history.chargeRest(l.id, clock.step, l.chargeTo);
+      const given = l.chargeTo;
+      const cause = history.chargeRest(l.id, clock.step, given);
       l.chargeTo = null;
       // § B1 law 2, in one place: whatever comes to rest in a mouth is offered to its machine
       const mouth = mouths.find((m) => inMouth(m, st.pose.p));
@@ -1112,7 +1113,11 @@ export function createWorld(opts: WorldOptions): World {
       }
       const loc = store.get(l.id, 'location') as Location;
       const same = loc.at === 'rest' && dist(loc.pose.p, st.pose.p) < T.restSame && qangle(loc.pose.q, st.pose.q) < T.restSameAngle;
-      if (!same) commit([{ target: l.id, field: 'location', after: { at: 'rest', pose: st.pose } }], cause);
+      // § E5 rule 4, D8 (sim/history.ts): a rest nobody is charged for (a crew member's body walked into it, it slid)
+      // is recorded under the transaction that last placed the part, while that is on the stack, so the lever can
+      // still take the placing back. (The machine it came to rest in, above, was told `system`: nobody's placing.)
+      const charged = cause === 'system' && given === null ? history.chargeKnock(l.id) : cause;
+      if (!same) commit([{ target: l.id, field: 'location', after: { at: 'rest', pose: st.pose } }], charged);
       emit({ type: 'part.rested', id: l.id });
     }
   }
