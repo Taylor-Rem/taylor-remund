@@ -313,6 +313,28 @@ describe('history: who is charged (rule 4)', () => {
     expect(L.store.writer('other', 'location')).toBe('settled');
     expect(L.h.chargeKnock('other')).toBe('system');
   });
+
+  // (2026-11-30, the independent review of D8) inside the Button's bracket nothing is admitted, whoever it is charged
+  // to: a knock there is refused as the system's rest always was, the placing stays the field's writer, and the lever
+  // takes it back afterwards from the value it wrote.
+  test('D8 while a rung is bracketed: a knock is refused like any write, and the placing is still the lever\'s after', () => {
+    const L = ledger();
+    const ELSEWHERE = { at: 'rest', pose: { p: [1, 0.4, -1], q: [0, 0, 0, 1] } } as const;
+    const t = L.h.open('place', 'crate', L.step);
+    L.commit([{ target: 'crate', field: 'location', after: AWAY }], t);
+    L.tick(steps(HISTORY_TUNING.windowSeconds) + 1);
+    L.h.bracket(true);
+    expect(L.h.chargeKnock('crate')).toBe(t);
+    const r = L.commit([{ target: 'crate', field: 'location', after: ELSEWHERE }], L.h.chargeKnock('crate'));
+    expect(r.effects).toEqual([]);
+    expect(r.refused).toHaveLength(1);
+    expect(L.store.get('crate', 'location')).toEqual(AWAY);
+    expect(L.store.writer('crate', 'location')).toBe(t);
+    L.h.bracket(false);
+    expect(L.h.stack().at(-1)!.entries).toMatchObject([{ target: 'crate', field: 'location', before: HOME, after: AWAY }]);
+    expect(L.h.undo({ by: 'lever' }, L.step)).toMatchObject({ ok: true, undone: { kept: [], restores: [{ target: 'crate', field: 'location', from: AWAY, to: HOME }] } });
+    expect(L.store.get('crate', 'location')).toEqual(HOME);
+  });
 });
 
 describe('history: single writers (rule 5) and the Button (rule 13)', () => {

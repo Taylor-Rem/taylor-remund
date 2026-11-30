@@ -1552,8 +1552,10 @@ its place in `src/workshop/sim/history.ts`.*
 *Amended 2026-11-26 (rule 4; `history.ts` D8).* A part that comes to rest
 somewhere new with nobody charged for it (no window holds it and the world
 gave it no cause: a crew member's body walked into it, it slid, its window
-timed out) is charged as a machine's effect on it is and as the chute's
-return is: to the transaction that last placed it, while that transaction
+timed out, or a machine let it go with no cause of its own: the belt's and
+the dock's drop when their work is cut short, a shipment the dock was
+refused and set down at its door) is charged as a machine's effect on it is
+and as the chute's return is: to the transaction that last placed it, while that transaction
 is on the stack; otherwise to `system`. The machine a part comes to rest
 *in* is still told `system`: a knock is nobody's placing, so the opening
 stand still sets a crate knocked onto its deck down beside itself, shut.
@@ -1565,8 +1567,32 @@ pulled; Revert's card said someone had moved that since, and the crate
 opened where it lay and shut again in the same step, because its lid was
 still the transaction's to restore and its place was not. Now the crate
 goes back on the stand, open. What still says "someone has moved that
-since": a part the crew or a machine moved on purpose (Fetch back up the
-chute by himself; a crate the stand set aside).
+since": a part moved in the crew's or the system's own name (Fetch back up
+the chute by himself; a crate the stand set aside to keep its deck clear).
+A machine's move made as the effect of a placing is charged to that placing
+(rule 4) and goes back with it.
+
+*Reviewed 2026-11-30.* The three undo fixes of 2026-11-26 and 2026-11-30
+(D8; the stand recording a squared-up crate's place; rule 9's put-back into
+a machine's mouth) were written and merged by one session, then read by a
+reviewer that had not written them: pass, nothing blocking. It ran the
+whole suite and the stand's soak (600 sessions, none failing) and switched
+each fix off in turn to see its test fail. What it found and what was done:
+the two sentences above were corrected (D8 also covers a part a machine
+lets go with no cause; a machine's move goes back with its placing); tests
+were added for D8 inside the Button's bracket (refused like any write; the
+placing is still the lever's afterwards) and for the lever pulled in the
+one step between a crate coming to rest askew on the stand and the stand
+squaring it (nothing is opened for a placing that is gone; a crate that
+stood open there is back as it stood). Its worry that a crate put back at
+the stand's record could be left a hair above the deck does not happen: it
+is put back awake and settles, and a test holds that. Still open, under
+rule 9: a part put back into the platen's mouth while the platen holds
+another (one that reached it by a knock or the crew after the action being
+undone) is left on the same drop point with its place still saying it is
+in the platen. It is rare, and it waits for "the nearest free spot". In the
+stand's soak, about one lift-off taken back in twenty-five finds another
+crate on the deck and is checked only for "open, on the deck".
 
 **What the tests hold** (§ E8). History tests run against stand-in
 machines with scripted rest events in place of physics, so every one is

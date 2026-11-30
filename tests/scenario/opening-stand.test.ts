@@ -436,7 +436,75 @@ describe('the opening stand (at the centre)', () => {
     expect(isOpen(w, 'crate-3'), 'open again').toBe(true);
     const p = w.motion('crate-3')!.pose.p;
     expect(Math.hypot(p[0] - top('centre')[0], p[2] - top('centre')[2]), 'on the middle of the deck').toBeLessThan(0.05);
+    // (2026-11-30, the review asked whether it could be left the hair above the deck that the stand lets a squared
+    // crate go from, which is what its record says until its rest is written) and it stands on the deck: put back, it
+    // is awake, settles, and its rest is written
+    expect(Math.abs(p[1] - (top('centre')[1] + w.halfExtents('crate-3')![1])), 'standing on the deck, not a hair above it').toBeLessThan(0.004);
     expect(ev.some((e) => e.type === 'crate.shut'), 'it does not clap shut again').toBe(false);
+    w.dispose();
+  }, 60_000);
+
+  // (2026-11-30, the independent review of the stand's recording) the one step between a crate coming to rest askew
+  // (the stand has caught it, to square it up next step) and the squaring. The lever pulled in that step takes the
+  // placing back; the catch that was made under it must then do nothing in that placing's name. Two cases: the crate
+  // came from elsewhere (it is gone from the deck), and the crate stood open on the deck before (it is back there).
+  const untilAskew = (w: World, t: Tape, id: Id): boolean => {
+    for (let i = 0; i < 300; i++) {
+      t.run(1);
+      const l = w.part(id)!.location;
+      if (l.at !== 'rest') continue;
+      const off = Math.hypot(l.pose.p[0] - top('centre')[0], l.pose.p[2] - top('centre')[2]);
+      if (off > 0.05 && off < DX + 0.4 && l.pose.p[1] > top('centre')[1]) return true;
+    }
+    return false;
+  };
+
+  test('the lever pulled in the step before the stand squares a crate up: the crate goes back where it came from, shut, and nothing is opened for a placing that is gone', async () => {
+    const w = await benchWorld('st-edge-undo', { scene });
+    const t = tape(w);
+    settle(t, 60);
+    const was = w.motion('crate-3')!.pose.p;
+    letGo(w, t, 'crate-3', DX - w.halfExtents('crate-3')![0] + 0.1, 0, 0.12);
+    expect(untilAskew(w, t, 'crate-3'), 'it came to rest over the edge, caught and not yet squared').toBe(true);
+    expect(isOpen(w, 'crate-3')).toBe(false);
+    w.dispatch({ type: 'undo' });
+    const ev = settle(t, 150);
+    expect(ev.some((e) => e.type === 'undone')).toBe(true);
+    expect(ev.some((e) => e.type === 'crate.opened'), 'nothing opens').toBe(false);
+    expect(isOpen(w, 'crate-3')).toBe(false);
+    expect(w.mode('crate-3')).toBe('free');
+    const now = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(now[0] - was[0], now[2] - was[2]), 'back where it came from').toBeLessThan(0.05);
+    const loc = w.part('crate-3')!.location;
+    expect(loc.at).toBe('rest');
+    if (loc.at === 'rest') expect(Math.hypot(loc.pose.p[0] - now[0], loc.pose.p[1] - now[1], loc.pose.p[2] - now[2]), 'its record is where its body is').toBeLessThan(0.03);
+    expect(w.machine(OPENING_STAND.unit)).toMatchObject({ crate: null });
+    w.dispose();
+  }, 60_000);
+
+  test('the same step, for a crate that stood open on the stand and was set down on it again askew: it is back as it stood, open, its record where its body is', async () => {
+    const w = await benchWorld('st-edge-undo-on', { scene });
+    const t = tape(w);
+    settle(t, 60);
+    putOn(w, t, 'crate-3', top('centre'));
+    settle(t);
+    expect(isOpen(w, 'crate-3')).toBe(true);
+    const stood = w.motion('crate-3')!.pose.p;
+    letGo(w, t, 'crate-3', DX - w.halfExtents('crate-3')![0] + 0.1, 0, 0.12);
+    expect(untilAskew(w, t, 'crate-3'), 'it came to rest over the edge, caught and not yet squared').toBe(true);
+    expect(isOpen(w, 'crate-3'), 'shut by the lift').toBe(false);
+    w.dispatch({ type: 'undo' });
+    const ev = settle(t, 150);
+    expect(ev.some((e) => e.type === 'undone')).toBe(true);
+    expect(isOpen(w, 'crate-3'), 'open again').toBe(true);
+    expect(ev.some((e) => e.type === 'crate.shut'), 'it does not clap shut').toBe(false);
+    expect(w.mode('crate-3')).toBe('free');
+    const now = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(now[0] - stood[0], now[2] - stood[2]), 'where it stood').toBeLessThan(0.03);
+    const loc = w.part('crate-3')!.location;
+    expect(loc.at).toBe('rest');
+    if (loc.at === 'rest') expect(Math.hypot(loc.pose.p[0] - now[0], loc.pose.p[1] - now[1], loc.pose.p[2] - now[2]), 'its record is where its body is').toBeLessThan(0.03);
+    expect(w.machine(OPENING_STAND.unit)).toMatchObject({ crate: 'crate-3' });
     w.dispose();
   }, 60_000);
 });
