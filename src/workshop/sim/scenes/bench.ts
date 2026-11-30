@@ -1094,6 +1094,8 @@ export const WORKSTATION = {
   handwheel: 'ws-handwheel',
   lever: 'ws-lever',
   eject: 'ws-eject',
+  /** (Plan L3, H4) What the page looks at when the crate docks: the fixture on the bed (a pick target the view registers, never pressed). */
+  look: 'ws-look',
   /**
    * The collar's top (where a crate is set down to dock) and the well's floor under it (where a docked crate sits).
    * (Plan L3, H5: the headstock 0.25 lower and 0.1 narrower each way, 1.24 x 1.28 and 1.35 high: a docked large crate,
@@ -1189,6 +1191,7 @@ export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly Fi
         handwheel: { id: W.handwheel, name: 'name.workstation.handwheel' },
         lever: { id: W.lever, name: 'name.workstation.lever' },
         eject: { id: W.eject, name: 'name.workstation.eject' },
+        look: W.look,
         fixtures,
       }),
     ],

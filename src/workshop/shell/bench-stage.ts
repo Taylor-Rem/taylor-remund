@@ -213,7 +213,7 @@ export function benchGlue(o: BenchGlueOptions): BenchGlue {
       const scene0s = standOn ? withOpeningStand(scene00, atC ? 'c' : 'centre', dq?.get('things') === 'loose' ? 'loose' : 'fixed', atC ? TABLE_SIZE : STAND_STATION_SIZE) : scene00;
       // (plan L2, a prototype, development only: `?work=1`) the workstation and the ledger's fixture (plan L1's switch)
       const scene0 = import.meta.env.DEV && dq?.get('work') === '1' ? withWorkstation(scene0s) : scene0s;
-      bench = await loadBench({ scene: dq?.get('standin') === '1' ? withStandIn(scene0) : scene0,seed: o.seed, room: withRoom, ...(o.crewScale ? { crewScale: o.crewScale } : {}), ...(o.seat !== undefined ? { seat: o.seat } : {}) });
+      bench = await loadBench({ scene: dq?.get('standin') === '1' ? withStandIn(scene0) : scene0, seed: o.seed, room: withRoom, ...(o.crewScale ? { crewScale: o.crewScale } : {}), ...(o.seat !== undefined ? { seat: o.seat } : {}) });
       return bench;
     },
     get bench() {

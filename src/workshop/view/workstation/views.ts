@@ -39,7 +39,8 @@ import type { Id, LedgerFixtureView, Pose, SimEvent, Vec3, WorkstationView, Worl
 import type { Frame, StationView, StationViewFactory, ViewContext } from '../types.ts';
 import type { BenchKit } from '../bench/station.ts';
 import { LEDGER_FIXTURE, LEDGER_FIXTURE_SPEC, LEDGER_MONTHS, LEDGER_RAIL, WORKSTATION, bedGeometry, boardOfView, destination, ledgerLayout, type Destination } from '../../sim/index.ts';
-import { CHUCK, LIFT, PORT, WELL, bedFrame, workstation as machinePiece } from '../kit/pieces/workstation/machine.ts';
+import { CHUCK, LIFT, PORT, TRAY, WELL, bedFrame, workstation as machinePiece } from '../kit/pieces/workstation/machine.ts';
+const TRAY_T = TRAY.t;
 import { LEDGER_DIMS, TOKEN, ledgerFixture, ledgerToken, ledgerTrays } from '../kit/pieces/workstation/fixture.ts';
 import { setTo, slide, turn } from '../kit/pieces/workstation/common.ts';
 import { splitStatic } from '../stations/set.ts';
@@ -61,8 +62,8 @@ const LEVER = { rest: 0.45, pulled: -0.55 } as const;
 const EJECT_OUT = 0.06;
 /** How far the train is drawn back into the headstock when it is in (from the bounced tray's place to inside the port). */
 const TRAIN = F.bounced.x + LEDGER_DIMS.bounceW / 2 - PORT.x + 0.02;
-/** A point inside the well (out of sight under the collar): where a token comes from and goes home to while the crate is in it. */
-const IN_WELL: Vec3 = [WELL.x, 1.1, WELL.z];
+/** A point inside the docked crate (L3: it stands proud of the collar; out of sight in its body): where a token comes from and goes home to while the crate is in. */
+const IN_WELL: Vec3 = [WELL.x, 1.25, WELL.z];
 /** The bed's face, both ways: the simulation's own (`bedGeometry`). */
 const BED = bedGeometry(W.bed);
 const onBed = (x: number, s: number, out = 0): Pose => BED.bed(x, s, out);
@@ -160,6 +161,13 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
     };
     mouthAt(W.chuck, [WELL.x, CHUCK.top, WELL.z], new Box3(new Vector3(-CHUCK.out, -0.12, -CHUCK.out), new Vector3(CHUCK.out, 0.08, CHUCK.out)));
     mouthAt(W.funnelMouth, W.funnel.c, new Box3(new Vector3(-W.funnel.r, -0.12, -W.funnel.r), new Vector3(W.funnel.r, 0.22, W.funnel.r)));
+    // (L3, H4) what the page looks at when the crate docks: the fixture's trays and the rail behind them (never pressed)
+    {
+      const g = new Group();
+      g.name = 'ws-look';
+      root.add(g);
+      ctx.pickable(W.look, g, { box: new Box3(new Vector3(F.trays[0]! - 0.17, 0.85, -0.97), new Vector3(F.bounced.x + 0.14, 1.42, -0.2)), pad: 0, active: () => false });
+    }
 
     const show = sh.show;
     let overlay: PartsOverlay | null = null;
@@ -241,13 +249,15 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
         // open for a crate brought over it or on its way in or out; clamped on it as it goes down; nearly shut over it in
         // the well (a crate is in there: the trays on the bed say whose); shut on an empty well
         const sinking = show.crate !== null && inWell;
-        const irisGoal = heldCrate || (show.crate !== null && !inWell) ? CHUCK.open : sinking ? CHUCK.clampL : docked || inWell ? CHUCK.clampS : CHUCK.shut;
+        // (L3: a docked crate stands proud of the collar: the iris stays clamped round it)
+        const irisGoal = heldCrate || (show.crate !== null && !inWell) ? CHUCK.open : sinking || docked || inWell ? CHUCK.clampL : CHUCK.shut;
         show.iris = show.iris === null || sh.snap ? irisGoal : show.iris + (irisGoal - show.iris) * (1 - Math.exp(-WS_FEEL.irisRate * dt));
         for (const b of blades) if (b) turn(b, 'y', show.iris);
         if (lift) {
           // the lift's plate under the crate's foot while the crate is in the well; up at the collar otherwise
           const bottom = inWell && crateP ? crateP[1] - crateHalf : LIFT.up;
-          slide(lift, [0, 1, 0], Math.max(LIFT.down - LIFT.up, Math.min(0, bottom - LIFT.up)));
+          show.lift = Math.max(LIFT.down - LIFT.up, Math.min(0, bottom - LIFT.up));
+          slide(lift, [0, 1, 0], show.lift);
         }
 
         // ── the carriage and its handwheel ──
@@ -311,6 +321,20 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     root.add(fobj);
     const specs = ledgerTrays(L);
     const trays = specs.map((s) => ({ spec: s, o: fobj.getObjectByName(s.id) ?? null }));
+    // (L3, H3) each cup, and the bounced cup, a tap target for a held token (the scene's mouths: the boot makes a mouth a
+    // target only while something is held): riding its tray (a bone; a tray in its crate is scaled to nothing)
+    for (const t of trays) {
+      if (!t.o) continue;
+      const at = (id: string, s: number, r: number): void => {
+        const g = new Group();
+        g.name = `ws-mouth:${id}`;
+        g.position.set(0, TRAY_T, s);
+        t.o!.add(g);
+        ctx.pickable(id, g, { box: new Box3(new Vector3(-r, 0, -r), new Vector3(r, 0.09, r)), pad: 0.01 });
+      };
+      if (t.spec.month === null) at(W.bouncedMouth, F.bounced.s, LEDGER_DIMS.bounceR + 0.01);
+      else F.ranks.forEach((s, r) => at(`${W.cupMouth}-${t.spec.month}-${r}`, s, LEDGER_DIMS.cupR + 0.005));
+    }
     const flags = Array.from({ length: LEDGER_MONTHS }, (_, m) => fobj.getObjectByName(`ledger-m${m}-flag`) ?? null);
     const lamps = Array.from({ length: LEDGER_MONTHS }, (_, m) => ({ lit: fobj.getObjectByName(`ledger-m${m}-lamp-lit`) ?? null, red: fobj.getObjectByName(`ledger-m${m}-lamp-red`) ?? null, off: fobj.getObjectByName(`ledger-m${m}-lamp-unlit`) ?? null }));
     // tokens flying home into their crate (out of the world: the parts view no longer draws them): one per token
@@ -358,6 +382,13 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
       ghost: ghostAt,
       flights: show.flights.size,
       crate: show.crate !== null,
+      // (review 3 item 5) the machine's half: the iris, the lift, the carriage, the lever, the wheel's speed, the crate's trip
+      iris: show.iris === null ? null : Math.round(show.iris * 1000) / 1000,
+      lift: show.lift === null ? null : Math.round(show.lift * 1000) / 1000,
+      carriage: show.carriage === null ? null : Math.round(show.carriage * 1000) / 1000,
+      lever: show.leverTurn === null ? null : Math.round(show.leverTurn * 1000) / 1000,
+      wheel: Math.round(show.wheel.v * 1000) / 1000,
+      cratePose: sh.draw.get(F.crate)?.p.map((x) => Math.round(x * 1000) / 1000) ?? null,
     });
 
     const view: StationView = {

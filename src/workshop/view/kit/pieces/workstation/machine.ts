@@ -39,11 +39,13 @@ import { DEG, boltAt, counter, rivetAt, rodG, blankTape, type V3 } from './commo
 import { ballLever, drum, funnel, gearG, handwheel, pullHandle, rod, Y_TO_X, Y_TO_Z } from './bits.ts';
 
 /** The headstock (world): its body's extent and its top. */
-export const HS = { x0: -1.52, x1: -0.18, z0: -1.2, z1: 0.2, y0: 0.07, top: 1.62 } as const;
+// (plan L3, H5: 0.25 lower and 0.1 narrower each way than L2's -1.52..-0.18 x -1.2..0.2, top 1.62; the simulation's `WORKSTATION.headstock`)
+export const HS = { x0: -1.47, x1: -0.23, z0: -1.14, z1: 0.14, y0: 0.07, top: 1.37 } as const;
 /** The well: middle (x, z) and radius; its floor. */
-export const WELL = { x: -0.85, z: -0.5, r: 0.575, floor: 0.08 } as const;
+/** (L3: the floor raised so a docked large crate, 0.8 tall, stands with its top third proud of the collar: `WORKSTATION.well`) */
+export const WELL = { x: -0.85, z: -0.5, r: 0.575, floor: 0.878 } as const;
 /** The chuck: the collar's outer radius and top; the iris (pivot radius, blade length; angles open / clamped on each crate size / shut). */
-export const CHUCK = { out: 0.66, top: HS.top + 0.05, pivotR: 0.615, blade: 0.5, open: 70 * DEG, clampL: 44 * DEG, clampM: 31 * DEG, clampS: 22 * DEG, shut: 8 * DEG, gearR: 0.68 } as const;
+export const CHUCK = { out: 0.61, top: HS.top + 0.05, pivotR: 0.59, blade: 0.48, open: 70 * DEG, clampL: 44 * DEG, clampM: 31 * DEG, clampS: 22 * DEG, shut: 8 * DEG, gearR: 0.63 } as const;
 /** The lift's plate: up (a crate set in the chuck stands with its foot at the collar's top) and down (sunk to the floor). */
 export const LIFT = { up: CHUCK.top + 0.005, down: WELL.floor + 0.012 } as const;
 
@@ -71,12 +73,13 @@ export const SCREW = { y: 1.33, z: -0.98, r: 0.045, x0: -0.2, x1: 1.9 } as const
 /** The tailstock's body (world). */
 export const TAIL = { x0: 1.94, x1: 2.38, z0: -1.04, z1: -0.16, top: 1.38 } as const;
 /**
- * THE WHEEL (plan L2's P1): its middle and radius, and where its bracket's foot is bolted to the headstock's back. Its
- * rim's foot stands at 1.42, over Revert (1.34 high) on its track behind the machine; its top at 2.94 stays under the
- * switchboard's jacks from the opening view (the jacks' faces at y 1.46 on the board; at the camera's 33 degrees a point
- * at z -1.36 hides the board's face at its own height less 1.88). W4's: r 1.06 at y 2.38 on a pedestal at z -1.8.
+ * THE WHEEL: its middle and radius, and where its bracket's foot is bolted to the headstock's back. Plan L3, H5 (the
+ * owner: "the wheel which could also be smaller ... it covers up the switchboard a bit"): radius 0.5 (L2: 0.76; W4:
+ * 1.06), its middle at 1.93 (L2: 2.18) and 0.17 behind the headstock's back, so its rim's foot stands at 1.43, over Revert
+ * (1.34 high) on its track behind the machine, and its top at 2.43 stays under the switchboard's desk top from the
+ * opening view (at the camera's 33 degrees a point at z -1.31 hides the board at its own height less 1.94).
  */
-export const WHEEL = { c: [-0.85, 2.18, -1.36] as const, r: 0.76, bracketFoot: 1.3 } as const;
+export const WHEEL = { c: [-0.85, 1.93, -1.31] as const, r: 0.5, bracketFoot: 1.1 } as const;
 /** (W3's face flywheel, left out by the wheel: its place still sets the maker's plate and an oil cup on the face.) */
 export const FLY = { x: -1.12, y: 0.98, r: 0.3, z: 0.2 } as const;
 export const MOTOR = { x: -1.12, y: 0.3 } as const;
@@ -156,8 +159,8 @@ export function workstation(o: KitOptions = {}): Piece {
       const cap: Array<[number, number]> = [[HS.x0 - 0.016, HS.z0 - 0.016], [HS.x1 + 0.016, HS.z0 - 0.016], [HS.x1 + 0.016, HS.z1 + 0.016], [HS.x0 - 0.016, HS.z1 + 0.016]];
       add(part('steel', transform(extrude(cap, 0.05, { axis: 'y', radius: 0.095, bevel: 0.02, holes: [bore], holeRadius: 0, detail, segs: 2 }), T(0, HS.top - 0.15, 0)), 'teal-panel', { seed: seed + 39, shade: 0.9 }));
       add(part('steel', bevelBox({ min: [-0.845, HS.y0 + 0.35, HS.z1 - 0.01], max: [-0.795, HS.top - 0.16, HS.z1 + 0.03], c: 0.014, omit: ['nz'] }), 'teal-panel', { seed: seed + 140, shade: 1.0 }));
-      add(setFinish(part('brass', bevelBox({ min: [-1.36, 1.33, HS.z1 - 0.002], max: [-0.92, 1.43, HS.z1 + 0.012], c: 0.006, wear: 0.8 }), 'brass', { seed: seed + 141, warm: 0.04 }), 0.55));
-      for (const [x, y] of [[-1.34, 1.35], [-0.94, 1.35], [-1.34, 1.41], [-0.94, 1.41]] as const) b.small(() => [rivetAt([x, y, HS.z1 + 0.012], [0, 0, 1], 0.008, seed + 142)]);
+      add(setFinish(part('brass', bevelBox({ min: [-1.33, HS.top - 0.29, HS.z1 - 0.002], max: [-0.92, HS.top - 0.19, HS.z1 + 0.012], c: 0.006, wear: 0.8 }), 'brass', { seed: seed + 141, warm: 0.04 }), 0.55));
+      for (const [x, y] of [[-1.31, HS.top - 0.27], [-0.94, HS.top - 0.27], [-1.31, HS.top - 0.21], [-0.94, HS.top - 0.21]] as const) b.small(() => [rivetAt([x, y, HS.z1 + 0.012], [0, 0, 1], 0.008, seed + 142)]);
       // the door on the left end: a plate proud of the casting, bolts round it, two hinge knuckles, a brass knob
       const dx = HS.x0 - 0.012;
       add(part('steel', bevelBox({ min: [dx, 0.5, -0.82], max: [HS.x0 + 0.01, 1.28, -0.18], c: 0.016, omit: ['px'] }), 'teal-panel', { seed: seed + 143, shade: 0.9 }));
@@ -447,19 +450,21 @@ export function workstation(o: KitOptions = {}): Piece {
     add(setFinish(part('metal', rodG([c[0], c[1], zb - 0.06], [c[0], c[1], c[2] - 0.16], 0.04, 12), 'steel', { seed: seed + 503 }), 0.6));
     // the wheel itself (node `flywheel`, turns about its own Z): a heavy cast rim with a brass tyre, six curved spokes, the hub
     const w = b.node('flywheel', T(c[0], c[1], c[2]));
-    const rim = lathe(profile(r - 0.085, -0.06).to(r, -0.06, { fillet: 0.018, segs: 2 }).to(r + 0.008, 0).to(r, 0.06, { fillet: 0.018, segs: 2 }).to(r - 0.085, 0.06, { fillet: 0.01, segs: 1 }).to(r - 0.1, 0).close(), { segs: 64, support: false });
+    // (L3: its sections in proportion to its radius: L2's numbers were for 0.76)
+    const k = r / 0.76;
+    const rim = lathe(profile(r - 0.085 * k, -0.06 * k).to(r, -0.06 * k, { fillet: 0.018 * k, segs: 2 }).to(r + 0.008 * k, 0).to(r, 0.06 * k, { fillet: 0.018 * k, segs: 2 }).to(r - 0.085 * k, 0.06 * k, { fillet: 0.01 * k, segs: 1 }).to(r - 0.1 * k, 0).close(), { segs: 64, support: false });
     w.add(cast(transform(rim, Y_TO_Z), 504, 1.02));
-    w.add(brass(transform(ridgedBand(r + 0.01, 0.075, 84, 0.005), chain(Y_TO_Z, T(0, -0.0375, 0))), 505, 0.4));
+    w.add(brass(transform(ridgedBand(r + 0.01 * k, 0.075 * k, 84, 0.005 * k), chain(Y_TO_Z, T(0, -0.0375 * k, 0))), 505, 0.4));
     for (let k = 0; k < 6; k++) {
       const a0 = (k / 6) * Math.PI * 2 + 0.25;
       const pts: Vector3[] = [];
-      for (let i = 0; i <= 8; i++) { const t = i / 8; const rr = 0.13 + t * (r - 0.21); const a = a0 + Math.sin(t * Math.PI) * 0.22; pts.push(new Vector3(Math.cos(a) * rr, Math.sin(a) * rr, 0)); }
-      w.add(cast(sweep({ points: pts }, { radius: 0.042, taper: (t) => 1.15 - 0.45 * t, segs: 10, ends: 'flat' }), 506 + k, 0.98));
+      for (let i = 0; i <= 8; i++) { const t = i / 8; const rr = 0.13 * k + t * (r - 0.21 * k); const a = a0 + Math.sin(t * Math.PI) * 0.22; pts.push(new Vector3(Math.cos(a) * rr, Math.sin(a) * rr, 0)); }
+      w.add(cast(sweep({ points: pts }, { radius: 0.042 * k, taper: (t) => 1.15 - 0.45 * t, segs: 10, ends: 'flat' }), 506 + k, 0.98));
     }
-    w.add(cast(transform(drum(0.17, -0.085, 0.085, 0.025, 24), Y_TO_Z), 512, 1.06));
-    w.add(brass(transform(drum(0.085, 0.085, 0.14, 0.018, 18), Y_TO_Z), 513));
+    w.add(cast(transform(drum(0.17 * k, -0.085 * k, 0.085 * k, 0.025 * k, 24), Y_TO_Z), 512, 1.06));
+    w.add(brass(transform(drum(0.085 * k, 0.085 * k, 0.14 * k, 0.018 * k, 18), Y_TO_Z), 513));
     // a balance weight cast into the rim between two spokes (it shows the wheel turning, even slowly)
-    w.add(cast(transform(bevelBox({ min: [-0.07, r - 0.16, -0.05], max: [0.07, r - 0.085, 0.05], c: 0.02 }), new Matrix4().makeRotationZ(0.25 + Math.PI / 6)), 514, 0.9));
+    w.add(cast(transform(bevelBox({ min: [-0.07 * k, r - 0.16 * k, -0.05 * k], max: [0.07 * k, r - 0.085 * k, 0.05 * k], c: 0.02 * k }), new Matrix4().makeRotationZ(0.25 + Math.PI / 6)), 514, 0.9));
   }
 
   b.socket('crate', T(WELL.x, LIFT.up, WELL.z));

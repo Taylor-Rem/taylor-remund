@@ -90,6 +90,8 @@ export interface WorkstationSpec {
   readonly rail: { readonly from: Vec3; readonly to: Vec3 };
   /** The carriage's stops (the most any fixture may have). */
   readonly stops: number;
+  /** (Plan L3, H4) What the page is asked to look at when a crate docks, and to look back from when it is ejected (the view registers it as a pick target never pressed: its box the fixture on the bed; sim/machines/crates.ts "Asking for the camera"). */
+  readonly look?: Id;
   readonly handwheel: { readonly id: Id; readonly name: string };
   readonly lever: { readonly id: Id; readonly name: string };
   readonly eject: { readonly id: Id; readonly name: string };
@@ -283,6 +285,8 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     ctx.drive(f.crate, seatOf(f.crate), true);
     outNow = f;
     ctx.emit({ type: 'workstation.docked', id: spec.id, crate: f.crate, fixture: f.id, how });
+    // (L3, H4) a docking by a hand asks the page to look at the fixture, as an opening crate asks for its card
+    if (how === 'dock' && spec.look !== undefined) ctx.emit({ type: 'look', target: spec.look });
     const run = f.arrive(how, cause);
     if (run) {
       if (how === 'dock' && !current) setRun('running', f, run, cause, 0);
@@ -405,6 +409,8 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     if (current) setRun('idle', 'eject');
     lamp.used();
     unseat('eject');
+    // (L3, H4) and the page looks back to where it was, if the look still holds the camera
+    if (spec.look !== undefined) ctx.emit({ type: 'look.back', target: spec.look });
     // the crate out of the machine's hands, set down in front of it (its place is already written there, under the press)
     held = null;
     ctx.drive(f.crate, frontOf(f.crate), true);

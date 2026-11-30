@@ -51,7 +51,8 @@ export interface LedgerLayout {
 }
 
 /** The cups (outer radius, height), the bounced cup's, the flag, the lamp, the pips (all in a tray's own frame). */
-export const LEDGER_DIMS = { cupR: 0.058, cupH: 0.03, cupWall: 0.007, bounceR: 0.082, bounceH: 0.06, flag: { x: 0.11, s: 0.0, arm: 0.11, star: 0.04 }, lamp: { x: -0.088, s: 0.072, r: 0.03 }, pips: { x: 0.0, s: 0.075, dx: 0.022 }, bounceW: 0.24 } as const;
+/** (Plan L3, H4: cups 0.14 across for tokens 0.116 across; L2: 0.116 and 0.09) */
+export const LEDGER_DIMS = { cupR: 0.07, cupH: 0.03, cupWall: 0.007, bounceR: 0.09, bounceH: 0.07, flag: { x: 0.11, s: 0.0, arm: 0.11, star: 0.04 }, lamp: { x: -0.088, s: 0.072, r: 0.03 }, pips: { x: 0.0, s: 0.075, dx: 0.022 }, bounceW: 0.24 } as const;
 
 export function ledgerTrays(L: LedgerLayout): TraySpec[] {
   return [{ id: 'ledger-bounce', month: null, x: L.bounced.x, w: LEDGER_DIMS.bounceW }, ...[3, 2, 1, 0].map((m) => ({ id: `ledger-m${m}`, month: m, x: L.trays[m]!, w: TRAY.w }))];
@@ -115,8 +116,8 @@ export function ledgerFixture(L: LedgerLayout, o: { seed?: number } = {}): Piece
   return b.build();
 }
 
-/** The token's coin: radius, thickness (the simulation's half extents: 0.045 across, 0.008 up). */
-export const TOKEN = { r: 0.044, t: 0.016 } as const;
+/** The token's coin: radius, thickness (the simulation's half extents, plan L3: 0.058 across, 0.009 up). */
+export const TOKEN = { r: 0.056, t: 0.018 } as const;
 
 /** A payment's token: a milled coin in its tier's metal, its origin at its bottom middle; node `band`, the bounced payment's rubber ring. */
 export function ledgerToken(tier: number, o: { seed?: number } = {}): Piece {
