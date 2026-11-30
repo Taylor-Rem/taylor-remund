@@ -20,7 +20,7 @@ import type { Pose, Vec3 } from '../types.ts';
 import type { FetchRounds, MouthSpec, PartSpec, ProjectCrate, SceneDesc, StaticSpec, UnitFactory } from '../scene.ts';
 import type { SimContext } from '../context.ts';
 import { CRATE_EDGE, defaultHalfExtents } from '../parts.ts';
-import { qyaw } from '../math.ts';
+import { qaxis, qyaw } from '../math.ts';
 import { belt, BELT_FIELDS, BELT_TUNING } from '../machines/belt.ts';
 import { striker } from '../machines/striker.ts';
 import { dock, DOCK_TUNING } from '../machines/dock.ts';
@@ -31,6 +31,9 @@ import { paintDial } from '../machines/paint-dial.ts';
 import { press } from '../machines/press.ts';
 import { toolwall } from '../machines/toolwall.ts';
 import { openingStand } from '../machines/opening-stand.ts';
+import { workstation } from '../machines/workstation.ts';
+import { ledgerFixture, ledgerIds, type LedgerFixtureSpec } from '../machines/ledger-fixture.ts';
+import type { FixtureFactory } from '../machines/shared/fixture.ts';
 import { rampAt, rampDoor, rampLength } from '../ramp.ts';
 import type { RampSpec } from '../ramp.ts';
 import { undoLever } from '../machines/undo-lever.ts';
@@ -1059,3 +1062,115 @@ export function withoutOpeningStand(scene: SceneDesc): SceneDesc {
 
 // (its id stays `bench`: the shipped bench has one stand, at one place)
 bench = OPENING_STAND_ON ? { ...withOpeningStand(BENCH_BASE), id: BENCH_BASE.id } : BENCH_BASE;
+
+// ───────────── plan L1 (2026-11-30): the workstation and its first fixture, the ledger, behind one switch (off) ─────────────
+
+/**
+ * Plan L1, behind one switch (`withWorkstation`; off: neither `bench` nor any scene a page boots has it, and no scene's
+ * id changes): the workstation (sim/machines/workstation.ts), the same machine for every crate, and the ledger's fixture
+ * (sim/machines/ledger-fixture.ts) in the ledger's crate. Simulation only (nothing draws it yet).
+ *
+ * Its numbers are the drawing's (the W3 sketch, branch `worktree-agent-af52a10a9ac437170`,
+ * view/kit/pieces/workstation-w3/machine.ts and fixtures.ts), in world space: the sketch stands the machine at the
+ * bench's origin, in the opening stand's place (its development page takes the stand's pedestal out of the picture).
+ * So the switch moves the opening stand, where the scene has one, to its other place (`c`, between the platen and the
+ * dock): crates without a fixture still open there and nowhere else. The bodies are footprints, not a collider design:
+ * the headstock (the chuck's collar on top at 1.67, its well inside), the bed's block and its slanted face, the
+ * tailstock, the base plate. PROVISIONAL until the machine is drawn for the bench: where an ejected crate is set down
+ * (`front`), where a crate the chuck does not take goes (`aside`), and where what the funnel does not take comes out
+ * (`funnel.out`). (Found while placing it: Revert's track to its park runs along z -1.8, and its body, 0.77 either side,
+ * passes 0.18 into the machine's back; the drawing's next pass settles that.)
+ */
+const WS_TILT = Math.atan2(1.18 - 0.88, -0.28 - -0.8);
+const WS_BED_ORIGIN: Vec3 = [0, 1.18, -0.8];
+/** A point on the bed's face (world): x along the bed, s down its slope from the upper way's top line, out off the face. */
+const wsOnBed = (x: number, s: number, out = 0): Vec3 => [x, WS_BED_ORIGIN[1] + out * Math.cos(WS_TILT) - s * Math.sin(WS_TILT), WS_BED_ORIGIN[2] + out * Math.sin(WS_TILT) + s * Math.cos(WS_TILT)];
+export const WORKSTATION = {
+  unit: 'workstation',
+  station: 'work' as const,
+  chuck: 'ws-chuck',
+  funnelMouth: 'ws-funnel',
+  handwheel: 'ws-handwheel',
+  lever: 'ws-lever',
+  eject: 'ws-eject',
+  /** The collar's top (where a crate is set down to dock) and the well's floor under it (where a docked crate sits). */
+  collar: [-0.85, 1.67, -0.5] as Vec3,
+  well: [-0.85, 0.092, -0.5] as Vec3,
+  headstock: { c: [-0.85, 0.87, -0.5], half: [0.67, 0.8, 0.7] } as Box,
+  base: { c: [0.43, 0.035, -0.49], half: [1.98, 0.035, 0.72] } as Box,
+  bedBlock: { c: [0.87, 0.445, -0.6], half: [1.05, 0.375, 0.33] } as Box,
+  tailstock: { c: [2.16, 0.725, -0.6], half: [0.22, 0.655, 0.44] } as Box,
+  bed: { origin: WS_BED_ORIGIN, tilt: WS_TILT },
+  /** The rail's top (the brass shelf in front of the screw), its first place to its last. */
+  rail: { from: [-0.06, 1.27, -0.88] as Vec3, to: [1.78, 1.27, -0.88] as Vec3 },
+  /** The funnel over the screw's head: its catching volume (middle, radius, height); what it does not take comes out at `out`. */
+  funnel: { c: [0.02, 1.62, -0.9] as Vec3, r: 0.19, h: 0.6, out: [0.0, 0, 0.62] as Vec3 },
+  front: [-0.85, 0, 0.8] as Vec3,
+  aside: [-0.05, 0, 0.85] as Vec3,
+  /** The carriage's stops: the bed's five tray places, headstock to tailstock (the sketch's ledger train is five trays: four months and the bounced cup's). */
+  stops: 5,
+} as const;
+
+/** The ledger's fixture: its id, its crate, its nine tokens (payments, in rail order), and where its places are on the bed (the sketch's `LEDGER`, `FIXTURES.ledger`). */
+export const LEDGER_FIXTURE = {
+  id: 'ledger-fixture',
+  crate: LEDGER.crate,
+  tokens: Array.from({ length: 9 }, (_, i) => `ledger-pay-${i}`),
+  tokenHalf: [0.045, 0.008, 0.045] as Vec3,
+  tokenMass: 0.012,
+  trays: [0.28, 0.61, 0.94, 1.27],
+  ranks: [0.215, 0.39, 0.53],
+  bounced: { x: 1.58, s: 0.36 },
+  /** A token in a cup: its middle this far off the bed's face (the tray's board, the cup's floor, half the token). */
+  out: 0.041,
+  /** L9: the payment that bounces after the first deal: the second month's first-tier payment, so the repair is seen moving later payments back a month. */
+  firstBounce: 3,
+} as const;
+
+/** The ledger fixture as the workstation takes it (`ledgerFixture(LEDGER_FIXTURE_SPEC)`). */
+export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = { id: LEDGER_FIXTURE.id, crate: LEDGER_FIXTURE.crate, tokens: LEDGER_FIXTURE.tokens, trays: LEDGER_FIXTURE.trays, ranks: LEDGER_FIXTURE.ranks, bounced: LEDGER_FIXTURE.bounced, out: LEDGER_FIXTURE.out, firstBounce: LEDGER_FIXTURE.firstBounce };
+
+/**
+ * THE switch (plan L1): `scene` with the workstation at the opening stand's place and the ledger's fixture in its crate
+ * (the stand, if the scene has one, moved to its other place). Off by default: call it to have it (tests, a development
+ * page later). `fixtures`: the fixtures the machine takes (default: the ledger's; W6's seam test adds another).
+ */
+export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly FixtureFactory[] = [ledgerFixture(LEDGER_FIXTURE_SPEC)]): SceneDesc {
+  const scene = scene0.openingStand ? withOpeningStand(scene0, 'c', scene0.openingStand.things) : scene0;
+  const W = WORKSTATION;
+  const F = LEDGER_FIXTURE;
+  const stock = ledgerIds(F.id).stock;
+  const plate: StaticSpec = { id: 'ws-bed', shape: { type: 'box', half: [1.05, 0.02, 0.32] }, pose: { p: wsOnBed(0.87, 0.3, -0.02), q: qaxis([1, 0, 0], WS_TILT) } };
+  const tokens: PartSpec[] = F.tokens.map((id) => ({ id, kind: 'tool', size: 'S', material: 'metal', colour: BARE, label: '', station: W.station, name: 'name.ledger.payment', pose: pose([0, -4, 0]), half: F.tokenHalf, mass: F.tokenMass, stowedIn: stock }));
+  const mouths: MouthSpec[] = [
+    { id: W.chuck, machine: W.unit, station: W.station, c: [W.collar[0], W.collar[1] + 0.55, W.collar[2]], half: [0.62, 0.55, 0.62], drop: W.collar },
+    // (its drop: low in the funnel, so a part set there by tap-then-tap has its middle in it, a token or a small crate)
+    { id: W.funnelMouth, machine: W.unit, station: W.station, c: W.funnel.c, half: [W.funnel.r, W.funnel.h / 2, W.funnel.r], drop: [W.funnel.c[0], W.funnel.c[1] - 0.12, W.funnel.c[2]] },
+  ];
+  return {
+    ...scene,
+    id: `${scene.id}+workstation`,
+    statics: [...scene.statics, box('ws-headstock', W.headstock), box('ws-base', W.base), box('ws-bed-block', W.bedBlock), plate, box('ws-tailstock', W.tailstock)],
+    parts: [...scene.parts, ...tokens],
+    mouths: [...(scene.mouths ?? []), ...mouths],
+    units: [
+      ...(scene.units ?? []),
+      workstation({
+        id: W.unit,
+        station: W.station,
+        name: 'name.workstation',
+        chuck: { mouth: W.chuck, seat: W.well },
+        front: W.front,
+        aside: W.aside,
+        funnel: { mouth: W.funnelMouth, c: W.funnel.c, r: W.funnel.r, h: W.funnel.h, out: W.funnel.out },
+        bed: W.bed,
+        rail: W.rail,
+        stops: W.stops,
+        handwheel: { id: W.handwheel, name: 'name.workstation.handwheel' },
+        lever: { id: W.lever, name: 'name.workstation.lever' },
+        eject: { id: W.eject, name: 'name.workstation.eject' },
+        fixtures,
+      }),
+    ],
+  };
+}
