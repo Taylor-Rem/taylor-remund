@@ -50,7 +50,9 @@
  *   whoever touched it: Fetch comes back up the chute "written by crew".
  * - D8 (2026-11-26) A part that comes to rest somewhere new with nobody
  *   charged for it (no window holds it and the world gave it no cause: a
- *   crew member's body walked into it, it slid, a window timed out on it) is
+ *   crew member's body walked into it, it slid, a window timed out on it, or
+ *   a machine let it go with no cause of its own: the belt's and the dock's
+ *   drop on abort, a shipment the dock was refused) is
  *   charged as a machine's effect on it is (rule 4, second bullet, and the
  *   chute's return): to the transaction that last placed it, while that is
  *   on the stack; else `system`. Charged to `system` whatever it was (as

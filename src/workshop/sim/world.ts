@@ -1212,6 +1212,10 @@ export function createWorld(opts: WorldOptions): World {
     } else pose = loc.pose;
     // TODO(rule 9): "if the place is taken, to the nearest free spot" is not done: the restored value is
     // exactly the recorded one (the replay check holds), and physics parts anything put into an occupied place.
+    // (2026-11-30, the review) One case physics does not part: put back at a machine's mouth while the machine holds
+    // another part there (the platen, `restored`: it takes only when it holds nothing; the other reached it by a knock
+    // or the crew after the action being undone). The part put back is left free on the held one's drop point with its
+    // location still saying `in` that mouth. Rare; it waits for the nearest free spot.
     if (l.mode === 'chute' || l.mode === 'gone') physics.setEnabled(l.id, true);
     physics.setPose(l.id, pose);
     release(l, [0, 0, 0], [0, 0, 0]);
