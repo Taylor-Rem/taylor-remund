@@ -155,10 +155,12 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
     const lift = node('lift'), ring = node('ring-gear'), g1 = node('gear-1'), g2 = node('gear-2'), wheel = node('flywheel'), screw = node('screw');
     const carriage = node('carriage'), handwheel = node('handwheel'), lever = node('lever'), eject = node('eject');
     const runLit = node('run-lit'), runUnlit = node('run-unlit');
-    // the controls' pick targets: on the handles themselves (they ride the carriage)
-    if (handwheel) ctx.pickable(W.handwheel, handwheel, { pad: 0.04 });
-    if (lever) ctx.pickable(W.lever, lever, { pad: 0.04 });
-    if (eject) ctx.pickable(W.eject, eject, { pad: 0.05 });
+    // the controls' pick targets: on the handles themselves (two ride the carriage). Each node is a bone (no meshes of
+    // its own), so each target is a box in its node's frame: the handwheel's rim (its face along the node's +Y), the
+    // lever from its hub to its ball (along +Y), eject's T-pull (its rod along +Y, the bar across X)
+    if (handwheel) ctx.pickable(W.handwheel, handwheel, { box: new Box3(new Vector3(-0.15, -0.05, -0.15), new Vector3(0.15, 0.07, 0.15)), pad: 0.03 });
+    if (lever) ctx.pickable(W.lever, lever, { box: new Box3(new Vector3(-0.05, -0.05, -0.03), new Vector3(0.05, 0.3, 0.07)), pad: 0.03 });
+    if (eject) ctx.pickable(W.eject, eject, { box: new Box3(new Vector3(-0.11, -0.01, -0.035), new Vector3(0.11, 0.11, 0.035)), pad: 0.04 });
 
     const show = sh.show;
     let leverA: number = LEVER.rest;
@@ -282,7 +284,6 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
         const lit = lampOn(v.lamp, now);
         showNode(runLit, lit);
         showNode(runUnlit, !lit);
-        void crateP;
       },
       dispose() {
         if (overlay) unhook(partsHooks(ctx.scene).overlays, overlay);
@@ -464,5 +465,3 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
   };
 }
 
-export type { WorkstationShow };
-export const WS_BOX = new Box3(new Vector3(-1.7, 0, -1.5), new Vector3(2.5, 3.0, 0.3));
