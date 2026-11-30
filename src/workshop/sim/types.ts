@@ -446,6 +446,23 @@ export type SimEvent =
   | { readonly type: 'press.refused'; readonly id: Id; readonly body: Id }
   /** The envelope, shipped, is back in the press (folded flat). */
   | { readonly type: 'press.home'; readonly id: Id; readonly envelope: Id }
+  // ── plan L1 (behind `withWorkstation`, off): the workstation (sim/machines/workstation.ts) ──
+  /** A project crate (`crate`) with a fixture (`fixture`) docked in the chuck (`how`: a placing, or an undo or a reset put it back). */
+  | { readonly type: 'workstation.docked'; readonly id: Id; readonly crate: Id; readonly fixture: Id; readonly how: 'dock' | 'restore' }
+  /** The docked crate left the chuck: ejected (set down in front, shut), or an undo or a reset took it out. */
+  | { readonly type: 'workstation.undocked'; readonly id: Id; readonly crate: Id; readonly how: 'eject' | 'restore' }
+  /** A part was not taken (`where`: the chuck, the funnel) and was set down beside the machine instead; `wanted` names why. */
+  | { readonly type: 'workstation.aside'; readonly id: Id; readonly part: Id; readonly where: 'chuck' | 'funnel'; readonly wanted: string }
+  /** A part set in the funnel was taken by the docked fixture. */
+  | { readonly type: 'workstation.fed'; readonly id: Id; readonly part: Id; readonly fixture: Id }
+  /** A run began, finished, or was cancelled (`why`: an undo, an eject, a reset). */
+  | { readonly type: 'workstation.run'; readonly id: Id; readonly fixture: Id; readonly stop: number; readonly phase: 'started' | 'finished' | 'cancelled'; readonly why?: 'undo' | 'eject' | 'reset' }
+  /** A beat of a run (for sound): a part moved from one place to another (ids of the fixture's places). */
+  | { readonly type: 'workstation.beat'; readonly id: Id; readonly fixture: Id; readonly part: Id; readonly from: Id; readonly to: Id }
+  /** The ledger fixture: a payment bounced (`by`: a hand set it in the bounced cup, or the first deal's bounce). */
+  | { readonly type: 'ledger.bounced'; readonly id: Id; readonly part: Id; readonly by: 'hand' | 'deal' }
+  /** The ledger fixture: a month was checked (its flag came down) and reads `right` or not. */
+  | { readonly type: 'ledger.checked'; readonly id: Id; readonly month: number; readonly right: boolean }
   // ── S4: the Button's ladder, Revert, the UNDO lever ──
   /**
    * A beat of the rung playing (`RungBeat`), in the step it falls due: `ids` are the stations it
@@ -844,7 +861,50 @@ export interface OpeningStandView extends MachineViewBase {
   readonly opened: number;
 }
 
-export type MachineView = BeltView | StrikerView | DockView | ChuteView | RevertView | UndoLeverView | LineView | PatchView | PlatenView | StorefrontView | LampView | LedgerView | PaintDialView | PressView | ToolwallView | OpeningStandView;
+/**
+ * Plan L1 (behind `withWorkstation`, off): the workstation (sim/machines/workstation.ts), the same machine for every
+ * crate. `crate` is the project crate docked in its chuck (its durable location `in` the chuck), `carriage` the
+ * carriage's stop (durable: the handwheel's), `stops` how many the docked fixture has (the machine's own with none),
+ * `run` the run going now (transient), `fixture` the docked fixture's own view.
+ */
+export interface WorkstationView extends MachineViewBase {
+  readonly kind: 'workstation';
+  readonly crate: Id | null;
+  readonly carriage: number;
+  readonly stops: number;
+  readonly handwheel: Id;
+  readonly lever: Id;
+  readonly eject: Id;
+  /** The run going now: whose, at which stop, in which phase, seconds since it began. */
+  readonly run: { readonly fixture: Id; readonly stop: number; readonly phase: string; readonly since: number } | null;
+  readonly fixture: FixtureView | null;
+}
+
+/** Plan L1: the ledger fixture (sim/machines/ledger-fixture.ts; its rules: shared/ledger-rail.ts). */
+export interface LedgerFixtureView {
+  readonly kind: 'ledger-fixture';
+  readonly id: Id;
+  /** Each month (0 first): its flag (durable; a hand's change raised it, the check lowers it) and whether it reads right now. */
+  readonly months: readonly { readonly flagged: boolean; readonly right: boolean }[];
+  /** Each payment in rail order: its token (a loose part), tier, month received, whether it has bounced, and where it is. */
+  readonly payments: readonly {
+    readonly part: Id;
+    readonly tier: number;
+    readonly month: number;
+    readonly bounced: boolean;
+    /** Exactly one of `cup`, `bounced`, `stock`, `hand`, `loose`, `away`. */
+    readonly place: string;
+    /** For `cup`: which (month, rank). */
+    readonly cup: { readonly month: number; readonly rank: number } | null;
+  }[];
+  /** The run going now (transient): from which month, at which month, in which phase. */
+  readonly run: { readonly from: number; readonly month: number; readonly phase: string } | null;
+}
+
+/** What the view sees of a docked fixture: one kind per fixture. */
+export type FixtureView = LedgerFixtureView;
+
+export type MachineView = BeltView | StrikerView | DockView | ChuteView | RevertView | UndoLeverView | LineView | PatchView | PlatenView | StorefrontView | LampView | LedgerView | PaintDialView | PressView | ToolwallView | OpeningStandView | WorkstationView;
 
 // ── the Patchlamp station (S3: § B2 X1, § D 3, 4 and 14, § B5 Patch, § F3) ──
 
