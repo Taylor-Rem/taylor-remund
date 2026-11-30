@@ -29,13 +29,19 @@ machine for every crate, three buildings and the live-room proof were put
 to Taylor, and he set the room's purpose: three areas for three states of
 mind, and every fixed view a painting (§ G, the direction, part 6).
 
-**Evening of 2026-11-30:** the workstation exists in the simulation, with
+**Afternoon of 2026-11-30:** the workstation exists in the simulation, with
 the ledger as its first fixture, behind a scene switch that is off: the
 bench is unchanged and nothing of it is drawn yet. The three areas were
 drawn as pictures in two buildings, and the land outside the glass was
 made seven ways as a painting; both are with Taylor (§ G, the direction,
 part 7). The three undo fixes were read by an independent reviewer (§ E5,
 "Reviewed 2026-11-30").
+
+**Later that afternoon:** Taylor chose the wheel for the workstation's
+outline, the enclosed glass Relaxation Area with the hearth in it, and set
+the geography of the world outside: up on a mountain, a stream winding
+down to a lake, a town below and a gondola to it, as scenery (§ G, the
+direction, part 8).
 
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
@@ -2741,6 +2747,75 @@ weather of the same stuff; keep what the night study found (mist between
 the ranges, the moon's path on the water, one lit window across the lake,
 drops on the glass) and make it in paper; one medium for the whole world.
 Watercolour and dream colour failed his wallpaper test.
+
+**8. His decisions on sheets 15 to 17, and the geography of the world
+(Taylor, 2026-11-30, afternoon; his words).**
+
+*The workstation.* "I agree with the Wheel silhouette. I think we're ready
+to move forward with refining that machine and developing Ledger against
+it."
+
+*The room.* "I prefer the enclosed glass relaxation area over the open
+porch. The feeling of being warm and sheltered while looking out at the
+landscape is important to me." "I'd also consider the hearth/fireplace an
+important architectural feature of this area, not merely optional
+furniture." (So the Relaxation Area is glass, enclosed, with the hearth in
+it. The lead reads from this that the Vibe Corner is the attic with the
+round window, the hearth alcove being gone; he has not said so himself.)
+
+*The outside world.* "I've realized that we've been treating the landscape
+and its artistic presentation as one decision, when they could be largely
+independent. What I care most about establishing is the actual geography
+of our world."
+
+"I want the workshop to genuinely feel like it's situated up on a
+mountain. Looking out from the relaxation area, we should have an elevated
+view overlooking a winding stream or river leading down into a beautiful
+lake, surrounded by pine forests and distant mountains."
+
+"However, I want the mountain to feel like an escape, not a prison.
+Imagine looking out of a different window and seeing a small town further
+down the mountain, with a gondola connecting our retreat to the town
+below."
+
+"I love the idea that the workshop exists within a larger world, even if
+we can't explore that world yet. The town and gondola can simply be
+scenery for now. I'm not asking us to build a town or a transportation
+system. What I'd like us to establish is a coherent geography that exists
+beyond the boundaries of the room. Different windows should offer
+different perspectives on that same world."
+
+*Geography versus artistic presentation.* "The geography should remain
+consistent, but I don't necessarily see our choice of time of day, weather
+or artistic medium as permanent. Eventually, it could be fun to let
+visitors change the time of day, weather or even artistic treatment of the
+landscape. A clock, slider or dial might allow them to experiment with
+different presentations of the same world. I'm not asking us to implement
+these features now. I simply think this distinction could inform how we
+approach the environment."
+
+"We still need to select an excellent default artistic treatment for the
+initial release, and I'd like to continue experimenting with that. But I
+don't want the choice between gouache, painted night, cut paper or other
+mediums to unnecessarily define the limits of the world. The landscape
+itself is more important."
+
+*Scope.* "Our immediate priorities haven't changed. The workbench remains
+our functional development focus. The other areas simply need to exist and
+look beautiful. Please don't interpret the town, gondola, weather controls
+or artistic customization as new implementation requirements. These are
+creative direction and possible future opportunities."
+
+What follows from it, as the lead put it back to him the same afternoon (a
+proposal, not his words): the world is kept as three separate things. The
+**geography** is one map, the reference every view is checked against: the
+workshop on a shoulder of the mountain, the stream's course down to the
+lake, the forest, the far ranges, the town on a lower shelf, the gondola's
+line. A **view** is what one window sees of that map, composed as a
+picture; landmarks are never moved to suit a picture, near things (a tree,
+a bough) are the painter's. A **presentation** (medium, hour, weather) is
+how a view is drawn, and can change without the world changing. Nothing of
+a town, a gondola system, a clock or a dial is built.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
