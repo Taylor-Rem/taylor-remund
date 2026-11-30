@@ -281,7 +281,7 @@ describe('the machine (W1 to W6)', () => {
     w.dispose();
   }, 60_000);
 
-  test('W6 the seam: a second fixture is a new file and one line, and the workstation is not changed', async () => {
+  test('W6 the seam: a second fixture is a new file, one line in the scene and its view in types.ts, and the workstation is not changed', async () => {
     // the workstation names no fixture and imports none; and (fix round 1, item 4) the fixture names none of the machine's
     // slips: a stop past the fixture's trays is the machine's to refuse, before it asks the fixture
     const src = readFileSync(new URL('../../src/workshop/sim/machines/workstation.ts', import.meta.url), 'utf8');

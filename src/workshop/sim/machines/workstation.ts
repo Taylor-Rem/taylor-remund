@@ -312,12 +312,16 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     }
     const f = fixtures.find((x) => x.crate === part.id);
     // set there by nobody's placing (the crew's, a knock): set down beside, as the system.
-    // (Fix round 1: no "the visitor's newest placing only" here, unlike a cup's catch. The world offers the chuck a crate's
-    // rest charged to the release window, which is always the newest transaction's (history.ts D2), or to the cause a
-    // unit gave as it let the crate go (`chargeTo`), or to the system. No unit lets a crate go into the chuck: the
-    // stand sets its crates down beside itself, at its other place; this machine sets its own in front or aside; the
-    // chute and the dock's pad are across the bench. So an older placing can never dock a crate here; a guard for it
-    // would be one nothing proves.)
+    // (Fix round 1, and its review: no "the visitor's newest placing only" here, unlike a cup's catch. A crate's rest is
+    // offered charged to the release window (always the newest transaction's, history.ts D2), to the system (a knock: D8
+    // charges only the rest that is written when no machine takes it), or to a cause a unit gave as it let the crate
+    // go, and two of those can be older than the newest transaction: the chute's return (the part's last placing) and
+    // a crate Fetch drops after a shove (the shove's). Neither lands here: the chute and the dock's pad are across the
+    // bench, and Fetch's lane does not pass the chuck. And with ONE crate that has a fixture no harm could come of it:
+    // for an older placing to dock it, a newer action must have emptied the chuck, and then that newer action wrote
+    // this crate's place, so the crate can no longer be the older one's. WHEN A SECOND CRATE GETS A FIXTURE this no
+    // longer holds (an undo could put a crate back into a chuck an older placing has since filled): bring the guard
+    // back then, with a test that uses the stand-in second fixture.)
     if (!isTxn(cause)) {
       setAside(part.id, 'system', 'chuck', null, spec.aside);
       return { ok: true };

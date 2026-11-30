@@ -94,7 +94,11 @@ function invariants(w: World, s: number, lingering: Map<string, number>): void {
  * back (counted as kept, as before).
  */
 const CREW_SESSIONS = Number(process.env.WORK_SOAK_CREW ?? 3);
-const CREW_SCENE: SceneDesc = withWorkstation(FULL_BENCH);
+const CREW_BASE: SceneDesc = withWorkstation(FULL_BENCH);
+// (the review of fix round 1) crate-2 off the stack here too: on the stack, 19 sessions in 20 ended with the ledger
+// crate's own place written by the system (the stack's rule 9, as above), which this soak's back-to-start check
+// excuses, so it could not see whether the crate got back. Off the stack it is 9 in 20 (the crew's own carrying of it).
+const CREW_SCENE: SceneDesc = { ...CREW_BASE, id: `${CREW_BASE.id}+soak`, parts: CREW_BASE.parts.map((p) => (p.id === 'crate-2' ? { ...p, pose: { p: [-5.6, CRATE_EDGE.M / 2, 1.6], q: [0, 0, 0, 1] } } : p)) };
 
 async function soak(label: string, scene: SceneDesc, sessions: number, from: number, SEEN: Seen, KEPT: Record<string, number>): Promise<void> {
     for (let s = from; s < from + sessions; s++) {
