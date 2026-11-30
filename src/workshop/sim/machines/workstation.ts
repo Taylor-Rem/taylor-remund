@@ -223,8 +223,9 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
   }
 
   /**
-   * THE writer of the run (plan Lifecycle "Run"): `running` begins `run` as work under `cause` (refused by name when a
-   * run is going: `run.running`); `idle` ends it (`finished`, or `cancelled` with why), its job done.
+   * THE writer of the run (plan Lifecycle "Run"): `running` begins `run` as work under `cause`; `idle` ends it
+   * (`finished`, or `cancelled` with why), its job done. A step `RUN_NEXT` does not allow answers false and changes
+   * nothing (the lever asks first and refuses a press while running by name: `slip.workstation.running`).
    */
   function setRun(to: 'running', f: Fixture, run: FixtureRun, cause: Cause, stop: number): boolean;
   function setRun(to: 'idle', why: 'finished' | 'undo' | 'eject' | 'reset'): boolean;
