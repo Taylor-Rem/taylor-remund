@@ -638,6 +638,40 @@ describe('the lifecycles (plan Lifecycle)', () => {
     w.dispose();
   }, 60_000);
 
+  // (The soak's session 52 found a cup filled under an older placing than the action that had emptied it: a token set
+  // moving by a hand's grab of its neighbour, a grab opening no transaction, was caught charged to its own old placing,
+  // and undoing the newer action then put a second token in the cup. The catch now takes only under the visitor's
+  // newest action, and only a token being set down. The grab's push cannot be staged reliably here: the soak holds it.
+  // This test holds the outcome on the nearest path that can be staged.)
+  test('Race: a token set down on a taken cup is not caught; its token lifted out from under it and the lifting undone, the cup holds one', async () => {
+    const { w, t } = await wsWorld('ws-lc-52');
+    dockLedger(w, t);
+    lever(w, t, 0);
+    runOut(w, t);
+    t.run(CHECK);
+    // T_a: payment 8 set down on top of payment 0 in (0, 0) (taken: it lies on it, loose)
+    toCup(w, t, 8, 0, 0);
+    t.run(40);
+    expect(fx(w)!.payments[8]!.place).toBe('loose');
+    const ta = w.writer(TOKENS[8]!, 'location');
+    // T_b: payment 0 lifted out from under it into the funnel; payment 8 drops into the cup's room, set moving by nobody's
+    // newest action: it is not caught there
+    w.dispatch({ type: 'grab', id: TOKENS[0]!, grip: w.motion(TOKENS[0]!)!.pose.p });
+    t.run(2);
+    w.dispatch({ type: 'place', at: W.funnelMouth });
+    t.run(60);
+    const tb = w.writer(TOKENS[0]!, 'location');
+    expect(tb).not.toBe(ta);
+    expect(cupOf(w, 8)).toBeNull();
+    expect(TOKENS.filter((_, i) => cupOf(w, i)?.month === 0 && cupOf(w, i)?.rank === 0)).toEqual([]);
+    // undoing T_b: payment 0 back in (0, 0), alone
+    w.dispatch({ type: 'undo' });
+    t.run(30);
+    expect(cupOf(w, 0)).toEqual({ month: 0, rank: 0 });
+    expect(TOKENS.filter((_, i) => cupOf(w, i)?.month === 0 && cupOf(w, i)?.rank === 0)).toEqual([TOKENS[0]]);
+    w.dispose();
+  }, 60_000);
+
   test('Token: exactly one of six places; the one writer refuses an illegal move by name', async () => {
     const c = captured();
     const { w, t } = await wsWorld('ws-lc-token', c.scene);

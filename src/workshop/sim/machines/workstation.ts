@@ -310,8 +310,10 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
       return { ok: true };
     }
     const f = fixtures.find((x) => x.crate === part.id);
-    // set there by nobody's placing (the crew's, a knock): not the visitor's; set down beside, as the system
-    if (!isTxn(cause)) {
+    // set there by nobody's placing (the crew's, a knock), or charged to any placing but the visitor's newest (an older
+    // transaction may not dock a crate into a chuck a newer one emptied: undoing the newer would put two crates in it):
+    // set down beside, as the system
+    if (!isTxn(cause) || ctx.history.stack().at(-1)?.id !== cause) {
       setAside(part.id, 'system', 'chuck', null, spec.aside);
       return { ok: true };
     }

@@ -93,7 +93,23 @@ describe('the workstation under a random hand', () => {
         for (let i = 0; i < n; i++) {
           t.run(1);
           SEEN.steps++;
-          invariants(w, s, lingering);
+          try {
+            invariants(w, s, lingering);
+          } catch (e) {
+            // WORK_SOAK_WHY=1: the tokens' and the dock's recent history, to read the failure
+            if (process.env.WORK_SOAK_WHY === '1') {
+              const tok = new Set<string>([...TOKENS, CRATE]);
+              const say = (x: (typeof t.events)[number]): string => {
+                const e = x.e;
+                if (e.type === 'effect') return `effect ${e.effect.cause} ${e.effect.target}.${e.effect.field} ${JSON.stringify(e.effect.before)} -> ${JSON.stringify(e.effect.after)}`;
+                if (e.type === 'undone') return `undone ${e.txn} ${e.action} ${JSON.stringify(e.restores.map((r) => [r.target, r.field, r.to]))} cancelled ${JSON.stringify(e.cancelled)}`;
+                return JSON.stringify(e);
+              };
+              const lines = t.events.filter((x) => (x.e.type === 'effect' && tok.has(x.e.effect.target)) || x.e.type === 'undone' || x.e.type === 'reset' || x.e.type.startsWith('workstation') || x.e.type === 'part.grabbed' || x.e.type === 'part.released');
+              process.stderr.write(`\n${lines.slice(-60).map((x) => `${x.step} ${say(x)}`).join('\n')}\n`);
+            }
+            throw e;
+          }
         }
       };
       run(5);

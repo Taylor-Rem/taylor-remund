@@ -495,12 +495,16 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
           freeBefore.add(id);
           continue;
         }
+        // (being set down: moving, not lying still beside a cup that has just come free)
         const v = ctx.velocity(id);
-        if (!v || Math.hypot(...v.linvel) > T.catchSpeed) continue;
+        if (!v || ctx.settled(id) || Math.hypot(...v.linvel) > T.catchSpeed) continue;
         const to = caughtBy(i);
         if (!to) continue;
+        // only the visitor's newest action places a token in a cup. Charged to an older one (a token that last rested by
+        // an older placing), the catch could fill a cup a newer action had emptied, and undoing that newer action would
+        // put its token back into a cup already holding one (the soak's session 52: two tokens in one cup)
         const cause = ctx.history.chargeMachine(id);
-        if (!isTxn(cause)) continue;
+        if (!isTxn(cause) || ctx.history.stack().at(-1)?.id !== cause) continue;
         if (handPlace(i, to, cause)) freeBefore.delete(id);
       }
     },
