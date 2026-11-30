@@ -51,13 +51,13 @@
  *   illegal step by name). A run never overwrites what a newer action wrote: a cup a newer action changed since the run
  *   began is left alone (`skipCups`), and a token the history will not let it move (rule 7) is skipped (`skipTokens`).
  */
-import type { Cause, Id, LedgerFixtureView, Location, Pose, Restore, SimEvent, StationId } from '../types.ts';
+import type { Cause, Id, LedgerFixtureView, Location, Pose, Restore, SimEvent, StationId, Vec3 } from '../types.ts';
 import type { CommitResult, LostReason, SimContext } from '../context.ts';
 import type { Change } from '../history.ts';
 import type { Effect } from '../types.ts';
 import { steps } from '../clock.ts';
 import { admits, isTxn, type Fixture, type FixtureFactory, type FixtureHost, type FixtureRun } from './shared/fixture.ts';
-import { LEDGER_RAIL, MONTHS, RANKS, RUN_NEXT, TOKEN_MOVES, cupKey, monthRight, nextMove, occupied, payments, validRail, type LedgerPlace, type Payment, type RunPhase, type TokenPlace, type TokenState } from './shared/ledger-rail.ts';
+import { LEDGER_RAIL, MONTHS, RANKS, RUN_NEXT, TOKEN_MOVES, cupKey, destination, monthRight, nextMove, occupied, payments, validRail, type Destination, type LedgerLayout, type LedgerPlace, type Payment, type RunPhase, type TokenPlace, type TokenState } from './shared/ledger-rail.ts';
 
 /** A payment's durable bounce, on its token's id. */
 export const BOUNCED = 'bounced';
@@ -66,13 +66,12 @@ export const BOUNCED = 'bounced';
 export const LEDGER_FIXTURE_TUNING = {
   /** A month is checked this long after its flag was raised (L5). */
   check: 0.8,
-  /** A token let go within this of a cup's middle (along the bed and down its slope), and no further off the bed's face than `catchOut`, is caught there. */
-  catchReach: 0.075,
-  catchOut: 0.5,
-  /** ...and no faster than this. */
+  /** (L3, H2) A token let go no further below or above the bed's face than this counts as over a tray (`destination`). */
+  over: [-0.05, 0.5] as const,
+  /** ...and is caught only if let go no faster than this (thrown harder, it flies, lands and comes home: H1). */
   catchSpeed: 4,
-  /** The bounced cup is wider: its reach. */
-  bouncedReach: 0.1,
+  /** (L3, H1) A token at rest off the fixture's places goes home this long after it came to rest. */
+  home: 0.6,
 } as const;
 
 /** The month's flag's states (transient), declared once with their legal transitions (plan Lifecycle "Month", amended). */
@@ -95,12 +94,21 @@ export interface LedgerFixtureSpec {
   readonly ranks: readonly number[];
   readonly bounced: { readonly x: number; readonly s: number };
   readonly out: number;
+  /** (L3, H2) Half a month tray's width, half the bounced tray's, and the trays' extent down the slope (s): over a tray is anywhere over its board. */
+  readonly trayHalf: number;
+  readonly bouncedHalf: number;
+  readonly trayS: readonly [number, number];
   /** L9: the payment that bounces after the first deal. */
   readonly firstBounce: number;
 }
 
 export function ledgerFixture(spec: LedgerFixtureSpec): FixtureFactory {
   return (host) => createLedgerFixture(host, spec);
+}
+
+/** (L3, H2) The layout `destination` reads, from a fixture's spec: the catch's and the ghost's one source. */
+export function ledgerLayout(spec: LedgerFixtureSpec): LedgerLayout {
+  return { trays: spec.trays, trayHalf: spec.trayHalf, ranks: spec.ranks, trayS: spec.trayS, bounced: spec.bounced, bouncedHalf: spec.bouncedHalf, out: LEDGER_FIXTURE_TUNING.over };
 }
 
 /** The ids of a ledger fixture's places. */
@@ -120,6 +128,10 @@ export interface LedgerFixture extends Fixture {
   bounceChange(i: number, to: boolean): Change | { readonly refused: string };
   /** Is month `m` flagged now (transient)? */
   flagged(m: number): boolean;
+  /** (L3, H2) Where token `i` would go if let go at world point `p` now (the one rule, `destination`). */
+  destinationAt(i: number, p: Vec3): Destination;
+  /** (L3, H1) THE one writer of a token's going home (to stock: back into the crate while it is away, home to the rail while docked); refused by name, or done. */
+  goHome(i: number): { readonly ok: true; readonly cause: Cause } | { readonly ok: false; readonly refused: string };
 }
 
 export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec): LedgerFixture {
@@ -396,25 +408,35 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
   /** The board as it starts: every token in stock, nothing bounced (its first docking deals it, L9). */
   const fresh = (): boolean => tokens.every((_, i) => placeOf(loc(i))?.at === 'stock' && !bounced(i));
 
-  /** Tokens free at the end of the last step (a token is caught a step after it is let go: `place` sets it there first). */
-  const freeBefore = new Set<Id>();
+  // ── (L3, H2) where a let-go token goes: the one rule, at the moment of release ──
+  const layout = ledgerLayout(spec);
+  function destinationAt(i: number, p: Vec3): Destination {
+    return destination(layout, board(), i, host.toBed(p));
+  }
+  /** Tokens let go by a hand in the last step: where they were let go, and how fast (`heard`; caught in the next `pre`). */
+  const released = new Map<number, { p: Vec3; speed: number }>();
 
-  /** The place a free token at `p` is over, if any (an empty cup, or the bounced cup). */
-  function caughtBy(i: number): LedgerPlace | null {
-    const pose = ctx.pose(tokens[i]!);
-    if (!pose) return null;
-    const b = host.toBed(pose.p);
-    if (b.out < -0.05 || b.out > T.catchOut) return null;
-    if (Math.hypot(b.x - spec.bounced.x, b.s - spec.bounced.s) <= T.bouncedReach) return { at: 'bounced' };
-    let best: { m: number; r: number; d: number } | null = null;
-    for (let m = 0; m < MONTHS; m++)
-      for (let r = 0; r < RANKS; r++) {
-        const d = Math.hypot(b.x - spec.trays[m]!, b.s - spec.ranks[r]!);
-        if (d <= T.catchReach && (!best || d < best.d)) best = { m, r, d };
-      }
-    if (!best) return null;
-    const c = { at: 'cup' as const, month: best.m, rank: best.r };
-    return occupied(board(), c, i) ? null : c;
+  // ── (L3, H1) a token at rest off the fixture's places goes home: the moment before it does (transient) ──
+  /** Per token, the step it came to rest off the fixture's places (it goes home `T.home` later). Transient: cut by a grab, an undo or a reset of it, an eject; frozen in a Button rung. */
+  const restSince = new Map<number, number>();
+  /** Is token `i` at rest off the fixture's places (free, settled, its durable place a rest on the bench or wherever)? */
+  const offAtRest = (i: number): boolean => ctx.mode(tokens[i]!) === 'free' && ctx.settled(tokens[i]!) && loc(i)?.at === 'rest';
+  /**
+   * THE one writer of a token's going home (H1; the away gathering of fix round 1 is the same act): back to its place in
+   * stock, through `moveToken`, charged to the transaction that left it where it lies while that is on the stack (so
+   * rule 7 cannot refuse it, and one pull takes back the drop and the homing together), else the system's. Only a token
+   * at rest off the fixture's places goes home (`token.not-at-rest` otherwise: in a hand, moving, in another machine's
+   * hands, already home); after it, it is in the machine's custody (docked) or in its crate (away).
+   */
+  function goHome(i: number): { readonly ok: true; readonly cause: Cause } | { readonly ok: false; readonly refused: string } {
+    if (!offAtRest(i)) return { ok: false, refused: 'token.not-at-rest' };
+    const w = ctx.writer(tokens[i]!, 'location');
+    const cause: Cause = isTxn(w) && ctx.history.stack().some((t) => t.id === w) ? w : 'system';
+    const r = moveToken(i, { at: 'stock' }, cause);
+    restSince.delete(i);
+    if (!r.ok) return r;
+    ctx.emit({ type: host.out() ? 'ledger.homed' : 'ledger.gathered', id: spec.id, part: tokens[i]! });
+    return { ok: true, cause };
   }
 
   const fixture: LedgerFixture = {
@@ -426,6 +448,8 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     moveToken,
     bounceChange,
     flagged,
+    destinationAt,
+    goHome,
 
     arrive(how) {
       for (let i = 0; i < tokens.length; i++) if (!seat(i)) pending.add(i);
@@ -446,6 +470,9 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
 
     depart() {
       if (run) run = null;
+      // (H1) away, the away rule takes over: no moment runs on
+      released.clear();
+      restSince.clear();
       for (let i = 0; i < tokens.length; i++) {
         const id = tokens[i]!;
         const m = ctx.mode(id);
@@ -476,17 +503,11 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         else if (seat(i)) pending.delete(i);
       }
       if (!host.out()) {
-        freeBefore.clear();
-        // away: a token of it that comes to rest on the bench goes back into the crate (eject brings every one back:
-        // one let go from the hand, one back from the belt or the dock, as each lands), charged to whatever left it
-        // there while that is on the stack, else the system's
-        for (let i = 0; i < tokens.length; i++) {
-          const id = tokens[i]!;
-          if (ctx.mode(id) !== 'free' || !ctx.settled(id) || loc(i)?.at !== 'rest') continue;
-          const w = ctx.writer(id, 'location');
-          const cause: Cause = isTxn(w) && ctx.history.stack().some((t) => t.id === w) ? w : 'system';
-          if (moveToken(i, { at: 'stock' }, cause).ok) ctx.emit({ type: 'ledger.gathered', id: spec.id, part: id });
-        }
+        released.clear();
+        restSince.clear();
+        // away: a token of it that comes to rest on the bench goes back into the crate at once (eject brings every one
+        // back: one let go from the hand, one back from the belt or the dock, as each lands). The one writer of going home.
+        for (let i = 0; i < tokens.length; i++) if (offAtRest(i)) goHome(i);
         sayFlags();
         return;
       }
@@ -499,28 +520,33 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         const p = placeOf(loc(i));
         if (p && mine.has(id) && ctx.mode(id) === 'machine') ctx.drive(id, poseOf(i, p));
       }
-      // L3: a token let go over an empty cup or the bounced cup is caught there (a visitor's placing only)
-      for (let i = 0; i < tokens.length; i++) {
+      // L3 (plan L3, H2): a token a hand let go in the last step goes where the one rule (`destination`) says from where
+      // it was let go: a cup, the bounced cup (caught at once), or home (it falls, comes to rest, and goes home: H1).
+      // Thrown harder than `catchSpeed`, it flies.
+      for (const [i, r] of released) {
+        released.delete(i);
         const id = tokens[i]!;
-        if (ctx.mode(id) !== 'free') {
-          freeBefore.delete(id);
-          continue;
-        }
-        if (!freeBefore.has(id)) {
-          freeBefore.add(id);
-          continue;
-        }
-        // (being set down: moving, not lying still beside a cup that has just come free)
-        const v = ctx.velocity(id);
-        if (!v || ctx.settled(id) || Math.hypot(...v.linvel) > T.catchSpeed) continue;
-        const to = caughtBy(i);
-        if (!to) continue;
-        // only the visitor's newest action places a token in a cup. Charged to an older one (a token that last rested by
-        // an older placing), the catch could fill a cup a newer action had emptied, and undoing that newer action would
-        // put its token back into a cup already holding one (the soak's session 52: two tokens in one cup)
+        if (ctx.mode(id) !== 'free' || r.speed > T.catchSpeed) continue;
+        const to = destination(layout, board(), i, host.toBed(r.p));
+        if (to.at === 'home') continue;
+        // only the visitor's newest action places a token in a cup. Charged to an older one, the catch could fill a cup a
+        // newer action had emptied, and undoing that newer action would put its token back into a cup already holding
+        // one (the soak's session 52: two tokens in one cup; the guard of a397f09)
         const cause = ctx.history.chargeMachine(id);
         if (!isTxn(cause) || ctx.history.stack().at(-1)?.id !== cause) continue;
-        if (handPlace(i, to, cause)) freeBefore.delete(id);
+        handPlace(i, to, cause);
+      }
+      // H1: a token at rest off the fixture's places (on the bench, behind or inside the machine, on the dock's pad) goes
+      // home to the rail a moment after it came to rest (not in a hand, nor in another machine's hands: theirs until let go)
+      const t = now();
+      for (let i = 0; i < tokens.length; i++) {
+        if (!offAtRest(i)) {
+          restSince.delete(i);
+          continue;
+        }
+        const s0 = restSince.get(i);
+        if (s0 === undefined) restSince.set(i, t);
+        else if (t - s0 >= steps(T.home)) goHome(i);
       }
       sayFlags();
     },
@@ -528,13 +554,20 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     lost(part: Id, why: LostReason) {
       void why;
       mine.delete(part);
-      freeBefore.delete(part);
+      const i = index.get(part);
+      if (i !== undefined) {
+        released.delete(i);
+        restSince.delete(i);
+      }
     },
 
     restored(restores: readonly Restore[], all: boolean) {
       for (let i = 0; i < tokens.length; i++) {
         const named = restores.some((r) => r.target === tokens[i] && r.field === 'location');
         if (!all && !named) continue;
+        // (H1: an undo or a reset of it cuts its moment; if it is left at rest off the fixture, its moment starts again)
+        restSince.delete(i);
+        released.delete(i);
         if (seat(i)) pending.delete(i);
         else pending.add(i);
       }
@@ -551,11 +584,19 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
       run = null;
       until.fill(-Infinity);
       pending.clear();
-      freeBefore.clear();
+      released.clear();
+      restSince.clear();
     },
 
     heard(events: readonly SimEvent[]) {
       for (const e of events) {
+        // (L3, H2) a token let go by a hand: where, and how fast (caught, or not, in the next step's `pre`)
+        if (e.type === 'part.released') {
+          const i = index.get(e.id);
+          const p = i === undefined || !host.out() ? null : ctx.pose(e.id);
+          if (i !== undefined && p) released.set(i, { p: [p.p[0], p.p[1], p.p[2]], speed: e.speed });
+          continue;
+        }
         if (e.type !== 'effect' || e.effect.field !== 'location') continue;
         const i = index.get(e.effect.target);
         if (i === undefined) continue;
@@ -575,6 +616,8 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
       else if (frozenAt !== null) {
         const d = ctx.clock.step - frozenAt;
         for (let m = 0; m < MONTHS; m++) until[m] = until[m]! + d;
+        // (H1) and the tokens' moments at rest before going home
+        for (const [i, s0] of restSince) restSince.set(i, s0 + d);
         frozenAt = null;
       }
     },
@@ -589,7 +632,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         payments: ps.map((p, i) => {
           const w = where(i);
           const pl = b[i]!.place;
-          return { part: tokens[i]!, tier: p.tier, month: p.month, bounced: bs[i]!, place: w, cup: w === 'cup' && pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null };
+          return { part: tokens[i]!, tier: p.tier, month: p.month, bounced: bs[i]!, place: w, cup: w === 'cup' && pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null, claim: pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null };
         }),
         run: run ? { from: run.from, month: run.month, phase: run.phase } : null,
       };

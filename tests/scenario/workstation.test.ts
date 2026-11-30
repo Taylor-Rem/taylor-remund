@@ -199,12 +199,13 @@ describe('the machine (W1 to W6)', () => {
   test('W4 eject: the run is cancelled, loose tokens gathered, the fixture back in the crate, the crate set down in front, shut; UNDO docks it again as it was', async () => {
     const { w, t } = await wsWorld('ws-w4');
     dockLedger(w, t);
-    toBench(w, t, 7);
-    t.run(40);
-    expect(fx(w)!.payments[7]!.place).toBe('loose');
     lever(w, t, 0);
     t.run(steps(0.6));
     expect(ws(w).run).not.toBeNull();
+    // (plan L3, H1: a token left on the bench comes home a moment after it comes to rest: the eject is inside that moment)
+    toBench(w, t, 7);
+    expect(until(t, w, () => loc(w, TOKENS[7]!).at === 'rest', 120)).toBe(true);
+    expect(fx(w)!.payments[7]!.place).toBe('loose');
     const before = TOKENS.map((id) => loc(w, id));
     w.dispatch({ type: 'press', id: W.eject });
     const ev = t.run(2);
@@ -392,11 +393,15 @@ describe('the ledger (L1 to L9)', () => {
     expect(w.mode(TOKENS[8]!)).toBe('machine');
     const placed = top(w)!.id;
     expect(w.writer(TOKENS[8]!, 'location')).toBe(placed);
-    // a taken cup does not take another: payment 0 let go over (0, 1), payment 1's, lies loose
+    // a taken cup does not take another (plan L3, H2: over a tray, its nearest EMPTY cup): payment 0 let go over (0, 1),
+    // payment 1's, goes into (0, 0), the one it came out of; over a full tray (month two's), it lands and comes home (H1)
     toCup(w, t, 0, 0, 1);
-    t.run(60);
-    expect(fx(w)!.payments[0]!.place).toBe('loose');
+    expect(cupOf(w, 0)).toEqual({ month: 0, rank: 0 });
     expect(cupOf(w, 1)).toEqual({ month: 0, rank: 1 });
+    toCup(w, t, 0, 1, 1);
+    expect(fx(w)!.payments[0]!.place).not.toBe('cup');
+    expect(until(t, w, () => fx(w)!.payments[0]!.place === 'stock', steps(3))).toBe(true);
+    expect(cupOf(w, 4)).toEqual({ month: 1, rank: 1 });
     // the bounced cup: payment 4 bounced, durably, with its place, under the one placing
     toBounced(w, t, 4);
     expect(bounced(w, 4)).toBe(true);
@@ -405,10 +410,11 @@ describe('the ledger (L1 to L9)', () => {
     // the funnel and the bench
     toFunnel(w, t, 5);
     expect(fx(w)!.payments[5]!.place).toBe('stock');
+    // the bench (plan L3, H1): it lies there a moment, then comes home to its place on the rail
     toBench(w, t, 6);
-    t.run(40);
+    expect(until(t, w, () => loc(w, TOKENS[6]!).at === 'rest', 120)).toBe(true);
     expect(fx(w)!.payments[6]!.place).toBe('loose');
-    expect(loc(w, TOKENS[6]!).at).toBe('rest');
+    expect(until(t, w, () => fx(w)!.payments[6]!.place === 'stock', steps(3))).toBe(true);
     w.dispose();
   }, 60_000);
 
@@ -517,29 +523,28 @@ describe('the ledger (L1 to L9)', () => {
     w.dispose();
   }, 60_000);
 
-  test('L8 it conjures nothing: a token in a hand or on the bench is not dealt; its cup stays empty and its month reads wrong until it comes back', async () => {
+  test('L8 (amended by plan L3, H6) it conjures nothing: a token in a hand is not dealt, its cup stays empty and its month reads wrong until it comes back; one left on the bench comes home and is dealt', async () => {
     const { w, t } = await wsWorld('ws-l8');
     dockLedger(w, t);
+    // payment 2 left on the bench: it comes home (H1), so it is on the machine again and the repair deals it
     toBench(w, t, 2);
-    t.run(30);
+    expect(until(t, w, () => fx(w)!.payments[2]!.place === 'stock', steps(3))).toBe(true);
     // payment 4 in the hand all through the repair
     w.dispatch({ type: 'grab', id: TOKENS[4]!, grip: w.motion(TOKENS[4]!)!.pose.p });
     t.run(2);
     lever(w, t, 0);
     expect(runOut(w, t)).toBe(true);
-    expect(fx(w)!.payments[2]!.place).toBe('loose');
+    expect(fx(w)!.payments[2]!.place).toBe('cup');
     expect(fx(w)!.payments[4]!.place).toBe('hand');
     const b = board(w);
     const bs = TOKENS.map((_, i) => bounced(w, i));
-    expect(monthRight(PS, bs, b, 0)).toBe(false); // payment 2's cup (0, 2) empty
-    expect(monthRight(PS, bs, b, 1)).toBe(false); // payment 4's (1, 1)
-    expect(TOKENS.filter((_, i) => cupOf(w, i)?.month === 0 && cupOf(w, i)?.rank === 2)).toEqual([]);
+    expect(monthRight(PS, bs, b, 1)).toBe(false); // payment 4's (1, 1): still claimed by it, in the hand, and nothing else dealt there
+    expect(TOKENS.filter((_, i) => i !== 4 && cupOf(w, i)?.month === 1 && cupOf(w, i)?.rank === 1)).toEqual([]);
     t.run(CHECK);
-    expect(fx(w)!.months[0]!.right).toBe(false);
-    // back they come: the repair again makes them right
+    expect(fx(w)!.months[1]!.right).toBe(false);
+    // back it comes: the repair again makes it right
     w.dispatch({ type: 'place', at: cupPoint(1, 1) });
     t.run(3);
-    toFunnel(w, t, 2);
     lever(w, t, 0);
     runOut(w, t);
     t.run(CHECK);
@@ -672,12 +677,14 @@ describe('the lifecycles (plan Lifecycle)', () => {
     runOut(w, t);
     t.run(CHECK);
     expect(cupOf(w, 0)).toEqual({ month: 0, rank: 0 });
-    // A: payment 8 set down onto (0, 0) on top of payment 0: it lies there, loose; long enough that it is at rest and its
-    // placing's window has closed
+    // A: payment 8 set down onto (0, 0) on top of payment 0 (a full tray: plan L3, H2 sends it home): it lands, lies a
+    // moment, and comes home under A (H1: the homing is charged to the placing that left it there); long enough that
+    // its placing's window has closed
     toCup(w, t, 8, 0, 0);
     t.run(450);
-    expect(fx(w)!.payments[8]!.place).toBe('loose');
+    expect(fx(w)!.payments[8]!.place).toBe('stock');
     const ta = w.writer(TOKENS[8]!, 'location');
+    expect(ta).toBe(w.undoStack().at(-1)!.id);
     // B: the lever at month one; its wipe empties (0, 0), then (0, 1), and payment 8 slides into (0, 1)'s room
     lever(w, t, 0);
     let caughtUnder: string | null = null;
@@ -695,6 +702,38 @@ describe('the lifecycles (plan Lifecycle)', () => {
       if (inCup.length > 1) doubles.push(`(${m},${r}): ${inCup.join(' ')}`);
     }
     expect(doubles).toEqual([]);
+    w.dispose();
+  }, 60_000);
+
+  // (Plan L3: the catch is made at the moment of release, inside the release's window, which § E5 D2 charges to the
+  // newest action. So a token let go in the very step the lever is pulled is caught under the LEVER's transaction: the
+  // run leaves that cup alone (it is a newer action's, `skipCups`), and one pull takes the catch and the repair back
+  // together, no cup holding two.)
+  test('Race (plan L3): a token let go in the step the lever is pulled is caught under the newest action; the repair leaves its cup alone; one pull takes both back, no cup holding two', async () => {
+    const { w, t } = await wsWorld('rv-catch-release');
+    dockLedger(w, t);
+    lever(w, t, 0);
+    runOut(w, t);
+    t.run(CHECK);
+    expect(cupOf(w, 8)).toEqual({ month: 2, rank: 0 });
+    const was = loc(w, TOKENS[8]!);
+    w.dispatch({ type: 'grab', id: TOKENS[8]!, grip: w.motion(TOKENS[8]!)!.pose.p });
+    t.run(2);
+    w.dispatch({ type: 'carry', target: cupPoint(3, 0) });
+    t.run(30);
+    expect(w.holding()?.id).toBe(TOKENS[8]);
+    w.dispatch({ type: 'release', velocity: [0, 0, 0] });
+    w.dispatch({ type: 'press', id: W.lever });
+    t.run(2);
+    const lv = top(w)!.id;
+    expect(cupOf(w, 8)).toEqual({ month: 3, rank: 0 });
+    expect(w.writer(TOKENS[8]!, 'location')).toBe(lv);
+    expect(runOut(w, t)).toBe(true);
+    expect(cupOf(w, 8)).toEqual({ month: 3, rank: 0 });
+    w.dispatch({ type: 'undo' });
+    t.run(30);
+    expect(loc(w, TOKENS[8]!)).toEqual(was);
+    for (let m = 0; m < 4; m++) for (let r = 0; r < 3; r++) expect(TOKENS.filter((_, i) => cupOf(w, i)?.month === m && cupOf(w, i)?.rank === r).length).toBeLessThan(2);
     w.dispose();
   }, 60_000);
 

@@ -108,7 +108,7 @@ describe('fix round 1, item 8: no token is ever lost for good', () => {
     w.dispose();
   }, 120_000);
 
-  test('with the crew on their rounds: Revert never puts a token away, Fetch never carries one; one left on his tape is pushed at most, and the visitor brings it back', async () => {
+  test('with the crew on their rounds: Revert never puts a token away, Fetch never carries one; one left on his tape is pushed at most, and comes home by itself (plan L3, H1)', async () => {
     const { w, t } = await wsWorld('ws-x-crew', CREW);
     dockLedger(w, t);
     // payment 6 on the bench in front of the machine, payment 7 on Fetch's tape (his front run)
@@ -120,9 +120,9 @@ describe('fix round 1, item 8: no token is ever lost for good', () => {
       for (const i of [6, 7]) expect(w.mode(TOKENS[i]!), `token ${i} never in the crew's hands`).not.toBe('crew');
     }
     expect(seen.some((e) => (e.type === 'put-away' && TOKENS.includes(e.id)) || (e.type === 'revert.sweep' && TOKENS.includes(e.part)))).toBe(false);
-    for (const i of [6, 7]) expect(where(w, i)).toBe('loose');
-    bringBack(w, t, 6);
-    bringBack(w, t, 7);
+    // (plan L3, H1: each comes home by itself once it is at rest: no hand need bring it back)
+    for (const i of [6, 7]) expect(where(w, i)).toBe('stock');
+    expect(seen.filter((e) => e.type === 'ledger.homed').map((e) => (e as { part: string }).part).sort()).toEqual([TOKENS[6]!, TOKENS[7]!].sort());
     mend(w, t);
     w.dispose();
   }, 180_000);

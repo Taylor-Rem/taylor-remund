@@ -38,7 +38,7 @@ import { Box3, Group, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { Id, LedgerFixtureView, Pose, SimEvent, Vec3, WorkstationView, WorldView } from '../../sim/types.ts';
 import type { Frame, StationView, StationViewFactory, ViewContext } from '../types.ts';
 import type { BenchKit } from '../bench/station.ts';
-import { LEDGER_FIXTURE, LEDGER_FIXTURE_TUNING, LEDGER_MONTHS, LEDGER_RAIL, WORKSTATION } from '../../sim/index.ts';
+import { LEDGER_FIXTURE, LEDGER_FIXTURE_SPEC, LEDGER_MONTHS, LEDGER_RAIL, WORKSTATION, bedGeometry, boardOfView, destination, ledgerLayout, type Destination } from '../../sim/index.ts';
 import { CHUCK, LIFT, PORT, WELL, bedFrame, workstation as machinePiece } from '../kit/pieces/workstation/machine.ts';
 import { LEDGER_DIMS, TOKEN, ledgerFixture, ledgerToken, ledgerTrays } from '../kit/pieces/workstation/fixture.ts';
 import { setTo, slide, turn } from '../kit/pieces/workstation/common.ts';
@@ -63,41 +63,26 @@ const EJECT_OUT = 0.06;
 const TRAIN = F.bounced.x + LEDGER_DIMS.bounceW / 2 - PORT.x + 0.02;
 /** A point inside the well (out of sight under the collar): where a token comes from and goes home to while the crate is in it. */
 const IN_WELL: Vec3 = [WELL.x, 1.1, WELL.z];
-/** How far a let-go token has fallen by the time the simulation looks for a cup under it (a couple of steps; units). */
-const GHOST_FALL = 0.04;
-
-const qTilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), W.bed.tilt);
-const BED_Q: Pose['q'] = [qTilt.x, qTilt.y, qTilt.z, qTilt.w];
-/** A pose on the bed's face (the simulation's `FixtureHost.bed`). */
-function onBed(x: number, s: number, out = 0): Pose {
-  const [, oy, oz] = W.bed.origin;
-  const c = Math.cos(W.bed.tilt), n = Math.sin(W.bed.tilt);
-  return { p: [x, oy + out * c - s * n, oz + out * n + s * c], q: BED_Q };
-}
-/** A world point in the bed's frame (the simulation's `FixtureHost.toBed`). */
-function toBed(p: readonly number[]): { x: number; s: number; out: number } {
-  const [ox, oy, oz] = W.bed.origin;
-  const c = Math.cos(W.bed.tilt), n = Math.sin(W.bed.tilt);
-  const dy = p[1]! - oy, dz = p[2]! - oz;
-  return { x: p[0]! - ox, s: -dy * n + dz * c, out: dy * c + dz * n };
+/** The bed's face, both ways: the simulation's own (`bedGeometry`). */
+const BED = bedGeometry(W.bed);
+const onBed = (x: number, s: number, out = 0): Pose => BED.bed(x, s, out);
+/** Where the ledger's places lie: the simulation's own layout of its fixture (`ledgerLayout`). */
+const LAYOUT = ledgerLayout(LEDGER_FIXTURE_SPEC);
+/** Token `i`'s own place on the rail (the simulation's `FixtureHost.rail`, lying flat on it). */
+function railPose(i: number): Pose {
+  const u = (i + 0.5) / F.tokens.length;
+  const a = W.rail.from, b = W.rail.to;
+  return { p: [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + F.tokenHalf[1], a[2] + (b[2] - a[2]) * u], q: [0, 0, 0, 1] };
 }
 
-/** The cup a token held at `p` would be caught in if let go now (the simulation's rule, `caughtBy`), or null. */
-export function catchAt(fx: LedgerFixtureView, token: Id, p: readonly number[]): { at: 'cup'; month: number; rank: number } | { at: 'bounced' } | null {
-  const T = LEDGER_FIXTURE_TUNING;
-  const b = toBed(p);
-  if (b.out < -0.05 || b.out > T.catchOut) return null;
-  if (Math.hypot(b.x - F.bounced.x, b.s - F.bounced.s) <= T.bouncedReach) return { at: 'bounced' };
-  let best: { m: number; r: number; d: number } | null = null;
-  for (let m = 0; m < F.trays.length; m++)
-    for (let r = 0; r < F.ranks.length; r++) {
-      const d = Math.hypot(b.x - F.trays[m]!, b.s - F.ranks[r]!);
-      if (d <= T.catchReach && (!best || d < best.d)) best = { m, r, d };
-    }
-  if (!best) return null;
-  const { m, r } = best;
-  const taken = fx.payments.some((q) => q.part !== token && q.cup !== null && q.cup.month === m && q.cup.rank === r);
-  return taken ? null : { at: 'cup', month: m, rank: r };
+/**
+ * Where a token held at `p` would go if let go now: the simulation's one rule (`destination`, sim/machines/shared/
+ * ledger-rail.ts), the same call the catch makes at the moment of release, on the same claims (`boardOfView`). No rule
+ * of its own (review 3 item 1; tests/unit/view/workstation-ghost.test.ts fails if it has one).
+ */
+export function ghostDestination(fx: LedgerFixtureView, token: Id, p: readonly number[]): Destination {
+  const i = fx.payments.findIndex((q) => q.part === token);
+  return destination(LAYOUT, boardOfView(fx.payments), i, BED.toBed([p[0]!, p[1]!, p[2]!]));
 }
 
 /** The views' shared record, and what they read off each frame (made once per bench). */
@@ -467,16 +452,15 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         // ── the ghost: where a held token will sit ──
         const held = w.holding()?.id ?? null;
         const hp = held !== null && fx ? w.motion(held)?.pose.p : undefined;
-        // (the simulation catches a let-go token a step or two after it is let go, as it begins to fall: the ghost
-        // shows only a cup that will still be in reach then, so it never promises a catch the fall would miss)
-        const c0 = held !== null && fx && hp && F.tokens.includes(held) ? catchAt(fx, held, hp) : null;
-        const c1 = c0 && hp ? catchAt(fx!, held!, [hp[0], hp[1] - GHOST_FALL, hp[2]]) : null;
-        const c = c0 && c1 && JSON.stringify(c0) === JSON.stringify(c1) ? c0 : null;
-        ghostAt = c === null ? null : c.at === 'cup' ? `cup${c.month}${c.rank}` : 'bounced';
+        // (plan L3, H2: the simulation's one rule, as the catch calls it at the moment of release: a cup, the bounced cup,
+        // or home, the token's own place on the rail, where it goes once it comes to rest)
+        const ti = held !== null ? F.tokens.indexOf(held) : -1;
+        const c = ti >= 0 && fx && hp ? ghostDestination(fx, held!, hp) : null;
+        ghostAt = c === null ? null : c.at === 'cup' ? `cup${c.month}${c.rank}` : c.at;
         ghost.visible = c !== null;
         if (c) {
           const stack = c.at === 'bounced' ? fx!.payments.filter((p) => p.place === 'bounced' && p.part !== held).length : 0;
-          const pose = c.at === 'cup' ? onBed(F.trays[c.month]!, F.ranks[c.rank]!, F.out) : onBed(F.bounced.x, F.bounced.s, F.out + stack * 2 * TOKEN.t / 2);
+          const pose = c.at === 'cup' ? onBed(F.trays[c.month]!, F.ranks[c.rank]!, F.out) : c.at === 'bounced' ? onBed(F.bounced.x, F.bounced.s, F.out + stack * 2 * F.tokenHalf[1]) : railPose(ti);
           ghost.position.set(pose.p[0], pose.p[1], pose.p[2]);
           ghost.quaternion.set(pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
         }

@@ -97,6 +97,24 @@ export interface WorkstationSpec {
   readonly fixtures: readonly FixtureFactory[];
 }
 
+/**
+ * The bed's face, both ways (the fixtures' geometry): `bed(x, s, out)` a pose on it (x along the bed from its origin, s
+ * down its slope, out off its face; turned with its slant), and `toBed(p)` a world point in that frame. (Review 3 item 8,
+ * plan L3: `bed` gave x as world x while `toBed` took the origin's x off, harmless only while that x was 0.) Pure.
+ */
+export function bedGeometry(b: { readonly origin: Vec3; readonly tilt: number }): { bed(x: number, s: number, out?: number): Pose; toBed(p: Vec3): BedPoint } {
+  const [ox, oy, oz] = b.origin;
+  const ct = Math.cos(b.tilt), st = Math.sin(b.tilt);
+  const bedQ = qaxis([1, 0, 0], b.tilt);
+  return {
+    bed: (x, s, out = 0) => ({ p: [ox + x, oy + out * ct - s * st, oz + out * st + s * ct], q: bedQ }),
+    toBed: (p) => {
+      const dy = p[1] - oy, dz = p[2] - oz;
+      return { x: p[0] - ox, s: -dy * st + dz * ct, out: dy * ct + dz * st };
+    },
+  };
+}
+
 export interface WorkstationUnit extends MachineUnit {
   view(): WorkstationView;
 }
@@ -125,14 +143,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
   ctx.defineSetting(spec.id, CARRIAGE, 0, (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < spec.stops);
 
   // ── the bed and the rail (the fixtures' geometry) ──
-  const [ox, oy, oz] = spec.bed.origin;
-  const ct = Math.cos(spec.bed.tilt), st = Math.sin(spec.bed.tilt);
-  const bedQ = qaxis([1, 0, 0], spec.bed.tilt);
-  const bed = (x: number, s: number, out = 0): Pose => ({ p: [x, oy + out * ct - s * st, oz + out * st + s * ct], q: bedQ });
-  const toBed = (p: Vec3): BedPoint => {
-    const dy = p[1] - oy, dz = p[2] - oz;
-    return { x: p[0] - ox, s: -dy * st + dz * ct, out: dy * ct + dz * st };
-  };
+  const { bed, toBed } = bedGeometry(spec.bed);
   const rail = (k: number, n: number): Pose => {
     const u = (k + 0.5) / Math.max(1, n);
     const a = spec.rail.from, b = spec.rail.to;

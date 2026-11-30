@@ -1084,7 +1084,8 @@ bench = OPENING_STAND_ON ? { ...withOpeningStand(BENCH_BASE), id: BENCH_BASE.id 
 const WS_TILT = Math.atan2(1.18 - 0.88, -0.28 - -0.8);
 const WS_BED_ORIGIN: Vec3 = [0, 1.18, -0.8];
 /** A point on the bed's face (world): x along the bed, s down its slope from the upper way's top line, out off the face. */
-const wsOnBed = (x: number, s: number, out = 0): Vec3 => [x, WS_BED_ORIGIN[1] + out * Math.cos(WS_TILT) - s * Math.sin(WS_TILT), WS_BED_ORIGIN[2] + out * Math.sin(WS_TILT) + s * Math.cos(WS_TILT)];
+// (L3, review 3 item 8: x along the bed from the bed's origin, as the workstation's `toBed` reads it)
+const wsOnBed = (x: number, s: number, out = 0): Vec3 => [WS_BED_ORIGIN[0] + x, WS_BED_ORIGIN[1] + out * Math.cos(WS_TILT) - s * Math.sin(WS_TILT), WS_BED_ORIGIN[2] + out * Math.sin(WS_TILT) + s * Math.cos(WS_TILT)];
 export const WORKSTATION = {
   unit: 'workstation',
   station: 'work' as const,
@@ -1093,10 +1094,15 @@ export const WORKSTATION = {
   handwheel: 'ws-handwheel',
   lever: 'ws-lever',
   eject: 'ws-eject',
-  /** The collar's top (where a crate is set down to dock) and the well's floor under it (where a docked crate sits). */
-  collar: [-0.85, 1.67, -0.5] as Vec3,
-  well: [-0.85, 0.092, -0.5] as Vec3,
-  headstock: { c: [-0.85, 0.87, -0.5], half: [0.67, 0.8, 0.7] } as Box,
+  /**
+   * The collar's top (where a crate is set down to dock) and the well's floor under it (where a docked crate sits).
+   * (Plan L3, H5: the headstock 0.25 lower and 0.1 narrower each way, 1.24 x 1.28 and 1.35 high: a docked large crate,
+   * 0.8 tall, stands on the lift with its top third proud of the collar, so a visitor sees which crate is in; the chuck
+   * still takes it, the well 0.575 round its diagonal of 0.566. Before: collar 1.67, floor 0.092, 1.34 x 1.4.)
+   */
+  collar: [-0.85, 1.42, -0.5] as Vec3,
+  well: [-0.85, 0.89, -0.5] as Vec3,
+  headstock: { c: [-0.85, 0.745, -0.5], half: [0.62, 0.675, 0.64] } as Box,
   base: { c: [0.43, 0.035, -0.49], half: [1.98, 0.035, 0.72] } as Box,
   bedBlock: { c: [0.87, 0.445, -0.6], half: [1.05, 0.375, 0.33] } as Box,
   tailstock: { c: [2.16, 0.725, -0.6], half: [0.22, 0.655, 0.44] } as Box,
@@ -1109,6 +1115,9 @@ export const WORKSTATION = {
   aside: [-0.05, 0, 0.85] as Vec3,
   /** The carriage's stops: the bed's five tray places, headstock to tailstock (the sketch's ledger train is five trays: four months and the bounced cup's). */
   stops: 5,
+  /** (Plan L3, H3) The ledger's cups and its bounced cup as mouths, so a hand can tap a held token into one (and the keys choose one): `ws-cup-<month>-<rank>`, `ws-bounced`. */
+  cupMouth: 'ws-cup',
+  bouncedMouth: 'ws-bounced',
 } as const;
 
 /** The ledger's fixture: its id, its crate, its nine tokens (payments, in rail order), and where its places are on the bed (the sketch's `LEDGER`, `FIXTURES.ledger`). */
@@ -1116,20 +1125,24 @@ export const LEDGER_FIXTURE = {
   id: 'ledger-fixture',
   crate: LEDGER.crate,
   tokens: Array.from({ length: 9 }, (_, i) => `ledger-pay-${i}`),
-  tokenHalf: [0.045, 0.008, 0.045] as Vec3,
+  /** (Plan L3, H4: as large as the cups allow: 0.116 across in a cup 0.126 inside, its ranks spread to fit; L2: 0.09) */
+  tokenHalf: [0.058, 0.009, 0.058] as Vec3,
   tokenMass: 0.012,
   trays: [0.28, 0.61, 0.94, 1.27],
-  ranks: [0.215, 0.39, 0.53],
+  ranks: [0.2, 0.365, 0.53],
   bounced: { x: 1.58, s: 0.36 },
   /** A token in a cup: its middle this far off the bed's face (the tray's board, the cup's floor, half the token). */
-  out: 0.041,
+  out: 0.042,
+  /** (Plan L3, H2) Half a month tray's width, half the bounced tray's, the trays' extent down the slope: over a tray is anywhere over its board (the drawing's `TRAY`, `LEDGER_DIMS`). */
+  trayHalf: 0.15,
+  bouncedHalf: 0.12,
+  trayS: [-0.03, 0.63] as const,
   /** L9: the payment that bounces after the first deal: the second month's first-tier payment, so the repair is seen moving later payments back a month. */
   firstBounce: 3,
 } as const;
 
 /** The ledger fixture as the workstation takes it (`ledgerFixture(LEDGER_FIXTURE_SPEC)`). */
-export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = { id: LEDGER_FIXTURE.id, crate: LEDGER_FIXTURE.crate, tokens: LEDGER_FIXTURE.tokens, trays: LEDGER_FIXTURE.trays, ranks: LEDGER_FIXTURE.ranks, bounced: LEDGER_FIXTURE.bounced, out: LEDGER_FIXTURE.out, firstBounce: LEDGER_FIXTURE.firstBounce };
-
+export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = { id: LEDGER_FIXTURE.id, crate: LEDGER_FIXTURE.crate, tokens: LEDGER_FIXTURE.tokens, trays: LEDGER_FIXTURE.trays, ranks: LEDGER_FIXTURE.ranks, bounced: LEDGER_FIXTURE.bounced, out: LEDGER_FIXTURE.out, trayHalf: LEDGER_FIXTURE.trayHalf, bouncedHalf: LEDGER_FIXTURE.bouncedHalf, trayS: LEDGER_FIXTURE.trayS, firstBounce: LEDGER_FIXTURE.firstBounce };
 /**
  * THE switch (plan L1): `scene` with the workstation at the opening stand's place and the ledger's fixture in its crate
  * (the stand, if the scene has one, moved to its other place). Off by default: call it to have it (tests, a development
@@ -1142,10 +1155,17 @@ export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly Fi
   const stock = ledgerIds(F.id).stock;
   const plate: StaticSpec = { id: 'ws-bed', shape: { type: 'box', half: [1.05, 0.02, 0.32] }, pose: { p: wsOnBed(0.87, 0.3, -0.02), q: qaxis([1, 0, 0], WS_TILT) } };
   const tokens: PartSpec[] = F.tokens.map((id) => ({ id, kind: 'tool', size: 'S', material: 'metal', colour: BARE, label: '', station: W.station, name: 'name.ledger.payment', pose: pose([0, -4, 0]), half: F.tokenHalf, mass: F.tokenMass, stowedIn: stock }));
+  // (L3, H3) each cup and the bounced cup a mouth: a part set there (tap, then tap; the keys) is let go just over it, and the
+  // fixture's catch takes it in at the moment of release, by its one rule (`destination`); the box is the cup's room
+  const over = (x: number, s: number): Vec3 => wsOnBed(x, s, 0.07);
+  const cups: MouthSpec[] = [];
+  F.trays.forEach((x, m) => F.ranks.forEach((s, r) => cups.push({ id: `${W.cupMouth}-${m}-${r}`, machine: W.unit, station: W.station, c: over(x, s), half: [0.07, 0.07, 0.07], drop: over(x, s) })));
+  cups.push({ id: W.bouncedMouth, machine: W.unit, station: W.station, c: over(F.bounced.x, F.bounced.s), half: [0.09, 0.08, 0.09], drop: over(F.bounced.x, F.bounced.s) });
   const mouths: MouthSpec[] = [
     { id: W.chuck, machine: W.unit, station: W.station, c: [W.collar[0], W.collar[1] + 0.55, W.collar[2]], half: [0.62, 0.55, 0.62], drop: W.collar },
     // (its drop: low in the funnel, so a part set there by tap-then-tap has its middle in it, a token or a small crate)
     { id: W.funnelMouth, machine: W.unit, station: W.station, c: W.funnel.c, half: [W.funnel.r, W.funnel.h / 2, W.funnel.r], drop: [W.funnel.c[0], W.funnel.c[1] - 0.12, W.funnel.c[2]] },
+    ...cups,
   ];
   return {
     ...scene,
