@@ -1126,7 +1126,8 @@ export const WORKSTATION = {
 export const LEDGER_FIXTURE = {
   id: 'ledger-fixture',
   crate: LEDGER.crate,
-  tokens: Array.from({ length: 9 }, (_, i) => `ledger-pay-${i}`),
+  // (plan L3: a list, not a call: with nothing of it called, the shipped bench, which never reads it, carries none of it)
+  tokens: ['ledger-pay-0', 'ledger-pay-1', 'ledger-pay-2', 'ledger-pay-3', 'ledger-pay-4', 'ledger-pay-5', 'ledger-pay-6', 'ledger-pay-7', 'ledger-pay-8'] as readonly string[],
   /** (Plan L3, H4: as large as the cups allow: 0.116 across in a cup 0.126 inside, its ranks spread to fit; L2: 0.09) */
   tokenHalf: [0.058, 0.009, 0.058] as Vec3,
   tokenMass: 0.012,
@@ -1144,7 +1145,8 @@ export const LEDGER_FIXTURE = {
 } as const;
 
 /** The ledger fixture as the workstation takes it (`ledgerFixture(LEDGER_FIXTURE_SPEC)`). */
-export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = { id: LEDGER_FIXTURE.id, crate: LEDGER_FIXTURE.crate, tokens: LEDGER_FIXTURE.tokens, trays: LEDGER_FIXTURE.trays, ranks: LEDGER_FIXTURE.ranks, bounced: LEDGER_FIXTURE.bounced, out: LEDGER_FIXTURE.out, trayHalf: LEDGER_FIXTURE.trayHalf, bouncedHalf: LEDGER_FIXTURE.bouncedHalf, trayS: LEDGER_FIXTURE.trayS, firstBounce: LEDGER_FIXTURE.firstBounce };
+// (plan L3: the constants themselves, read nowhere at the top level, so the shipped bench, which has no workstation, carries none of them)
+export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = LEDGER_FIXTURE;
 /**
  * THE switch (plan L1): `scene` with the workstation at the opening stand's place and the ledger's fixture in its crate
  * (the stand, if the scene has one, moved to its other place). Off by default: call it to have it (tests, a development
