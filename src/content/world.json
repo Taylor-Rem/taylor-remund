@@ -33,7 +33,14 @@
     "ledger": {
       "board": { "text": "Ledger board", "kind": "ui", "provisional": true, "source": "P4 D1 brief (the counting board in the Ledger Management System crate; DEMO-CONCEPTS.md concept 1, approved 2026-11-21). The board's name in the controls list and the live region. New name, D1: for Taylor" },
       "crank": { "text": "Ledger board crank", "kind": "ui", "provisional": true, "source": "P4 D1 brief (a small crank on the hopper deals a month's payments). New name, D1: for Taylor" },
-      "plunger": { "text": "Ledger board plunger", "kind": "ui", "provisional": true, "source": "P4 D1 brief (one plunger: the repair; case study: \"A one-click repair\"). New name, D1: for Taylor" }
+      "plunger": { "text": "Ledger board plunger", "kind": "ui", "provisional": true, "source": "P4 D1 brief (one plunger: the repair; case study: \"A one-click repair\"). New name, D1: for Taylor" },
+      "payment": { "text": "Payment token", "kind": "ui", "provisional": true, "source": "Plan L1 (2026-11-30): a loose token of the ledger's fixture on the workstation: one payment. New name, L1: for Taylor" }
+    },
+    "workstation": {
+      "machine": { "text": "Workstation", "kind": "ui", "provisional": true, "source": "Plan L1 (2026-11-30): the workstation, one machine for every crate (REWRITE.md § G, the direction, parts 1 and 5; Taylor's word for it, 2026-11-25). Its name in the controls list. New name, L1: for Taylor" },
+      "handwheel": { "text": "Workstation handwheel", "kind": "ui", "provisional": true, "source": "Plan L1 (2026-11-30): the handwheel that moves the carriage along the bed (it chooses which tray the lever works on). New name, L1: for Taylor" },
+      "lever": { "text": "Workstation lever", "kind": "ui", "provisional": true, "source": "Plan L1 (2026-11-30): the lever that runs the docked crate's fixture at the carriage's place. New name, L1: for Taylor" },
+      "eject": { "text": "Workstation eject", "kind": "ui", "provisional": true, "source": "Plan L1 (2026-11-30): the control that sends the docked crate back out, shut. New name, L1: for Taylor" }
     },
     "paint": {
       "dial": { "text": "Paint dial", "kind": "ui", "provisional": true, "source": "P4 D2b brief (the paint dial in the t-components crate; DEMO-CONCEPTS.md concept 2, approved 2026-11-21). The dial's name in the controls list and the live region. New name, D2b: for Taylor" },
@@ -155,7 +162,15 @@
     "revertRung1": { "text": "WELL, THAT WAS UNNECESSARY.", "kind": "voice", "source": "REWRITE.md § B4, rung 1" }
   },
   "slips": {
-    "fetchOutOfLane": { "text": "OUT OF MY LANE.", "kind": "voice", "source": "REWRITE.md § B5, Fetch" }
+    "fetchOutOfLane": { "text": "OUT OF MY LANE.", "kind": "voice", "source": "REWRITE.md § B5, Fetch" },
+    "workstation": {
+      "empty": { "text": "A CRATE FIRST.", "kind": "voice", "provisional": true, "source": "REWRITE.md § B1 law 2 (a slip naming what it wanted, never a bare refusal); plan L1 (2026-11-30): the lever or eject pressed with no crate docked. New words, L1: for Taylor. Behind withWorkstation (off): never on the shipped bench until he has worded it" },
+      "running": { "text": "LET IT FINISH.", "kind": "voice", "provisional": true, "source": "REWRITE.md § B1 law 2 (a slip naming what it wanted, never a bare refusal); plan L1 (2026-11-30): the lever pressed while a run is going. New words, L1: for Taylor. Behind withWorkstation (off): never on the shipped bench until he has worded it" },
+      "noTray": { "text": "NO TRAY UNDER THE CARRIAGE.", "kind": "voice", "provisional": true, "source": "REWRITE.md § B1 law 2 (a slip naming what it wanted, never a bare refusal); plan L1 (2026-11-30): the lever pressed with the carriage past the docked fixture's trays. New words, L1: for Taylor. Behind withWorkstation (off): never on the shipped bench until he has worded it" },
+      "oneAtATime": { "text": "ONE CRATE AT A TIME.", "kind": "voice", "provisional": true, "source": "REWRITE.md § B1 law 2 (a slip naming what it wanted, never a bare refusal); plan L1 (2026-11-30): a second crate set in the chuck while one is docked. New words, L1: for Taylor. Behind withWorkstation (off): never on the shipped bench until he has worded it" },
+      "noFixture": { "text": "NOTHING IN THIS CRATE FOR THE MACHINE YET.", "kind": "voice", "provisional": true, "source": "REWRITE.md § B1 law 2 (a slip naming what it wanted, never a bare refusal); plan L1 (2026-11-30): a crate with no fixture set in the chuck. New words, L1: for Taylor. Behind withWorkstation (off): never on the shipped bench until he has worded it" },
+      "notWanted": { "text": "NOT PART OF THIS JOB.", "kind": "voice", "provisional": true, "source": "REWRITE.md § B1 law 2 (a slip naming what it wanted, never a bare refusal); plan L1 (2026-11-30): something set in the funnel that the docked fixture does not take. New words, L1: for Taylor. Behind withWorkstation (off): never on the shipped bench until he has worded it" }
+    }
   },
   "phone": {
     "attract": [

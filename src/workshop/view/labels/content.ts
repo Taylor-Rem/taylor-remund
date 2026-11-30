@@ -123,6 +123,18 @@ const BY_ID: Readonly<Record<string, Entry>> = {
   'name.ledger.board': raw.names.ledger.board as Entry,
   'name.ledger.crank': raw.names.ledger.crank as Entry,
   'name.ledger.plunger': raw.names.ledger.plunger as Entry,
+  // Plan L1 (2026-11-30): the workstation and the ledger's fixture (behind withWorkstation, off); provisional words, for Taylor
+  'name.workstation': raw.names.workstation.machine as Entry,
+  'name.workstation.handwheel': raw.names.workstation.handwheel as Entry,
+  'name.workstation.lever': raw.names.workstation.lever as Entry,
+  'name.workstation.eject': raw.names.workstation.eject as Entry,
+  'name.ledger.payment': raw.names.ledger.payment as Entry,
+  'slip.workstation.empty': raw.slips.workstation.empty as Entry,
+  'slip.workstation.running': raw.slips.workstation.running as Entry,
+  'slip.workstation.no-tray': raw.slips.workstation.noTray as Entry,
+  'slip.workstation.one-at-a-time': raw.slips.workstation.oneAtATime as Entry,
+  'slip.workstation.no-fixture': raw.slips.workstation.noFixture as Entry,
+  'slip.workstation.not-wanted': raw.slips.workstation.notWanted as Entry,
   // P4 D2b: the paint dial and its knob
   'name.paint.dial': raw.names.paint.dial as Entry,
   'name.paint.knob': raw.names.paint.knob as Entry,

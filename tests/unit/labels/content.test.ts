@@ -114,7 +114,10 @@ describe('contentById', () => {
     // P4 D3: the report press, its lever and its envelope
     'name.press.body', 'name.press.lever', 'name.press.envelope',
     // P4 T2: the tool wall's eight tools, its pinned sheet, and the wall (a tool's place)
-    ...['laravel', 'vue', 'php', 'python', 'rust', 'sql', 'flutter', 'claude-code'].map((k) => `name.tool.${k}`), 'name.toolwall.sheet', 'name.toolwall.wall'];
+    ...['laravel', 'vue', 'php', 'python', 'rust', 'sql', 'flutter', 'claude-code'].map((k) => `name.tool.${k}`), 'name.toolwall.sheet', 'name.toolwall.wall',
+    // plan L1 (2026-11-30): the workstation and the ledger's fixture, behind withWorkstation (off); provisional words
+    'name.workstation', 'name.workstation.handwheel', 'name.workstation.lever', 'name.workstation.eject', 'name.ledger.payment',
+    ...['empty', 'running', 'no-tray', 'one-at-a-time', 'no-fixture', 'not-wanted'].map((k) => `slip.workstation.${k}`)];
 
   it('resolves every id the simulation speaks in, to the right entry', () => {
     for (const id of ids) expect(contentById(id).text, id).toBeTruthy();
