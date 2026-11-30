@@ -1,0 +1,189 @@
+// Plan L1, acceptance (3): the workstation and the ledger under a random hand (WORK_SOAK sessions, default 4;
+// WORK_SOAK_FROM the first seed). The crate docked, ejected, docked again; tokens into cups, the bounced cup, the funnel,
+// onto the bench, thrown, held across a repair; the lever at any month, pressed while running; the handwheel; a second
+// crate into the chuck and the funnel; UNDO at any moment; now and then "Reset the workshop".
+// At every step: every token is in exactly one place (a cup, the bounced cup, stock, a hand, loose on the bench, away with
+// its crate) and its durable place, its body and the dock agree on it; no cup holds two; a token in the bounced cup has
+// bounced; the docked crate is in the machine's hands. At the end the lever is pulled until the stack is empty, and every
+// field of the machine and the fixture (each token's place and bounce, each month's flag, the carriage, the crate's place)
+// is back at its start, unless the crew or the system wrote it since (counted, and printed: never undoable by design).
+import { describe, expect, test } from 'vitest';
+import { wsWorld, ws, fx, loc, placeOf, until, placeAt, cupPoint, bouncedPoint, toCup, toBounced, toFunnel, toBench, press, lever, W, IDS, CRATE, TOKENS, FLAGGED, BOUNCED, CARRIAGE, WS_SCENE } from './workstation-helpers.ts';
+import { CRATE_EDGE } from '../../src/workshop/sim/parts.ts';
+import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
+import { rng } from '../../src/workshop/sim/rng.ts';
+import { steps } from '../../src/workshop/sim/clock.ts';
+import type { World } from '../../src/workshop/sim/world.ts';
+import type { Value, Writer } from '../../src/workshop/sim/types.ts';
+
+const SESSIONS = Number(process.env.WORK_SOAK ?? 4);
+const FROM = Number(process.env.WORK_SOAK_FROM ?? 1);
+/**
+ * The quiet bench with the workstation, crate-2 starting on the open bench instead of on the ledger's crate: taking the
+ * stack's bottom crate drops the one on it into its place (as the system), and an undo putting it back then finds its
+ * place taken and the physics moves it (§ E5 rule 9 as built): the stack's, not the machine's, and it hid the machine's.
+ */
+const SOAK_SCENE: SceneDesc = { ...WS_SCENE, id: `${WS_SCENE.id}+soak`, parts: WS_SCENE.parts.map((p) => (p.id === 'crate-2' ? { ...p, pose: { p: [-5.6, CRATE_EDGE.M / 2, 1.6], q: [0, 0, 0, 1] } } : p)) };
+const KEPT: Record<string, number> = {};
+const SEEN = { sessions: 0, steps: 0, docked: 0, ejected: 0, cup: 0, bounced: 0, funnel: 0, bench: 0, thrown: 0, held: 0, levers: 0, wheel: 0, second: 0, undos: 0, resets: 0, keptBySystem: 0 };
+
+/** The fields the soak returns to their start: the fixture's, the machine's, the crate's. */
+const FIELDS: readonly (readonly [string, string])[] = [
+  ...TOKENS.flatMap((id) => [[id, 'location'], [id, BOUNCED]] as const),
+  ...[0, 1, 2, 3].map((m) => [IDS.month(m), FLAGGED] as const),
+  [W.unit, CARRIAGE],
+  [CRATE, 'location'],
+];
+const read = (w: World): Map<string, { value: Value; writer: Writer }> => {
+  const all = new Map(w.durable().map((d) => [`${d.target}.${d.field}`, { value: d.value, writer: d.writer }]));
+  return new Map(FIELDS.map(([t, f]) => [`${t}.${f}`, all.get(`${t}.${f}`)!]));
+};
+
+function invariants(w: World, s: number, lingering: Map<string, number>): void {
+  const where = `session ${s} step ${w.step}`;
+  const v = ws(w);
+  const f = fx(w);
+  const docked = v.crate === CRATE;
+  const cups = new Set<string>();
+  for (let i = 0; i < TOKENS.length; i++) {
+    const id = TOKENS[i]!;
+    const mode = w.mode(id);
+    const p = placeOf(loc(w, id));
+    const place = f ? f.payments[i]!.place : mode === 'gone' && p ? 'away' : mode === 'held' ? 'hand' : 'loose';
+    // its body, its durable place and the dock agree on its one place
+    if (place === 'hand' && mode !== 'held') throw new Error(`${where}: ${id} in a hand while ${mode}`);
+    if (mode === 'held' && place !== 'hand') throw new Error(`${where}: ${id} held but its place is ${place}`);
+    if (place === 'cup' || place === 'bounced' || place === 'stock') {
+      if (mode !== 'machine' || p?.at !== place || !docked || !f) throw new Error(`${where}: ${id} in ${place} but ${mode}, recorded ${JSON.stringify(p)}, docked ${docked}`);
+      if (place === 'cup' && p.at === 'cup') {
+        const k = `${p.month}-${p.rank}`;
+        if (cups.has(k)) throw new Error(`${where}: two tokens in cup ${k}`);
+        cups.add(k);
+      }
+      if (place === 'bounced' && w.setting(id, BOUNCED) !== true) throw new Error(`${where}: ${id} in the bounced cup and not bounced`);
+    }
+    if (place === 'away' && (mode !== 'gone' || !p || f !== null)) throw new Error(`${where}: ${id} away but ${mode}, ${JSON.stringify(p)}, fixture out ${f !== null}`);
+    if (mode === 'gone' && p && f !== null) throw new Error(`${where}: ${id} out of the world while its fixture is out (recorded ${JSON.stringify(p)})`);
+    // nothing lost: a token lying still on the bench is recorded there, not in a place it left
+    const m = w.motion(id);
+    const still = mode === 'free' && m && !m.awake && w.holding()?.id !== id;
+    const k = `${id}`;
+    if (still && p) {
+      const n = (lingering.get(k) ?? 0) + 1;
+      lingering.set(k, n);
+      if (n > steps(1)) throw new Error(`${where}: ${id} lies still on the bench, its place still recorded as ${JSON.stringify(p)}`);
+    } else lingering.delete(k);
+  }
+  // the docked crate is in the machine's hands (an undo that docks it again while a hand holds it waits for the hand)
+  if (docked && w.mode(CRATE) !== 'machine' && w.mode(CRATE) !== 'held') {
+    const n = (lingering.get('crate') ?? 0) + 1;
+    lingering.set('crate', n);
+    if (n > steps(1)) throw new Error(`${where}: ${CRATE} docked by its place but ${w.mode(CRATE)}`);
+  } else lingering.delete('crate');
+}
+
+describe('the workstation under a random hand', () => {
+  test(`${SESSIONS} sessions: every token in exactly one place at every step; the lever back to the start at the end`, async () => {
+    for (let s = FROM; s < FROM + SESSIONS; s++) {
+      const { w, t } = await wsWorld(`ws-soak-${s}`, SOAK_SCENE);
+      const r = rng(`ws-soak-${s}`);
+      const start = read(w);
+      const lingering = new Map<string, number>();
+      const run = (n: number): void => {
+        for (let i = 0; i < n; i++) {
+          t.run(1);
+          SEEN.steps++;
+          invariants(w, s, lingering);
+        }
+      };
+      run(5);
+      const actions = 10 + r.int(10);
+      for (let a = 0; a < actions; a++) {
+        const roll = r.int(100);
+        const docked = ws(w).crate === CRATE;
+        const i = r.int(TOKENS.length);
+        const m = w.mode(TOKENS[i]!);
+        const takeable = !w.holding() && (m === 'free' || m === 'machine');
+        if (!docked && roll < 40 && !w.holding() && w.mode(CRATE) === 'free') {
+          placeAt(w, t, CRATE, W.chuck, 0);
+          SEEN.docked++;
+        } else if (roll < 22 && takeable) {
+          toCup(w, t, i, r.int(4), r.int(3));
+          SEEN.cup++;
+        } else if (roll < 30 && takeable) {
+          toBounced(w, t, i);
+          SEEN.bounced++;
+        } else if (roll < 37 && takeable) {
+          toFunnel(w, t, i);
+          SEEN.funnel++;
+        } else if (roll < 43 && takeable) {
+          toBench(w, t, i, a);
+          SEEN.bench++;
+        } else if (roll < 49 && takeable) {
+          w.dispatch({ type: 'grab', id: TOKENS[i]!, grip: w.motion(TOKENS[i]!)!.pose.p });
+          run(3);
+          w.dispatch({ type: 'release', velocity: [r.next() * 4 - 2, 1 + r.next() * 2, r.next() * 2] });
+          SEEN.thrown++;
+        } else if (roll < 55 && takeable) {
+          w.dispatch({ type: 'grab', id: TOKENS[i]!, grip: w.motion(TOKENS[i]!)!.pose.p });
+          run(1 + r.int(60));
+          // (the undo lever is allowed while the hand holds something)
+          if (r.next() < 0.3) w.dispatch({ type: 'undo' });
+          run(1);
+          if (w.holding()) w.dispatch({ type: 'place', at: r.next() < 0.2 ? bouncedPoint() : r.next() < 0.2 ? W.funnelMouth : cupPoint(r.int(4), r.int(3)) });
+          SEEN.held++;
+        } else if (roll < 68) {
+          lever(w, t, r.int(4));
+          SEEN.levers++;
+        } else if (roll < 72) {
+          w.dispatch({ type: 'turn', id: W.handwheel, value: r.next() });
+          SEEN.wheel++;
+        } else if (roll < 77) {
+          press(w, t, W.eject, 1);
+          SEEN.ejected++;
+        } else if (roll < 80 && !w.holding() && w.mode('crate-3') === 'free') {
+          placeAt(w, t, 'crate-3', r.next() < 0.5 ? W.chuck : W.funnelMouth, 0);
+          SEEN.second++;
+        } else if (roll < 96) {
+          w.dispatch({ type: 'undo' });
+          SEEN.undos++;
+        } else if (roll < 99) {
+          w.dispatch({ type: 'reset' });
+          SEEN.resets++;
+        } else {
+          // a hand on the docked crate: refused (eject is the way out)
+          if (!w.holding()) w.dispatch({ type: 'grab', id: CRATE, grip: w.motion(CRATE)!.pose.p });
+        }
+        run(1 + r.int(steps(1.2)));
+      }
+      if (w.holding()) w.dispatch({ type: 'release', velocity: [0, 0, 0] });
+      run(steps(2));
+      // the lever until nothing is left (a run going is cancelled by the pull of its own transaction)
+      for (let pulls = 0; pulls < 200 && w.undoStack().length > 0; pulls++) {
+        w.dispatch({ type: 'undo' });
+        run(1 + r.int(4));
+      }
+      run(steps(3));
+      until(t, w, () => w.undoStack().length === 0, steps(3));
+      const end = read(w);
+      for (const [k, a] of start) {
+        const b = end.get(k)!;
+        if (JSON.stringify(a.value) === JSON.stringify(b.value)) continue;
+        // written by the crew or the system since: not the lever's to take back (§ E5 rule 8), counted
+        if (b.writer === 'system' || b.writer === 'crew') {
+          SEEN.keptBySystem++;
+          KEPT[k.replace(/-\d+\./, '-n.')] = (KEPT[k.replace(/-\d+\./, '-n.')] ?? 0) + 1;
+          if (process.env.WORK_SOAK_WHY === '1') {
+            const fx2 = t.events.filter((x) => (x.e.type === 'effect' && x.e.effect.target === k.split('.')[0] && x.e.effect.field === 'location') || x.e.type === 'undone' || x.e.type === 'workstation.aside' || x.e.type === 'reset');
+            process.stderr.write(`session ${s} ${k}:\n${fx2.slice(-8).map((x) => `  ${x.step} ${x.e.type === 'effect' ? `effect ${x.e.effect.cause} ${(x.e.effect.before as { at: string }).at}->${(x.e.effect.after as { at: string }).at}` : x.e.type === 'workstation.aside' ? `aside ${x.e.part} ${x.e.wanted}` : x.e.type}`).join('\n')}\n`);
+          }
+          continue;
+        }
+        expect.fail(`session ${s}: ${k} is ${JSON.stringify(b.value)} (writer ${b.writer}) after the lever emptied the stack; it began ${JSON.stringify(a.value)}`);
+      }
+      SEEN.sessions++;
+      w.dispose();
+    }
+    process.stderr.write(`\nworkstation soak covered: ${JSON.stringify(SEEN)}\nkept by the crew or the system: ${JSON.stringify(KEPT)}\n`);
+  }, 60 * 60_000);
+});
