@@ -128,6 +128,7 @@ export function ledgerToken(tier: number, o: { seed?: number } = {}): Piece {
   b.add(coin);
   // the tier also as a mark (a colour-blind reader): one, two or three raised dots on its face
   for (let i = 0; i <= tier; i++) b.add(part(tier === 2 ? 'metal' : 'brass', transform(stud(0.006, 0.003, 6), T((i - tier / 2) * 0.016, t * 0.75, 0)), tier === 2 ? 'steel' : 'brass', { seed: seed + 2 + i, shade: 0.8 }));
-  b.node('band').add(part('rubber', lathe(profile(r - 0.002, t * 0.15).to(r + 0.006, t * 0.15, { fillet: 0.002, segs: 1 }).to(r + 0.006, t * 0.85, { fillet: 0.002, segs: 1 }).to(r - 0.002, t * 0.85).close(), { segs: 20, support: false }), 'ink', { seed: seed + 9 }));
+  // (a coin sits low in its cup: the ring lies on its face, where it is seen from above, a bounced cheque's rubber band)
+  b.node('band').add(part('rubber', lathe(profile(r * 0.52, t * 0.7).to(r * 0.86, t * 0.7, { fillet: 0.002, segs: 1 }).to(r * 0.86, t + 0.006, { fillet: 0.003, segs: 2 }).to(r * 0.52, t + 0.006, { fillet: 0.003, segs: 2 }).close(), { segs: 20, support: false }), 'ink', { seed: seed + 9 }));
   return b.build();
 }
