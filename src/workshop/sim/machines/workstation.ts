@@ -46,8 +46,10 @@ export const CARRIAGE = 'carriage';
 /** Tune here. Seconds, units per second. */
 export const WORKSTATION_TUNING = {
   /** A run's first beat comes this long after the lever (or the docking), then a beat (one part moved) every `beat`. */
-  firstBeat: 0.25,
-  beat: 0.12,
+  // (plan L2, drawn: 0.25 and 0.12 before. The first beat waits for the docking's show, the crate down the well and the
+  // trays out, and a beat is long enough for one token's hop to be seen on its own)
+  firstBeat: 0.65,
+  beat: 0.2,
   /** A part in the funnel slower than this is taken in (a gentle drop); faster, it flies through. */
   funnelSpeed: 4,
 } as const;

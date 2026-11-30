@@ -65,6 +65,12 @@ export { REPORT_FIELD, DRAWER_FIELD, SEAL_FIELD } from './machines/press.ts';
 export { REPORT_MAX, PRESS_SHOW, beatAt } from './machines/shared/report-press.ts';
 // P4 T2: the tool wall (its unit, its tools' table, each tool's place and look ids), its tuning
 export { TOOLWALL, toolId, pegId, toolLook } from './scenes/bench.ts';
+// Plan L2 (behind `withWorkstation`, off; drawn on the development page only): the workstation's and the ledger fixture's
+// scene numbers, tuning and pure rules, for the view
+export { WORKSTATION, LEDGER_FIXTURE } from './scenes/bench.ts';
+export { WORKSTATION_TUNING } from './machines/workstation.ts';
+export { LEDGER_FIXTURE_TUNING, ledgerIds } from './machines/ledger-fixture.ts';
+export { MONTHS as LEDGER_MONTHS, RANKS as LEDGER_RANKS, LEDGER_RAIL } from './machines/shared/ledger-rail.ts';
 export { TOOLWALL_TUNING } from './machines/toolwall.ts';
 export type { Report, PressBeat, PressBeatKind, PressScript } from './machines/shared/report-press.ts';
 
