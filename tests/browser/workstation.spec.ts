@@ -132,13 +132,14 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
   // a hand carries a token a little above the bed, so it is seen over the cup from a little further up the screen: the
   // hand looks for the place where the ghost shows it will sit in that cup (as a visitor does, by eye)
   let at = to;
-  for (let k = 0; k < 40 && (await drawn(page)).ghost !== 'cup31'; k++) {
-    at = { x: to.x, y: to.y - 3 * k };
+  // (each step waited out: the carried token trails the hand by its weight)
+  for (let k = 0; k < 60 && (await drawn(page)).ghost !== 'cup31'; k++) {
+    at = { x: to.x, y: to.y + 30 - 3 * k };
     await page.mouse.move(at.x, at.y);
-    await frames(page, 3);
+    await frames(page, 10);
   }
   // held over the empty cup: the ghost shows where it will sit; the hand still, let go
-  await frames(page, 12);
+  await frames(page, 4);
   expect((await drawn(page)).ghost).toBe('cup31');
   await page.mouse.up();
   await until(page, async () => (await placeOf(page))[8] === 'cup31', 120, 'caught in the other cup');
