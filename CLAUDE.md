@@ -28,7 +28,11 @@ in the same commit.
   `main` of `Taylor-Rem/taylor-remund`, the remote `origin`, a public
   repository. Until that day the branch was called `rewrite` and was never
   pushed; notes, briefs and `REWRITE.md` that say `rewrite` mean this
-  branch. Small commits, plain messages. Push to `origin` when Taylor asks.
+  branch. Small commits, plain messages. Push to `origin` without
+  asking once the work is verified (Taylor, 2026-11-30: "You can always push
+  to main without my go ahead. I value your autonomy and ability to act
+  independently of me. It's only on creative direction you should consult
+  me."). That is this repository's `main`, never `live`.
 - **Production is a different repository:** `Taylor-Rem/rem-portfolio`,
   branch `main`, the remote `live` here. It deploys on push (GitHub Pages,
   legacy build from the branch root). **Never push to `live`:** its push

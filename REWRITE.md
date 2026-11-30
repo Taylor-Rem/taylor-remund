@@ -18,6 +18,12 @@ demonstrations that are systems to play with, and the bench as one area
 of a whole workshop. That last part is a direction, not yet a
 specification.**
 
+**As of 2026-11-30:** two undo faults at the opening stand are fixed and
+merged (§ E5, the amendment of 2026-11-26). The hybrid workstation was
+drawn whole and Taylor sent it back: as drawn it was built for the ledger
+alone. It is being drawn again as a machine for every crate (§ G, the
+direction, part 5).
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -2442,6 +2448,41 @@ walls, roof and setting; (c) the technical proof of concept: can the whole
 room be shown live, or part live and part pre-rendered, inside the frame
 budget, with areas that wake and sleep independently and room for more
 areas later.
+
+**5. The hybrid drawn whole, and his response (2026-11-26 and 30).**
+
+The hybrid was drawn as one machine (a sketch on a branch of its own; the
+review page, sheet 11): a slant-bed lathe whose chuck is the iris, facing
+up in the headstock; whose tilted bed carries the ledger's cups; whose
+lead screw carries the payments in their order; and from whose tailstock
+the brass tube rises over Fetch's lane. What it found: today's crate docks
+in the iris as it is, so the crate with hinged walls is not needed; between
+the UNDO lever and the lane's jog there are 2.1 units, too few for a
+headstock that takes the large crate, so the machine stands behind the
+lane's back run; a phone needs two steps, the machine and then the bed.
+
+His response (2026-11-30): "It kinda looks like the new machine is built
+specifically for the ledger crate/minigame. Would it work with the other
+minigames? We had decided that the machine should have common controls on
+it, but when you place the crate into it, anything that makes the crate
+unique comes out of the crate." He was right, and the drawing had broken
+the principle of part 1 (controls on the machine, state in the crate's
+parts): with no crate docked, its bed already carried the ledger's cups,
+pins, flags and lamps. "yes, let's brief a new pass to try redesigning the
+machine again."
+
+So the next drawing, a sketch again and his to judge (the lead's proposal,
+which he took up):
+
+- The machine is the same for every crate: the chuck, the funnel, the
+  screw (the order things go in), the carriage with its handwheel (choose)
+  and its lever (run), a counter and a lamp, eject, the tube. Its bed is
+  bare.
+- Whatever makes a crate that crate arrives inside it and comes out of it
+  onto the bed: its fixture, as a machine shop's general machine takes each
+  job's own tooling. The machine draws it out and puts it back.
+- It is shown empty, with the ledger's fixture, and with a second crate's
+  fixture on the same machine.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
