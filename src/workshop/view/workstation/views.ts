@@ -177,7 +177,6 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
     mouthAt(W.funnelMouth, W.funnel.c, new Box3(new Vector3(-W.funnel.r, -0.12, -W.funnel.r), new Vector3(W.funnel.r, 0.22, W.funnel.r)));
 
     const show = sh.show;
-    let leverA: number = LEVER.rest;
     let overlay: PartsOverlay | null = null;
     const crateId = F.crate;
 
@@ -279,8 +278,9 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
         const lu = (now - show.lever) / WS_FEEL.lever;
         const dip = lu >= 0 && lu < 1 ? Math.sin(Math.PI * Math.min(1, lu * 1.6)) : 0;
         const leverGoal = running ? LEVER.pulled : LEVER.rest + (LEVER.pulled - LEVER.rest) * dip;
-        leverA = sh.snap ? leverGoal : running || dip > 0 ? leverA + (leverGoal - leverA) * (1 - Math.exp(-30 * dt)) : leverA + (leverGoal - leverA) * (1 - Math.exp(-12 * dt));
-        if (lever) turn(lever, 'z', leverA);
+        const l0 = show.leverTurn;
+        show.leverTurn = l0 === null || sh.snap ? leverGoal : l0 + (leverGoal - l0) * (1 - Math.exp(-(running || dip > 0 ? 30 : 12) * dt));
+        if (lever) turn(lever, 'z', show.leverTurn);
         const eu = (now - show.eject) / WS_FEEL.eject;
         if (eject) slide(eject, [0, 1, 0], eu >= 0 && eu < 1 ? EJECT_OUT * Math.sin(Math.PI * eu) : 0);
 

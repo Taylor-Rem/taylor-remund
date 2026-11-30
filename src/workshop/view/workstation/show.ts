@@ -11,7 +11,7 @@
  *    well onto the rail, a drop into a cup);
  *  - `homes`: a token the simulation has put away in its crate (out of the world), drawn flying home into it;
  *  - `flags`: each month's flag's swing (a spring);
- *  - `lever`, `eject`: when each was last worked (their travel and spring back);
+ *  - `lever`, `eject`: when each was last worked (their travel and spring back), and the lever's drawn turn;
  *  - `carriage`, `wheel`, `iris`, `lift`: where each is drawn, easing toward what the simulation says.
  *
  * `cut()` is THE one place it is cut: every show in progress jumps to its end, so what is drawn is what the simulation
@@ -146,6 +146,8 @@ export class WorkstationShow {
   wheel = { a: 0, v: 0 };
   iris: number | null = null;
   lift: number | null = null;
+  /** The lever's drawn turn about its hub (null: not drawn yet: placed where the state says). */
+  leverTurn: number | null = null;
 
   constructor(months: number) {
     for (let m = 0; m < months; m++) this.flags.push({ a: WS_FEEL.flagDown, v: 0 });
@@ -164,6 +166,7 @@ export class WorkstationShow {
     this.carriage = null;
     this.iris = null;
     this.lift = null;
+    this.leverTurn = null;
     this.wheel.v = 0;
     for (const f of this.flags) f.v = 0;
     this.flagsCut = true;

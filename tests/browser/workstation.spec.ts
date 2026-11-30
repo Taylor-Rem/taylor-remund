@@ -197,7 +197,10 @@ test('Lifecycle: "Reset the workshop" in the middle of a repair draws what a fre
   await frames(page, 2);
   await page.evaluate(() => (window as any).__bench.ws.dispatch({ type: 'place', at: 'ws-chuck' }));
   await until(page, async () => { const v = await ws(page); return v.crate !== null && v.run === null && v.fixture.payments.some((p: any) => p.bounced); }, 900, 'the first deal');
+  // (the first deal's last hop may still be in the air: the repair is waited for first, then a token on its trip)
+  await frames(page, 30);
   await page.evaluate(() => (window as any).__bench.ws.dispatch({ type: 'press', id: 'ws-lever' }));
+  await until(page, async () => (await ws(page)).run !== null, 60, 'the repair');
   // in the middle of the repair: tokens on their trips, flags up, the wheel turning
   await until(page, async () => (await drawn(page)).flights > 0, 300, 'a token on its trip');
   expect((await ws(page)).run).not.toBeNull();
