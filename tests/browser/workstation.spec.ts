@@ -129,9 +129,17 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
     await page.mouse.move(from.x + ((to.x - from.x) * k) / 12, from.y + ((to.y - from.y) * k) / 12);
     await frames(page, 1);
   }
+  // a hand carries a token a little above the bed, so it is seen over the cup from a little further up the screen: the
+  // hand looks for the place where the ghost shows it will sit in that cup (as a visitor does, by eye)
+  let at = to;
+  for (let k = 0; k < 40 && (await drawn(page)).ghost !== 'cup31'; k++) {
+    at = { x: to.x, y: to.y - 3 * k };
+    await page.mouse.move(at.x, at.y);
+    await frames(page, 3);
+  }
   // held over the empty cup: the ghost shows where it will sit; the hand still, let go
   await frames(page, 12);
-  expect((await drawn(page)).ghost).toBe(true);
+  expect((await drawn(page)).ghost).toBe('cup31');
   await page.mouse.up();
   await until(page, async () => (await placeOf(page))[8] === 'cup31', 120, 'caught in the other cup');
   await until(page, async () => (await ws(page)).fixture.months.every((m: any) => !m.flagged), 300, 'the check');
@@ -141,6 +149,8 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
   expect((await ws(page)).carriage).toBe(0);
   await click(page, await screenOf(page, 'ws-handwheel'));
   await until(page, async () => (await ws(page)).carriage === 1, 60, 'the carriage at the second month');
+  // (the carriage is drawn easing there, its lever with it: a hand reaches for the lever where it comes to rest)
+  await frames(page, 40);
 
   // ── the lever: the repair from the second month, a token at a time; every month then right ──
   const before = await placeOf(page);
@@ -248,7 +258,8 @@ test('a refusal prints its slip; the controls list names every control, and the 
   });
   // the three controls, by name, in the list
   await page.waitForFunction(() => document.querySelectorAll('#controls button[data-id^="ws-"]').length === 3, null, { timeout: 60_000 });
-  for (const [id, name] of [['ws-handwheel', 'Workstation handwheel'], ['ws-lever', 'Workstation lever'], ['ws-eject', 'Workstation eject']] as const) {
+  // (the handwheel's says where it stands, as the bench's dials do: the carriage's stop of the machine's five)
+  for (const [id, name] of [['ws-handwheel', 'Workstation handwheel, 1 of 5'], ['ws-lever', 'Workstation lever'], ['ws-eject', 'Workstation eject']] as const) {
     await expect(page.locator(`#controls button[data-id="${id}"]`)).toHaveText(name);
   }
   // the lever from the keys with nothing docked: refused, with its slip

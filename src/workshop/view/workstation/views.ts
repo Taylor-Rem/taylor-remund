@@ -63,6 +63,8 @@ const EJECT_OUT = 0.06;
 const TRAIN = F.bounced.x + LEDGER_DIMS.bounceW / 2 - PORT.x + 0.02;
 /** A point inside the well (out of sight under the collar): where a token comes from and goes home to while the crate is in it. */
 const IN_WELL: Vec3 = [WELL.x, 1.1, WELL.z];
+/** How far a let-go token has fallen by the time the simulation looks for a cup under it (a couple of steps; units). */
+const GHOST_FALL = 0.04;
 
 const qTilt = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), W.bed.tilt);
 const BED_Q: Pose['q'] = [qTilt.x, qTilt.y, qTilt.z, qTilt.w];
@@ -158,9 +160,21 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
     // the controls' pick targets: on the handles themselves (two ride the carriage). Each node is a bone (no meshes of
     // its own), so each target is a box in its node's frame: the handwheel's rim (its face along the node's +Y), the
     // lever from its hub to its ball (along +Y), eject's T-pull (its rod along +Y, the bar across X)
-    if (handwheel) ctx.pickable(W.handwheel, handwheel, { box: new Box3(new Vector3(-0.15, -0.05, -0.15), new Vector3(0.15, 0.07, 0.15)), pad: 0.03 });
-    if (lever) ctx.pickable(W.lever, lever, { box: new Box3(new Vector3(-0.05, -0.05, -0.03), new Vector3(0.05, 0.3, 0.07)), pad: 0.03 });
+    // (the two sit side by side on the apron: the handwheel's box is the rim's and no more, so the lever's stands clear of it)
+    if (handwheel) ctx.pickable(W.handwheel, handwheel, { box: new Box3(new Vector3(-0.136, -0.04, -0.136), new Vector3(0.136, 0.06, 0.136)), pad: 0.012 });
+    if (lever) ctx.pickable(W.lever, lever, { box: new Box3(new Vector3(-0.05, 0.03, -0.03), new Vector3(0.05, 0.3, 0.08)), pad: 0.025 });
     if (eject) ctx.pickable(W.eject, eject, { box: new Box3(new Vector3(-0.11, -0.01, -0.035), new Vector3(0.11, 0.11, 0.035)), pad: 0.04 });
+    // the two mouths, for a hand that taps a thing and then taps where it goes (the boot makes a mouth a target only
+    // while something is held): the chuck's collar and well, the funnel's cup
+    const mouthAt = (id: Id, at: readonly number[], box: Box3): void => {
+      const g = new Group();
+      g.name = `ws-mouth:${id}`;
+      g.position.set(at[0]!, at[1]!, at[2]!);
+      root.add(g);
+      ctx.pickable(id, g, { box, pad: 0.02 });
+    };
+    mouthAt(W.chuck, [WELL.x, CHUCK.top, WELL.z], new Box3(new Vector3(-CHUCK.out, -0.12, -CHUCK.out), new Vector3(CHUCK.out, 0.08, CHUCK.out)));
+    mouthAt(W.funnelMouth, W.funnel.c, new Box3(new Vector3(-W.funnel.r, -0.12, -W.funnel.r), new Vector3(W.funnel.r, 0.22, W.funnel.r)));
 
     const show = sh.show;
     let leverA: number = LEVER.rest;
@@ -335,6 +349,8 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     ghost.visible = false;
     root.add(ghost);
     const ghostFade = { value: 0.55 };
+    /** Where the ghost shows (`cup<m><r>`, `bounced`), or null. */
+    let ghostAt: string | null = null;
     ctx.materials.fade?.(go, ghostFade);
     const bandOf = new Map<Id, Object3D | null>();
     const band = (id: Id): Object3D | null => {
@@ -354,7 +370,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
       lamps: lamps.map((l) => (shown(l.lit) ? 'amber' : shown(l.red) ? 'red' : 'off')),
       tokens: Object.fromEntries(F.tokens.map((id) => [id, sh.draw.get(id)?.p.map((x) => Math.round(x * 1000) / 1000) ?? null])),
       homes: [...homes.values()].filter((h) => h.visible).length,
-      ghost: ghost.visible,
+      ghost: ghostAt,
       flights: show.flights.size,
       crate: show.crate !== null,
     });
@@ -445,7 +461,12 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         // ── the ghost: where a held token will sit ──
         const held = w.holding()?.id ?? null;
         const hp = held !== null && fx ? w.motion(held)?.pose.p : undefined;
-        const c = held !== null && fx && hp && F.tokens.includes(held) ? catchAt(fx, held, hp) : null;
+        // (the simulation catches a let-go token a step or two after it is let go, as it begins to fall: the ghost
+        // shows only a cup that will still be in reach then, so it never promises a catch the fall would miss)
+        const c0 = held !== null && fx && hp && F.tokens.includes(held) ? catchAt(fx, held, hp) : null;
+        const c1 = c0 && hp ? catchAt(fx!, held!, [hp[0], hp[1] - GHOST_FALL, hp[2]]) : null;
+        const c = c0 && c1 && JSON.stringify(c0) === JSON.stringify(c1) ? c0 : null;
+        ghostAt = c === null ? null : c.at === 'cup' ? `cup${c.month}${c.rank}` : 'bounced';
         ghost.visible = c !== null;
         if (c) {
           const stack = c.at === 'bounced' ? fx!.payments.filter((p) => p.place === 'bounced' && p.part !== held).length : 0;
