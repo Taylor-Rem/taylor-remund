@@ -2597,6 +2597,16 @@ His response, in his words:
   can achieve the desired visual quality without compromising performance
   or unnecessarily expanding our immediate development scope".
 
+A reference picture followed the same day (machine-generated, his file,
+kept out of the repository: `shots/refs/`): a window at night in rain onto
+a richly painted landscape, a moon, a high peak, violet ranges in mist, a
+lake, a river, dark pines; inside, a sill with a lit lantern, books and a
+blanket. "It mostly works … My only note is that any light that exists
+should have a visible source. However the image does a good job
+illustrating a desireable environment." So, as a rule for every view from
+now on: **every light has a visible source.** (Its mug is not drawn: a
+drink would be a claim about him that he has not made.)
+
 The things he named for the relaxation area with "perhaps" (a hammock, a
 rocking chair, a sofa, a little bed, a game controller, a television, a
 laptop, a blanket) may be drawn there on those words; nothing is known
