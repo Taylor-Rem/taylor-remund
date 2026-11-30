@@ -13,7 +13,8 @@
  * - rule 4 (who is charged): `work` (instructions: the sender, however long
  *   it takes), `chargeMachine` (a machine's effect on a part: whoever last
  *   placed it), the release window (`claim`, `disturbed`, `take`,
- *   `chargeRest`), and `chargeReturn` (the chute, like a machine effect).
+ *   `chargeRest`), `chargeReturn` (the chute, like a machine effect) and
+ *   `chargeKnock` (D8: a rest nobody is charged for, like a machine effect).
  * - rule 5 (single writers): `admit` refuses the crew a setting, or a part
  *   the visitor touched, in play mode.
  * - rule 6 (writer, previous writer): one `Entry` per field per transaction.
@@ -36,8 +37,8 @@
  *   "starts another action"), whatever kind of action it is. Picking a moving
  *   part up takes it out of the window at once; the window then goes on.
  * - D3 A window closes when its last part rests, or after six seconds;
- *   anything still moving then rests charged to `system` (or the cause the
- *   world gave it), as the spec's "six seconds at most" says.
+ *   anything still moving then is no longer the window's ("six seconds at
+ *   most"): it rests charged to the cause the world gave it, or by D8.
  * - D4 A transaction that is undone, cancelled, pruned or forgotten never
  *   commits again: `admit` refuses it. Work begun under a transaction that
  *   is then *forgotten* (thirty newer actions while Patch works) still
@@ -47,6 +48,17 @@
  *   throws.
  * - D7 A crew member may write its own fields (any part of kind `robot`)
  *   whoever touched it: Fetch comes back up the chute "written by crew".
+ * - D8 (2026-11-26) A part that comes to rest somewhere new with nobody
+ *   charged for it (no window holds it and the world gave it no cause: a
+ *   crew member's body walked into it, it slid, a window timed out on it) is
+ *   charged as a machine's effect on it is (rule 4, second bullet, and the
+ *   chute's return): to the transaction that last placed it, while that is
+ *   on the stack; else `system`. Charged to `system` whatever it was (as
+ *   built in P2), the visitor's own placing could no longer be taken back:
+ *   set a crate down in Fetch's lane, he pushes it aside, and the lever
+ *   answered "someone has moved that since" (and, off the opening stand,
+ *   opened the crate where it lay for one step). The machine a part comes to
+ *   rest IN is still told `system`: a knock is nobody's placing.
  */
 import type { ActionKind, Cause, Effect, Id, Kept, PartKind, Restore, TransactionId, UndoBy, Value, Writer } from './types.ts';
 import type { Store } from './store.ts';
@@ -167,6 +179,8 @@ export interface HistoryHooks {
   chargeReturn(part: Id, step: number): Cause;
   /** Rule 4: who is charged for an effect a machine applies to `part` (the transaction that last placed it, while on the stack). */
   chargeMachine(part: Id): Cause;
+  /** Rule 4, D8: who is charged for the new resting place of `part` when nothing else is (the transaction that last placed it, while on the stack; else `system`). */
+  chargeKnock(part: Id): Cause;
   /** Rule 4: the visitor let go of `part` under transaction `by`; it is that transaction's until it rests. */
   claim(part: Id, by: Cause, step: number): void;
   /** Rule 4: the visitor took hold of `part`; it leaves any window at once. */
@@ -361,6 +375,12 @@ export function createHistory(): HistoryHooks {
 
     chargeMachine,
 
+    chargeKnock(part) {
+      // never `crew`: in play mode the crew may not write a part the visitor touched (rule 5), and a rest must commit
+      const w = P().store.writer(part, 'location');
+      return isTxn(w) && live.has(w) ? w : 'system';
+    },
+
     claim(part, by) {
       if (!isTxn(by)) return;
       const t = live.get(by);
@@ -505,6 +525,7 @@ export function p1History(): HistoryHooks & { readonly opened: number } {
     chargeRest: (_part, _step, fallback) => fallback ?? 'system',
     chargeReturn: () => 'system',
     chargeMachine: () => 'system',
+    chargeKnock: () => 'system',
     claim: () => {},
     take: () => {},
     disturbed: () => {},

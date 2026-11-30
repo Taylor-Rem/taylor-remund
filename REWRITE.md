@@ -1512,7 +1512,8 @@ its place in `src/workshop/sim/history.ts`.*
   value a surviving write had replaced.
 - At most one release window is open at a time: any new action, a text or
   a turn included, takes over the parts still moving. After six seconds a
-  part still moving rests as `system` and is not undoable.
+  part still moving rests as `system` and is not undoable. *(Amended
+  2026-11-26, below: it rests charged to whoever last placed it.)*
 - An undone or pruned transaction never commits again. Work still pending
   under a transaction that is forgotten finishes, charged to `system`.
 - "Undo that" is not itself a transaction. There is no redo.
@@ -1529,6 +1530,25 @@ its place in `src/workshop/sim/history.ts`.*
 - Undo is published as data: one `undone` event listing what was
   restored, most recent first, with the pose each body was at, so every
   station draws its own part of the change running backwards.
+
+*Amended 2026-11-26 (rule 4; `history.ts` D8).* A part that comes to rest
+somewhere new with nobody charged for it (no window holds it and the world
+gave it no cause: a crew member's body walked into it, it slid, its window
+timed out) is charged as a machine's effect on it is and as the chute's
+return is: to the transaction that last placed it, while that transaction
+is on the stack; otherwise to `system`. The machine a part comes to rest
+*in* is still told `system`: a knock is nobody's placing, so the opening
+stand still sets a crate knocked onto its deck down beside itself, shut.
+Why: as built, such a rest was the system's whatever the part was, so a
+placing could no longer be taken back once anything had pushed the part.
+The opening stand's soak found it (one session in 200): a crate lifted off
+the stand and set down in Fetch's lane, Fetch pushes it aside, the lever is
+pulled; Revert's card said someone had moved that since, and the crate
+opened where it lay and shut again in the same step, because its lid was
+still the transaction's to restore and its place was not. Now the crate
+goes back on the stand, open. What still says "someone has moved that
+since": a part the crew or a machine moved on purpose (Fetch back up the
+chute by himself; a crate the stand set aside).
 
 **What the tests hold** (§ E8). History tests run against stand-in
 machines with scripted rest events in place of physics, so every one is
@@ -1566,6 +1586,7 @@ writer.
 | `open-transaction-undo` | T sends a text; lever before the commit | the job is cancelled, nothing is written, T leaves the stack |
 | `put-away-forgets` | T paints a crate; Revert puts it away; lever | no entry names the crate; the lever acts on the transaction before T or reports nothing left |
 | `button-bracket` | actions; a Button rung; lever | durable state after the rung is identical to before it; the lever undoes the action before the press |
+| `knocked-after-placing` (2026-11-26) | T1 sets a part down; long after its window has closed something knocks it elsewhere; lever. Then the same knock with no placing on the stack; lever | the new place is T1's, with before = where T1 found it; the lever puts it back there and keeps nothing; with no placing on the stack the knock is the system's and the lever has nothing |
 
 ### E6. Loading, in order
 

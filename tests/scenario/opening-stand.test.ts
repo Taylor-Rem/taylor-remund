@@ -3,7 +3,7 @@
 // back; a crate's thing stays on its tray (`things: 'fixed'`), or is loose as before (`loose`); with the switch off the
 // bench is as it was.
 import { describe, expect, test } from 'vitest';
-import { benchWorld, tape, putOn, BENCH, type Tape } from './line-helpers.ts';
+import { benchWorld, tape, putOn, BENCH, FULL_BENCH, type Tape } from './line-helpers.ts';
 import { OPENING_STAND, STAND_STATION_SIZE, withOpeningStand, LEDGER, type StandPlace } from '../../src/workshop/sim/scenes/bench.ts';
 import { OPEN } from '../../src/workshop/sim/machines/crates.ts';
 import type { World } from '../../src/workshop/sim/world.ts';
@@ -296,6 +296,45 @@ describe('the opening stand (at the centre)', () => {
     w.dispose();
   }, 60_000);
 
+  // (2026-11-26, the stand's soak, session 79) lifted off and set down in Fetch's lane; he walks into it and pushes it
+  // aside; then the lever. The push is nobody's action, so the crate's new place is recorded under the setting down
+  // (sim/history.ts D8) and one pull still takes that back: on the stand, open. (Recorded as the system's, the lever
+  // kept the place, opened the crate where it lay and it shut again in the same step.)
+  test('lifted off, set down in Fetch\'s lane and pushed aside by him: one pull of the lever still puts it back on the stand, open', async () => {
+    const full = withOpeningStand(FULL_BENCH, 'centre', 'fixed');
+    const w = await benchWorld('st-undo-pushed', { scene: full });
+    const t = tape(w);
+    t.run(30);
+    putOn(w, t, 'crate-3', top('centre'));
+    settle(t);
+    expect(isOpen(w, 'crate-3')).toBe(true);
+    const onStand = w.motion('crate-3')!.pose.p;
+    const lane: Vec3 = [0.9, 0, 1.4];
+    putOn(w, t, 'crate-3', lane);
+    // until it has come to rest in the lane, then until Fetch has pushed it somewhere else and it rests again
+    let hit = false;
+    let pushed = false;
+    for (let i = 0; i < 60 * 60 && !pushed; i++) {
+      for (const e of t.run(1)) if (e.type === 'part.hit' && ((e.id === 'fetch' && e.other === 'crate-3') || (e.id === 'crate-3' && e.other === 'fetch'))) hit = true;
+      const l = w.part('crate-3')!.location;
+      pushed = hit && l.at === 'rest' && Math.hypot(l.pose.p[0] - lane[0], l.pose.p[2] - lane[2]) > 0.3 && !w.motion('crate-3')!.awake;
+    }
+    expect(pushed, 'Fetch came by within a minute and pushed it (if his rounds have changed, move `lane` onto his tape)').toBe(true);
+    expect(isOpen(w, 'crate-3')).toBe(false);
+    expect(w.undoStack().at(-1)).toMatchObject({ kind: 'release', subject: 'crate-3' });
+    w.dispatch({ type: 'undo' });
+    const ev = settle(t, 90);
+    const undone = ev.flatMap((e) => (e.type === 'undone' ? [e] : []));
+    expect(undone).toHaveLength(1);
+    expect(undone[0]!.kept, 'nothing kept back').toEqual([]);
+    expect(isOpen(w, 'crate-3'), 'open again').toBe(true);
+    const p = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(p[0] - onStand[0], p[2] - onStand[2]), 'on the stand where it was').toBeLessThan(0.08);
+    expect(ev.some((e) => e.type === 'crate.shut'), 'it does not clap shut again').toBe(false);
+    expect(w.machine(OPENING_STAND.unit)).toMatchObject({ crate: 'crate-3' });
+    w.dispose();
+  }, 120_000);
+
   // (round two) a project crate that comes to rest on the stand by no placing of the visitor's (here: it starts there, as
   // after a reset; on the bench, knocked off the platen or set there by Fetch) is set down beside it, shut: the deck
   // stays clear for the visitor's crate
@@ -323,6 +362,48 @@ describe('the opening stand (at the centre)', () => {
     letGo(w, t, 'crate-1', 0, 0, 0.12);
     settle(t, 300);
     expect(isOpen(w, 'crate-1')).toBe(true);
+    w.dispose();
+  }, 60_000);
+
+  // (2026-11-26, the stand's soak, session 559) a crate the stand squares up is recorded where it is set, in the step
+  // it opens: taken off again within the third of a second before the world would have written its rest, it is the
+  // squared place the lever puts it back to, open. (Its durable place was still the one it was caught from, corners
+  // over the deck's edge or on its side there; put back so, it shut again in the same step.)
+  test('a crate squared up and lifted off at once: the lever puts it back squared, open', async () => {
+    const w = await benchWorld('st-edge-lift', { scene });
+    const t = tape(w);
+    settle(t, 60);
+    // let go with a tenth of a unit of it over the deck's edge: it rests there, and the stand squares it up
+    const over = DX - w.halfExtents('crate-3')![0] + 0.1;
+    letGo(w, t, 'crate-3', over, 0, 0.12);
+    let opened = false;
+    let lay: Vec3 | null = null;
+    for (let i = 0; i < 300 && !opened; i++) {
+      const l = w.part('crate-3')!.location;
+      if (l.at === 'rest') lay = l.pose.p;
+      opened = t.run(1).some((e) => e.type === 'crate.opened' && e.crate === 'crate-3');
+    }
+    expect(opened, 'squared and opened').toBe(true);
+    expect(Math.abs(lay![0] - top('centre')[0]), 'it first came to rest over the edge (else this test catches nothing)').toBeGreaterThan(0.05);
+    // in the step it opens, its durable place is the squared one: the middle of the deck, where its body is
+    const loc = w.part('crate-3')!.location;
+    const body = w.motion('crate-3')!.pose.p;
+    expect(loc.at).toBe('rest');
+    if (loc.at === 'rest') {
+      expect(Math.hypot(loc.pose.p[0] - top('centre')[0], loc.pose.p[2] - top('centre')[2]), 'recorded on the middle of the deck').toBeLessThan(0.01);
+      expect(Math.hypot(loc.pose.p[0] - body[0], loc.pose.p[1] - body[1], loc.pose.p[2] - body[2]), 'recorded where its body is').toBeLessThan(0.02);
+    }
+    // three steps later a hand takes it off; then the lever
+    t.run(3);
+    aside(w, t, 'crate-3');
+    settle(t);
+    expect(isOpen(w, 'crate-3')).toBe(false);
+    w.dispatch({ type: 'undo' });
+    const ev = settle(t, 90);
+    expect(isOpen(w, 'crate-3'), 'open again').toBe(true);
+    const p = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(p[0] - top('centre')[0], p[2] - top('centre')[2]), 'on the middle of the deck').toBeLessThan(0.05);
+    expect(ev.some((e) => e.type === 'crate.shut'), 'it does not clap shut again').toBe(false);
     w.dispose();
   }, 60_000);
 });

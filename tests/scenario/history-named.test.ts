@@ -231,6 +231,38 @@ describe('§ E5 named cases', () => {
     expect(undone(ev)).toMatchObject([{ txn: 't2', restores: [{ target: BELT, field: SPEED, from: 2, to: 1 }] }]);
     expect(b.world.writer('crate-3', 'location')).toBe('t1');
   });
+
+  // (2026-11-26, history.ts D8) added to the table after the opening stand's soak found it: a crate set down in Fetch's
+  // lane, pushed aside by him, and a pull of the lever that could not take the setting down back
+  test('knocked-after-placing', () => {
+    const b = bench();
+    const home = restPose(b.world, 'crate-3');
+    catchAndSet(b, 'crate-3', [-1, 0.4, 1]); // T1: set down somewhere else
+    settle(b);
+    expect(b.world.writer('crate-3', 'location')).toBe('t1');
+    b.run(HISTORY_TUNING.windowSeconds * 60 + 2); // long after: no window is open
+    expect(b.world.undoStack().every((t) => t.moving.length === 0)).toBe(true);
+    knock(b, 'crate-3', at(2, -1)); // something walks into it: nobody's action
+    b.run(1);
+    settle(b);
+    expect(restPose(b.world, 'crate-3').p[0]).toBeCloseTo(2);
+    // its new place is the placing's (rule 4, as for a machine's effect on it): still T1's to take back
+    expect(b.world.writer('crate-3', 'location')).toBe('t1');
+    expect(stackIds(b)).toEqual(['t1']);
+    expect(entryOf(b, 't1', 'crate-3', 'location')).toMatchObject({ before: { at: 'rest', pose: home }, previousWriter: 'settled' });
+    const ev = lever(b);
+    expect(undone(ev)).toMatchObject([{ txn: 't1', kept: [], restores: [{ target: 'crate-3', field: 'location' }] }]);
+    settle(b);
+    expect(restPose(b.world, 'crate-3')).toEqual(home);
+    expect(b.world.writer('crate-3', 'location')).toBe('settled');
+    expect(stackIds(b)).toEqual([]);
+    // knocked with no placing on the stack: the system's, as before, and nothing for the lever
+    knock(b, 'crate-3', at(2, -1));
+    b.run(1);
+    settle(b);
+    expect(b.world.writer('crate-3', 'location')).toBe('system');
+    expect(refusedUndo(lever(b))).toMatchObject([{ reason: 'nothing' }]);
+  });
 });
 
 describe('§ E5 worked examples', () => {
