@@ -328,7 +328,7 @@ test('a phone\'s width (review 3 item 9; plan L3, H4): docking looks at the fixt
     const s = (window as any).__bench.ws.surface;
     const cv: HTMLCanvasElement = document.querySelector('canvas')!;
     const o = cv.getBoundingClientRect();
-    return [[21, 0], [-21, 0], [0, 21], [0, -21]].map(([dx, dy]) => s.at(c.x + dx - o.left, c.y + dy - o.top, 'touch', null)?.id ?? null).filter((x: string | null) => x === id).length;
+    return ([[21, 0], [-21, 0], [0, 21], [0, -21]] as const).map(([dx, dy]) => s.at(c.x + dx - o.left, c.y + dy - o.top, 'touch', null)?.id ?? null).filter((x: string | null) => x === id).length;
   }, { id: TOKENS[8]!, c: r });
   expect(hits, 'presses 21 px off the token\'s middle that take it').toBe(4);
   // tap, then tap: payment 8 from (3, 0) into (3, 1)
