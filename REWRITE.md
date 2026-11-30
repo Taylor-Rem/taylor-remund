@@ -29,6 +29,14 @@ machine for every crate, three buildings and the live-room proof were put
 to Taylor, and he set the room's purpose: three areas for three states of
 mind, and every fixed view a painting (§ G, the direction, part 6).
 
+**Evening of 2026-11-30:** the workstation exists in the simulation, with
+the ledger as its first fixture, behind a scene switch that is off: the
+bench is unchanged and nothing of it is drawn yet. The three areas were
+drawn as pictures in two buildings, and the land outside the glass was
+made seven ways as a painting; both are with Taylor (§ G, the direction,
+part 7). The three undo fixes were read by an independent reviewer (§ E5,
+"Reviewed 2026-11-30").
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -1810,6 +1818,7 @@ when those machines are specified.
 | The phone is scripted; no model is called | Said plainly in the hatch: this is a toy; the real Patch runs Claude Code | this file |
 | Robots stay in their lanes; changes can be undone | How he builds with agents: permissions, versioning | `profile.md` § Positioning; wording for Taylor |
 | Pallet labels (if the pallets are built: the lead has recommended against, Taylor has not ruled) | Roles, employers, dates as published | `/resume/` |
+| (Not yet shippable: behind `withWorkstation`, off.) The ledger on the workstation: payments are loose tokens; a bounce leaves every later payment in the wrong cup; the lever clears a month and deals it again in order, month by month, and one charge is honestly left unpaid | The repair as published: clears the allocations of a target month and re-processes its transactions in order, month by month, unwinding and re-applying bounced payments. **Open, for Taylor:** whether the three tiers are three rows of charges, as built, or the order payments are dealt in (§ G, the direction, part 7) | `/resume/` (Ledger Management System); `/case-studies/ledger-repair/`; `sim/machines/shared/ledger-rail.ts` |
 | Crate stencils, cards and plates | Project names, their one line (subtitle) and tools (tags), the employer they were built for, as published; the plate opens the project's entry | `/resume/` #projects and #experience; `src/content/bench-projects.json` |
 
 The belt, the striker and the dock claim nothing. They are there because
@@ -2645,6 +2654,93 @@ The things he named for the relaxation area with "perhaps" (a hammock, a
 rocking chair, a sofa, a little bed, a game controller, a television, a
 laptop, a blanket) may be drawn there on those words; nothing is known
 about them beyond the words.
+
+**7. The workstation in the simulation; the three areas and the outside
+drawn (2026-11-30, later).** Three pieces of work, none of them yet
+answered by Taylor.
+
+*The workstation exists in the simulation, and is not drawn.* Behind a
+scene switch, `withWorkstation(scene)` in `sim/scenes/bench.ts`, which is
+off: with it off the bench is as it was, and with it on the opening stand
+moves to its other place. It was built to a written plan by a builder,
+failed once on an independent review, was fixed and passed on the second
+read (the lead's notes hold the plan, the briefs and both reviews).
+
+- The machine (`sim/machines/workstation.ts`) is the same for every crate.
+  A project crate that has a fixture, set down in its chuck by the visitor,
+  is docked under that placing. A handwheel moves a carriage along the
+  bed; a lever runs the docked crate's fixture at the carriage's place, as
+  work under that pull; eject cancels any run and sets the crate down in
+  front, shut; a funnel offers a loose part to the fixture and gives back
+  what it does not take. A refusal says what it wanted with a slip (§ B1
+  law 2).
+- The seam (`sim/machines/shared/fixture.ts`) is the one interface between
+  the machine and a crate's fixture. A second fixture is a new file, one
+  line in the scene and its view in `types.ts`; the workstation is not
+  edited. **When a second crate gets a fixture, the chuck needs its
+  "newest placing only" guard back** (its comment says why and how to
+  prove it).
+- The ledger's fixture (`ledger-fixture.ts`; pure rules in
+  `shared/ledger-rail.ts`): nine payments as loose tokens, each with a
+  fixed place in the true order and a tier; twelve cups, four months in
+  three rows, and a cup for bounced payments. A hand may take any token,
+  set it in any empty cup, set it in the bounced cup (that payment is then
+  bounced), feed it back through the funnel, or leave it on the bench. The
+  lever repairs from the carriage's month to the last: each month in turn
+  is cleared and dealt again from the true order, a beat a token; bounced
+  payments go to their cup. One pull of UNDO takes a whole repair back.
+  Whatever was done to the board, a repair from month one with every token
+  on the machine leaves it right (held as a property over 300 random
+  sessions). It conjures nothing: a token that is not on the machine is
+  not dealt. No token is lost for good: the belt and the chute bring one
+  back to the bench, the crew take only crates, and an ejected crate
+  gathers its tokens, those still out as soon as they come to rest.
+- A month's flag ("being checked") is not saved state. It is a short timer
+  that any change to the month restarts, an undo's included. The plan first
+  made it a durable field, and an undo could then bring it back up for
+  good; the review found that.
+- **What it claims, and what is not yet confirmed** (§ F3). The published
+  sentences are: an allocation engine in three tiers (the additional-rent
+  pool, then designated credits, then general payments) with
+  bounced-payment reversal; a one-click repair that clears the allocations
+  of a target month and re-processes its transactions in order, month by
+  month. The repair's order follows the second. The tiers are an open
+  question for Taylor: as built each tier is a row of cups of its own (a
+  payment only ever pays its own row, oldest month first); the board he
+  approved on 2026-11-21 had one line of charges and the tiers were the
+  order payments were dealt in. Which is nearer the real system is his to
+  say, and the fixture's layout follows from it.
+- Its eleven names and slips are in `src/content/world.json` marked
+  provisional: the words are his to write.
+- Not done: any picture of it (its look waits for his answers on the
+  machine); the ejected crate's tokens flying home, which the picture must
+  show or they will seem to vanish; saving it across a reload (nothing of
+  it is saved, as with every loose part, § E10).
+
+*The three areas, each composed as a picture, in two buildings* (review
+sheet 16; sketches on a builder's branch, nothing merged). α, the sunroom:
+the Vibe Corner a timber attic with a round window, the Relaxation Area a
+glass bay with a hammock. β, the hearth and the porch: the Vibe Corner an
+alcove by an open fire, the Relaxation Area a covered porch beyond doors
+that fold open, with a rocking chair. The lead's picks, put to him: β's
+building and porch, with α's attic as the Vibe Corner (a fire is the
+Relaxation Area's ground; the Vibe Corner is where something is made), and
+the room view taken from inside, from the attic's rail. Not right yet: the
+two room views (neither holds the Vibe Corner, because the camera stands
+in it) and the land outside, still a placeholder.
+
+*What is outside the glass, as a painting* (review sheet 17; a study on a
+builder's branch, nothing merged). One view of a lake made seven ways in
+code, as flat layers standing one behind another that drift a little as
+the view moves, with weather over them: screen print, watercolour,
+gouache, a sixteen-colour screen, dream colour, cut paper and a painted
+night. Every light has its source in the picture. The lead's position, put
+to him: the world outside is cut paper, a shadow box, because it is one
+more made thing, held up in all three weathers tried, and makes its
+weather of the same stuff; keep what the night study found (mist between
+the ranges, the moon's path on the water, one lit window across the lake,
+drops on the glass) and make it in paper; one medium for the whole world.
+Watercolour and dream colour failed his wallpaper test.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
