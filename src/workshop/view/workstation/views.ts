@@ -392,13 +392,17 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         else if (show.trays.to !== out) show.traysTo(out, now, 0, out ? WS_FEEL.trays : WS_FEEL.traysIn);
         const u = show.traysAt(now);
         const bf = bedFrame();
+        let any = false;
         for (const t of trays) {
           if (!t.o) continue;
           const x = t.spec.x - (1 - u) * TRAIN;
           const on = u > 0 && x + t.spec.w / 2 > PORT.x + 0.01;
           if (on) setTo(t.o, mA.copy(bf).multiply(mB.makeTranslation(x, 0, 0)));
           showNode(t.o, on);
+          any ||= on;
         }
+        // (no tray out: the fixture is in its crate, and draws nothing at all: its draw calls are saved)
+        fobj.visible = any;
 
         // ── the months: flags and lamps ──
         for (let m = 0; m < LEDGER_MONTHS; m++) {
@@ -433,7 +437,9 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
               const after = Math.max(0, sh.dockedAt + WS_FEEL.riseAfter + i * WS_FEEL.riseGap - now);
               start = { from: { p: IN_WELL, q: m.pose.q }, after, dur: WS_FEEL.rise, h: 0.25 };
             }
-            sh.draw.set(id, show.token(id, m.pose, now, snap, start));
+            const at = show.token(id, m.pose, now, snap, start);
+            // (drawn over the parts view only while on a trip: at rest it is the parts view's, its hover lift included)
+            if (show.flights.has(id)) sh.draw.set(id, at);
           } else if (mode === 'gone' || mode === undefined) {
             // put away into its crate: if it was drawn a moment ago, it flies home
             const was = show.drawn.get(id);
