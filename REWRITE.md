@@ -2604,8 +2604,16 @@ lake, a river, dark pines; inside, a sill with a lit lantern, books and a
 blanket. "It mostly works … My only note is that any light that exists
 should have a visible source. However the image does a good job
 illustrating a desireable environment." So, as a rule for every view from
-now on: **every light has a visible source.** (Its mug is not drawn: a
-drink would be a claim about him that he has not made.)
+now on: **every light has a visible source.** The lead had told the
+builders to leave out its steaming mug, a drink being a claim about him.
+His answer, which adds to what may be drawn as his (source: Taylor, in
+conversation, 2026-11-30): "the mug can stay. I love coffee and hot
+chocolate. I also never mentioned what books you could include. I love
+Bernard Cornwell. The Sharpe series, the Saxxon Chronicles, I have read
+almost all of it. Just something to know. So you can have the official
+claims about me". (The series' published name is to be checked before a
+spine or a sentence carries it; no particular title is claimed as read;
+no cover art is drawn.)
 
 The things he named for the relaxation area with "perhaps" (a hammock, a
 rocking chair, a sofa, a little bed, a game controller, a television, a
