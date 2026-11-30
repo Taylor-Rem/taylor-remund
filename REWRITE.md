@@ -48,6 +48,12 @@ window's view worked out from it, and he asked for one change to the
 geography: the workshop on a shelf inside a broad mountain canyon, the
 town across it, the gondola spanning it (§ G, the direction, part 9).
 
+**Late that afternoon:** he played the ledger's prototype and asked that
+tokens could not be lost and that the machine be smaller; he agreed to
+stand the workstation against the belt with Fetch passing behind it; and
+he settled the canyon's shape: the trough, with the lake brought nearer
+(§ G, the direction, part 10).
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -2892,6 +2898,63 @@ or functional yet."
 So the rule of part 8 is loosened on his word: the map stays the shared
 base that keeps the views one world, and a view may depart from it for the
 picture's sake.
+
+**10. The ledger played, the machine's place, and the trough (Taylor,
+2026-11-30, late afternoon; his words).**
+
+*He played the ledger's prototype* (plan L2, a development page; nothing
+merged): "the game has made good progress. It definitely needs some
+improvements though. The coins are extremely easy to lose and drop where
+they can't be recovered." "As for the game, we need a solution for how
+easily the tokens are lost." Of the machine: "the left hand part where you
+set the box could be shorter and a bit narrower, as well as the wheel which
+could also be smaller. My problem with it is it covers up the switch board
+a bit. It can still cover it up, a little, but let's just make it a bit
+less severe." (The lead's answer, in work as plan L3: a token that comes to
+rest anywhere off the machine flies home to the rail; every let-go shows
+its destination first, decided by one rule shared by the catch and the
+ghost; tap, then tap; the camera moves in on docking; the headstock lower
+and narrower, the wheel smaller and lower.)
+
+*Where the machine stands.* Fetch often stood in front of the trays. His
+idea: "what if we brought the machine up to hug the conveyor and Fetch
+went behind the machine when doing his route? if not that, then one stupid
+but maybe clever solution would be to literally just make fetch 'limbo'
+when walking in front of the machine while the user is using it, or just
+change his route while the user uses the machine". Measured and drawn to
+scale (review sheet 19), it fits. His decision: "I agree with the proposed
+workstation placement against the conveyor, with Fetch passing behind it.
+Feel free to experiment with the phone's placement and show me how
+everything fits in the updated opening view." So, on his word: the
+workstation stands against the belt; Fetch's tape, the phone and the stack
+may move for it; the opening view with it there goes to him before it is
+built into the simulation's defaults. (The limbo is kept as a joke for
+later.)
+
+*The canyon.* Three shapes were put to him (review sheet 20). "I agree
+that the trough with the lake brought closer is the strongest direction. I
+think it captures the sense of scale, enclosure and elevation I was trying
+to communicate." "I also really like the idea of a stream descending past
+the workshop itself, and the gondola view through the round window is
+particularly promising." "I think we're getting close to having the
+geography settled. I'm happy to move forward with the trough rather than
+continue exploring fundamentally different canyon shapes."
+
+"My main concern with the current landscape screenshots is how dark the
+surroundings are … I don't want to lose the moody atmosphere, but I want to
+be able to appreciate the scenery. I'd like to see more tonal and
+atmospheric separation between the nearby cliffs, forests, opposite canyon
+wall and distant mountain ranges. The canyon walls themselves could also
+have more interesting geological features, textures and irregularities."
+"Let's focus on bringing this landscape to life and making the compositions
+beautiful. Feel free to experiment with lighting, colors and artistic
+techniques to accomplish that."
+
+So the geography is the trough: a long glacial canyon, the workshop on a
+shelf of one wall, the river winding along the floor to a lake about three
+kilometres down it, the far ranges beyond, the town across the canyon and
+lower, the gondola spanning it, a stream falling past the building. What
+is left is the painting of it.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
