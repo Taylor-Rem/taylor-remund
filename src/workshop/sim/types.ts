@@ -451,8 +451,8 @@ export type SimEvent =
   | { readonly type: 'workstation.docked'; readonly id: Id; readonly crate: Id; readonly fixture: Id; readonly how: 'dock' | 'restore' }
   /** The docked crate left the chuck: ejected (set down in front, shut), or an undo or a reset took it out. */
   | { readonly type: 'workstation.undocked'; readonly id: Id; readonly crate: Id; readonly how: 'eject' | 'restore' }
-  /** A part was not taken (`where`: the chuck, the funnel) and was set down beside the machine instead; `wanted` names why. */
-  | { readonly type: 'workstation.aside'; readonly id: Id; readonly part: Id; readonly where: 'chuck' | 'funnel'; readonly wanted: string }
+  /** A part was not taken (`where`: the chuck, the funnel) and was set down beside the machine instead; `wanted` names why (null: nobody placed it there). */
+  | { readonly type: 'workstation.aside'; readonly id: Id; readonly part: Id; readonly where: 'chuck' | 'funnel'; readonly wanted: string | null }
   /** A part set in the funnel was taken by the docked fixture. */
   | { readonly type: 'workstation.fed'; readonly id: Id; readonly part: Id; readonly fixture: Id }
   /** A run began, finished, or was cancelled (`why`: an undo, an eject, a reset). */

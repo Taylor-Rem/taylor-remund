@@ -287,11 +287,15 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
   }
 
   /** Not taken: lifted out and set down at `at` (taken, put there, let go: its fall and rest are `cause`'s). */
-  function setAside(id: Id, cause: Cause, where: 'chuck' | 'funnel', wanted: string, at: Vec3): void {
+  function setAside(id: Id, cause: Cause, where: 'chuck' | 'funnel', wanted: string | null, at: Vec3): void {
     const op = ctx.pose(id);
     if (!op || !ctx.take(id, spec.id)) return;
-    const to = frontOf(id, at);
-    ctx.drive(id, { p: to.p, q: qyaw(yawOf(op.q)) }, true);
+    const to: Pose = { p: frontOf(id, at).p, q: qyaw(yawOf(op.q)) };
+    // where it is set down is written now, under the placing (taken, it left the placing's window: without an entry the
+    // placing's transaction would leave the stack before the part lands, and the lever could not take the placing back)
+    const l: Location = { at: 'rest', pose: to };
+    if (admits(ctx, [{ target: id, field: 'location', after: l }], cause)) ctx.commit([{ target: id, field: 'location', after: l }], cause);
+    ctx.drive(id, to, true);
     ctx.release(id, [0, -0.3, 0], [0, 0, 0], cause);
     ctx.emit({ type: 'workstation.aside', id: spec.id, part: id, where, wanted });
   }
@@ -308,18 +312,20 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     const f = fixtures.find((x) => x.crate === part.id);
     // set there by nobody's placing (the crew's, a knock): not the visitor's; set down beside, as the system
     if (!isTxn(cause)) {
-      setAside(part.id, 'system', 'chuck', S.noFixture, spec.aside);
+      setAside(part.id, 'system', 'chuck', null, spec.aside);
       return { ok: true };
+    }
+    // one at a time: a second crate is set down beside, under its placing, and the slip says why
+    if (dockState() === 'docked') {
+      setAside(part.id, cause, 'chuck', S.oneAtATime, spec.aside);
+      return { ok: false, wanted: S.oneAtATime };
     }
     if (!f) {
       setAside(part.id, cause, 'chuck', S.noFixture, spec.aside);
       return { ok: false, wanted: S.noFixture };
     }
-    const w = writeDock('docked', f, cause);
-    if (!w.ok) {
-      setAside(part.id, cause, 'chuck', S.oneAtATime, spec.aside);
-      return { ok: false, wanted: S.oneAtATime };
-    }
+    // (refused by § E5 rule 7, a newer action having written its place: it rests where it lies, as the world records)
+    if (!writeDock('docked', f, cause).ok) return { ok: true };
     lamp.used(part.id);
     seat(f, 'dock', cause);
     return { ok: true };

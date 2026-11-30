@@ -32,7 +32,8 @@ import { press } from '../machines/press.ts';
 import { toolwall } from '../machines/toolwall.ts';
 import { openingStand } from '../machines/opening-stand.ts';
 import { workstation } from '../machines/workstation.ts';
-import { ledgerFixture, ledgerIds } from '../machines/ledger-fixture.ts';
+import { ledgerFixture, ledgerIds, type LedgerFixtureSpec } from '../machines/ledger-fixture.ts';
+import type { FixtureFactory } from '../machines/shared/fixture.ts';
 import { rampAt, rampDoor, rampLength } from '../ramp.ts';
 import type { RampSpec } from '../ramp.ts';
 import { undoLever } from '../machines/undo-lever.ts';
@@ -1103,11 +1104,11 @@ export const WORKSTATION = {
   /** The rail's top (the brass shelf in front of the screw), its first place to its last. */
   rail: { from: [-0.06, 1.27, -0.88] as Vec3, to: [1.78, 1.27, -0.88] as Vec3 },
   /** The funnel over the screw's head: its catching volume (middle, radius, height); what it does not take comes out at `out`. */
-  funnel: { c: [0.02, 1.62, -0.9] as Vec3, r: 0.19, h: 0.36, out: [0.0, 0, 0.62] as Vec3 },
+  funnel: { c: [0.02, 1.62, -0.9] as Vec3, r: 0.19, h: 0.6, out: [0.0, 0, 0.62] as Vec3 },
   front: [-0.85, 0, 0.8] as Vec3,
   aside: [-0.05, 0, 0.85] as Vec3,
-  /** The carriage's stops: the most trays any fixture has. */
-  stops: 4,
+  /** The carriage's stops: the bed's five tray places, headstock to tailstock (the sketch's ledger train is five trays: four months and the bounced cup's). */
+  stops: 5,
 } as const;
 
 /** The ledger's fixture: its id, its crate, its nine tokens (payments, in rail order), and where its places are on the bed (the sketch's `LEDGER`, `FIXTURES.ledger`). */
@@ -1126,12 +1127,15 @@ export const LEDGER_FIXTURE = {
   firstBounce: 3,
 } as const;
 
+/** The ledger fixture as the workstation takes it (`ledgerFixture(LEDGER_FIXTURE_SPEC)`). */
+export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = { id: LEDGER_FIXTURE.id, crate: LEDGER_FIXTURE.crate, tokens: LEDGER_FIXTURE.tokens, trays: LEDGER_FIXTURE.trays, ranks: LEDGER_FIXTURE.ranks, bounced: LEDGER_FIXTURE.bounced, out: LEDGER_FIXTURE.out, firstBounce: LEDGER_FIXTURE.firstBounce };
+
 /**
  * THE switch (plan L1): `scene` with the workstation at the opening stand's place and the ledger's fixture in its crate
  * (the stand, if the scene has one, moved to its other place). Off by default: call it to have it (tests, a development
- * page later).
+ * page later). `fixtures`: the fixtures the machine takes (default: the ledger's; W6's seam test adds another).
  */
-export function withWorkstation(scene0: SceneDesc = bench): SceneDesc {
+export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly FixtureFactory[] = [ledgerFixture(LEDGER_FIXTURE_SPEC)]): SceneDesc {
   const scene = scene0.openingStand ? withOpeningStand(scene0, 'c', scene0.openingStand.things) : scene0;
   const W = WORKSTATION;
   const F = LEDGER_FIXTURE;
@@ -1140,7 +1144,8 @@ export function withWorkstation(scene0: SceneDesc = bench): SceneDesc {
   const tokens: PartSpec[] = F.tokens.map((id) => ({ id, kind: 'tool', size: 'S', material: 'metal', colour: BARE, label: '', station: W.station, name: 'name.ledger.payment', pose: pose([0, -4, 0]), half: F.tokenHalf, mass: F.tokenMass, stowedIn: stock }));
   const mouths: MouthSpec[] = [
     { id: W.chuck, machine: W.unit, station: W.station, c: [W.collar[0], W.collar[1] + 0.55, W.collar[2]], half: [0.62, 0.55, 0.62], drop: W.collar },
-    { id: W.funnelMouth, machine: W.unit, station: W.station, c: W.funnel.c, half: [W.funnel.r, W.funnel.h / 2, W.funnel.r], drop: [W.funnel.c[0], W.funnel.c[1] - 0.02, W.funnel.c[2]] },
+    // (its drop: low in the funnel, so a part set there by tap-then-tap has its middle in it, a token or a small crate)
+    { id: W.funnelMouth, machine: W.unit, station: W.station, c: W.funnel.c, half: [W.funnel.r, W.funnel.h / 2, W.funnel.r], drop: [W.funnel.c[0], W.funnel.c[1] - 0.12, W.funnel.c[2]] },
   ];
   return {
     ...scene,
@@ -1164,7 +1169,7 @@ export function withWorkstation(scene0: SceneDesc = bench): SceneDesc {
         handwheel: { id: W.handwheel, name: 'name.workstation.handwheel' },
         lever: { id: W.lever, name: 'name.workstation.lever' },
         eject: { id: W.eject, name: 'name.workstation.eject' },
-        fixtures: [ledgerFixture({ id: F.id, crate: F.crate, tokens: F.tokens, trays: F.trays, ranks: F.ranks, bounced: F.bounced, out: F.out, firstBounce: F.firstBounce })],
+        fixtures,
       }),
     ],
   };
