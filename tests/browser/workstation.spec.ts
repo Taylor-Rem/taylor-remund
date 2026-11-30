@@ -30,7 +30,7 @@ const TOKENS = Array.from({ length: 9 }, (_, i) => `ledger-pay-${i}`);
 /** The bed (sim/scenes/bench.ts WORKSTATION.bed, LEDGER_FIXTURE): a cup's point, `out` off the face. */
 const TILT = Math.atan2(1.18 - 0.88, -0.28 - -0.8);
 const TRAYS = [0.28, 0.61, 0.94, 1.27];
-const RANKS = [0.215, 0.39, 0.53];
+const RANKS = [0.2, 0.365, 0.53];
 const cupPoint = (m: number, r: number, out = 0.04): number[] => [TRAYS[m]!, 1.18 + out * Math.cos(TILT) - RANKS[r]! * Math.sin(TILT), -0.8 + out * Math.sin(TILT) + RANKS[r]! * Math.cos(TILT)];
 
 const frameNo = (page: Page): Promise<number> => page.evaluate(() => (window as any).__bench.ws.driver.frames as number);
@@ -171,6 +171,37 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
   expect((await drawn(page)).flights).toBeGreaterThan(0);
   await until(page, async () => (await drawn(page)).flights === 0, 120, 'the hops back');
 
+  // ── (plan L3, H1) a token dragged off the machine and let go on the bench: it comes home to the rail by itself ──
+  {
+    const t5 = TOKENS[5]!;
+    await frameMachine(page);
+    const f5 = await screenOf(page, t5);
+    const off = await project(page, [0.9, 0.0, 0.9]);
+    await page.mouse.move(f5.x, f5.y);
+    await frames(page, 2);
+    await page.mouse.down();
+    await until(page, () => page.evaluate((t) => (window as any).__bench.ws.world.holding()?.id === t, t5), 60, 'token 5 in the hand');
+    for (let k = 1; k <= 10; k++) {
+      await page.mouse.move(f5.x + ((off.x - f5.x) * k) / 10, f5.y + ((off.y - f5.y) * k) / 10);
+      await frames(page, 1);
+    }
+    await frames(page, 10);
+    await page.mouse.up();
+    await until(page, async () => (await placeOf(page))[5] === 'stock', 300, 'token 5 home on the rail');
+    // (it is drawn flying there: the hand reaches for it where it lands)
+    await until(page, async () => (await drawn(page)).flights === 0, 120, 'the flight home over');
+  }
+  // ── (plan L3, H3) tap a token, then tap a cup: it goes there ──
+  {
+    await frameMachine(page);
+    const pl = await placeOf(page);
+    const free = [0, 1, 2, 3].flatMap((m) => [0, 1, 2].map((r) => `cup${m}${r}`)).filter((c) => !pl.includes(c));
+    const target = free[0]!;
+    await click(page, await screenOf(page, TOKENS[5]!));
+    await until(page, () => page.evaluate((t) => (window as any).__bench.ws.world.holding()?.id === t, TOKENS[5]!), 60, 'token 5 taken by a tap');
+    await click(page, await screenOf(page, `ws-cup-${target[3]}-${target[4]}`));
+    await until(page, async () => (await placeOf(page))[5] === target, 120, `token 5 tapped into ${target}`);
+  }
   // ── eject: the trays fold in, the tokens fly home, the crate is set down in front, shut ──
   await click(page, await screenOf(page, 'ws-eject'));
   await until(page, async () => (await ws(page)).crate === null, 60, 'ejected');
@@ -274,5 +305,35 @@ test('a refusal prints its slip; the controls list names every control, and the 
   await page.locator('#controls button[data-id="ws-handwheel"]').focus();
   await page.keyboard.press('Enter');
   await page.waitForFunction((c) => (window as any).__bench.ws.world.machine('workstation').carriage !== c, c0, { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test('a phone\'s width (review 3 item 9; plan L3, H4): docking looks at the fixture; a token is a 44 px target there; tap a token, then a cup', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors = await open(page);
+  await page.evaluate(() => {
+    const w = (window as any).__bench.ws;
+    w.dispatch({ type: 'grab', id: 'crate-1', grip: w.world.motion('crate-1').pose.p });
+  });
+  await frames(page, 2);
+  await page.evaluate(() => (window as any).__bench.ws.dispatch({ type: 'place', at: 'ws-chuck' }));
+  await until(page, async () => { const v = await ws(page); return v.crate !== null && v.run === null && v.fixture.payments.some((p: any) => p.bounced); }, 900, 'the first deal');
+  // the look holds the fixture: wait for the camera to rest
+  await until(page, () => page.evaluate(() => !(window as any).__bench.ws.stage.camera.easing), 300, 'the camera at rest');
+  expect(await page.evaluate(() => (window as any).__bench.ws.stage.camera.lookId)).toBe('ws-look');
+  const r = await screenOf(page, TOKENS[8]!);
+  // a 44 px target: a press 22 px off the coin's middle, any way, still takes the token (the pick box, padded past the coin)
+  const hits = await page.evaluate(({ id, c }) => {
+    const s = (window as any).__bench.ws.surface;
+    const cv: HTMLCanvasElement = document.querySelector('canvas')!;
+    const o = cv.getBoundingClientRect();
+    return [[21, 0], [-21, 0], [0, 21], [0, -21]].map(([dx, dy]) => s.at(c.x + dx - o.left, c.y + dy - o.top, 'touch', null)?.id ?? null).filter((x: string | null) => x === id).length;
+  }, { id: TOKENS[8]!, c: r });
+  expect(hits, 'presses 21 px off the token\'s middle that take it').toBe(4);
+  // tap, then tap: payment 8 from (3, 0) into (3, 1)
+  await click(page, r);
+  await until(page, () => page.evaluate((t) => (window as any).__bench.ws.world.holding()?.id === t, TOKENS[8]!), 60, 'taken by a tap');
+  await click(page, await screenOf(page, 'ws-cup-3-1'));
+  await until(page, async () => (await placeOf(page))[8] === 'cup31', 120, 'tapped into (3, 1)');
   expect(errors).toEqual([]);
 });

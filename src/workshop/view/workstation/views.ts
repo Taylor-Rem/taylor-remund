@@ -64,6 +64,8 @@ const EJECT_OUT = 0.06;
 const TRAIN = F.bounced.x + LEDGER_DIMS.bounceW / 2 - PORT.x + 0.02;
 /** A point inside the docked crate (L3: it stands proud of the collar; out of sight in its body): where a token comes from and goes home to while the crate is in. */
 const IN_WELL: Vec3 = [WELL.x, 1.25, WELL.z];
+/** (Plan L3, H4) A token's pick box reaches this far past its coin (units): 44 px across on a phone in the fixture's look. */
+const TOKEN_PAD = 0.065;
 /** The bed's face, both ways: the simulation's own (`bedGeometry`). */
 const BED = bedGeometry(W.bed);
 const onBed = (x: number, s: number, out = 0): Pose => BED.bed(x, s, out);
@@ -362,6 +364,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     let ghostAt: string | null = null;
     ctx.materials.fade?.(go, ghostFade);
     const bandOf = new Map<Id, Object3D | null>();
+    const padded = new WeakSet<Object3D>();
     const band = (id: Id): Object3D | null => {
       let b = bandOf.get(id);
       if (b === undefined || (b && !b.parent)) {
@@ -445,6 +448,12 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
           const pay = fx?.payments[i];
           const b = band(id);
           showNode(b, !!(pay?.bounced ?? (w.setting(id, 'bounced') === true)));
+          // (plan L3, H4) a token is a target a finger can find: its pick box grown past the coin (the parts view made it)
+          const pg = ctx.scene.getObjectByName(`part:${id}`);
+          if (pg && !padded.has(pg)) {
+            padded.add(pg);
+            ctx.pickable(id, pg, { pad: TOKEN_PAD });
+          }
           if (mode === 'machine' && m) {
             // in the machine's hands: where the simulation has it, every new place a trip from where it was drawn
             let start: Parameters<WorkstationShow['token']>[4];
