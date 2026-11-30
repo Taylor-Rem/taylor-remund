@@ -43,6 +43,11 @@ the geography of the world outside: up on a mountain, a stream winding
 down to a lake, a town below and a gondola to it, as scenery (§ G, the
 direction, part 8).
 
+**About four that afternoon:** the world was drawn as one map with each
+window's view worked out from it, and he asked for one change to the
+geography: the workshop on a shelf inside a broad mountain canyon, the
+town across it, the gondola spanning it (§ G, the direction, part 9).
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -2816,6 +2821,77 @@ picture; landmarks are never moved to suit a picture, near things (a tree,
 a bough) are the painter's. A **presentation** (medium, hour, weather) is
 how a view is drawn, and can change without the world changing. Nothing of
 a town, a gondola system, a clock or a dial is built.
+
+**9. The world drawn as one map, and his response: a canyon (Taylor,
+2026-11-30, about four in the afternoon; his words).**
+
+The world was drawn as one map with each window's view worked out from it
+(review sheet 18; a study on a builder's branch, nothing merged): the
+workshop on an open shoulder of a mountain, a stream winding east down to a
+lake 520 m below, a chain of mountains beyond, a town a kilometre to the
+west and a gondola down to it; the Relaxation Area's glass taken to the
+floor; gouache at dusk and cut paper in the morning.
+
+"Sheet 18 is excellent. I'm really happy with the progress, particularly
+the decision to establish one coherent geography and derive each window's
+view from it. Separating the geography from the artistic medium, weather
+and time of day is exactly the direction I wanted." "I also really like
+the enclosed relaxation area with the hearth, the round window in the Vibe
+Corner and the new room overview from the loft. I agree with the
+shortcomings you've identified and the refinements you're already
+pursuing." (So the Vibe Corner in the attic with the round window, and the
+room view from the loft's rail, are his now.)
+
+"My main piece of feedback is about the geography itself. **I'd like the
+workshop to be situated within a mountain canyon rather than on an open
+mountain shoulder.**" He attached a rough drawing, which did not reach the
+lead, and asked that the original room reference be looked at again, "how
+the surrounding mountains frame the landscape".
+
+"The higher we place the workshop above the lake, the more disconnected we
+begin to feel from the landscape below. But I also think that an open
+mountainside can make us feel somewhat exposed. A canyon could give us the
+best of both worlds. Imagine the workshop nestled into a shelf along one
+side of a broad mountain canyon. We are surrounded by mountains, cliffs and
+pine forests, while still overlooking a river that leads into a beautiful
+lake, with distant mountain ranges beyond."
+
+"We don't necessarily need to be extraordinarily high above the lake. The
+surrounding terrain, nearby cliffs and overlapping mountain faces can
+communicate scale, depth and elevation without sacrificing our connection
+to the landscape."
+
+"I'd also like the town to be situated across the canyon from us,
+potentially at a lower elevation, with the gondola spanning the canyon to
+connect us to it. I think this would make the relationship between the
+workshop, the town and the gondola much more visually interesting and
+immediately understandable."
+
+"I don't envision a narrow, oppressive canyon. There should still be
+plenty of sky, expansive views and distant scenery. The goal is to feel
+simultaneously sheltered and surrounded by something enormous." "**I want
+the workshop to feel embedded in the mountain, rather than merely placed on
+top of it.**"
+
+"Also, while I really appreciate the geographical consistency you've
+established, don't let strict physical realism get in the way of creating
+beautiful compositions. We're creating an artistic world, and I'm perfectly
+happy with some geographical or perspectival trickery if it produces a more
+compelling experience. The world should feel coherent, but it doesn't need
+to withstand a geographical survey."
+
+"I'd like to see how you interpret this idea. Feel free to experiment with
+the canyon's shape, elevation, orientation, the placement of the lake and
+town, and the relationship between the different window views." "I don't
+think we need to fundamentally reconsider the direction we're taking. This
+is a refinement of a foundation I already really like." "Our immediate
+development scope remains unchanged. Let's establish a beautiful world
+around the workshop without feeling obligated to make that world explorable
+or functional yet."
+
+So the rule of part 8 is loosened on his word: the map stays the shared
+base that keeps the views one world, and a view may depart from it for the
+picture's sake.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
