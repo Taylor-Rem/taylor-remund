@@ -24,6 +24,11 @@ drawn whole and Taylor sent it back: as drawn it was built for the ledger
 alone. It is being drawn again as a machine for every crate (§ G, the
 direction, part 5).
 
+**Later on 2026-11-30:** a third undo fix is merged (§ E5, rule 9). The
+machine for every crate, three buildings and the live-room proof were put
+to Taylor, and he set the room's purpose: three areas for three states of
+mind, and every fixed view a painting (§ G, the direction, part 6).
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -2490,6 +2495,112 @@ which he took up):
   job's own tooling. The machine draws it out and puts it back.
 - It is shown empty, with the ledger's fixture, and with a second crate's
   fixture on the same machine.
+
+**6. One machine for every crate, three buildings, the proof; and his
+response: three states of mind, every view a painting (2026-11-30).**
+
+What was put to him that day (the review page, sheets 12 to 14):
+
+- *The workstation drawn again* (sheet 12): the machine general, the crate
+  particular. A lathe with two bare ways for a bed; each crate brings a
+  fixture, a short train of folding trays that the carriage draws out of
+  the headstock; the crate's own card stands in a brass frame. Drawn empty,
+  with the ledger's fixture and with the report framework's, and as a fit
+  check in plain shapes for t-components and Artificer.
+- *The room as architecture* (sheet 13): three double-height studios drawn
+  from inside, each in its own setting: a glazed gable over a lake in rain,
+  a north-light workshop in snow at blue hour, a stepped hillside house
+  above aspens.
+- *The live-room proof* (sheet 14): on this laptop's card the whole room
+  can be alive at once if every area but the one in use is drawn from a
+  picture of itself, redrawn in turn. Then the bench's own view costs what
+  the bench costs alone (15.4 ms against 15.2, in performance mode; the
+  lead's own run agreed within 0.2 ms), and a further area adds about half
+  a millisecond to the overview. Taken from it, as engineering: the area in
+  use live; every other area a cached picture; the room's light baked; a
+  dissolve between views; each area a module that loads after the bench is
+  usable.
+
+His response, in his words:
+
+- **The workstation.** "I like how the workstation is evolving into a
+  proper machine with a shared set of controls and interchangeable project
+  fixtures. It feels much more purposeful than the original crate stand.
+  I'd still encourage some experimentation with its silhouette and
+  mechanical identity. This is the centerpiece of the workbench, and I'd
+  love for it to be recognizable and memorable in its own right."
+- **The art direction of what is outside.** "I think we could be
+  considerably more ambitious with the art direction itself. Right now, the
+  mountains, trees and other exterior elements are fairly primitive … I'd
+  like us to explore more than simply refining the existing low-poly
+  geometry." "Watercolor, painterly illustrations, retro graphics, graphic
+  poster art, dreamlike colors and mixed-media approaches are all on the
+  table. I'm interested in experimenting with fundamentally different ways
+  of presenting the environment, not just different landscapes. The
+  exterior doesn't necessarily need to use the same rendering techniques as
+  the interior. Layered illustrations, custom textures, stylized geometry,
+  atmospheric effects or some combination of these could produce something
+  beautiful." "Don't feel constrained by conventional 3D environment
+  design." (He meant to attach references; none had reached the lead when
+  this was written.)
+- **Three areas, three states of mind.** *The Workbench: engineering.* "The
+  workbench retains its established aesthetic and identity … It's about
+  logic, problem-solving, building systems and the satisfaction of making
+  things work. It remains our primary focus for developing meaningful
+  interactions and demonstrating my professional capabilities." *The Vibe
+  Corner: creative expression* (the hobby corner's name from now on). "This
+  is also a productive space, but in a fundamentally different way.
+  Building an engineering system and writing a song are both productive
+  activities." "It's where the environment becomes more experimental,
+  eclectic, imperfect and personal. Music, creative equipment, real-world
+  hobby objects and eventually our little interactive companion could
+  belong here. The Doniboy video remains the aesthetic reference for this
+  area." *The Relaxation Area: contentment* (new). "This could contain a
+  hammock, rocking chair, comfortable sofa or even a little bed. Perhaps
+  there are some books, a game controller, a television, a laptop, a
+  blanket or other personal belongings. Unlike the other two areas, this
+  space doesn't need to feel productive at all. It's somewhere you go
+  simply because it's pleasant to be there." "I think this area should have
+  the strongest relationship with the outside environment … in the
+  relaxation area, the scenery itself should be one of the primary subjects
+  of the composition. I'd like this view to be particularly beautiful and
+  tranquil." "The satisfaction of making something work. The satisfaction
+  of expressing yourself. The satisfaction of simply being somewhere."
+- **Every view is a painting.** "From the wide, zoomed-out room view, we
+  should be able to see most of these areas and understand their physical
+  relationship to one another. However, when we navigate into an individual
+  area, it should occupy the screen and become its own deliberately
+  composed scene. I don't want the individual views to simply feel like
+  closer camera angles of the room overview. Each should have its own
+  visual identity, composition, focal points, lighting and atmosphere."
+  "A good test might be whether a screenshot of any of these views, without
+  the navigation controls, could make a desirable desktop wallpaper." "I'd
+  like us to design the architecture and the individual camera views
+  together, rather than designing the room first and finding suitable
+  camera angles afterward. Ultimately, every view should double as a toy
+  and as a painting."
+- **Scope.** "I'm not asking us to develop the functionality of all these
+  areas simultaneously. The workbench remains our primary functional
+  development priority. For now, the Vibe Corner and relaxation area simply
+  need to exist. They can be beautifully composed, furnished and atmospheric
+  even if their objects aren't interactive yet." "I don't want our
+  expanding creative vision to prevent us from completing and releasing
+  what we already have." "We're limiting the scope of the release, not the
+  potential scope of the world."
+- **What he asked to see next,** as the lead's independent creative input,
+  "before we bring in additional generated concept art": "more ambitious
+  and contrasting artistic treatments of the exterior environment";
+  "architectural concepts that accommodate these distinct areas within one
+  coherent space"; "deliberately composed individual views of each area,
+  alongside the overall room view"; "how lighting, materials, scenery and
+  composition can give each area its own emotional identity"; and "how we
+  can achieve the desired visual quality without compromising performance
+  or unnecessarily expanding our immediate development scope".
+
+The things he named for the relaxation area with "perhaps" (a hammock, a
+rocking chair, a sofa, a little bed, a game controller, a television, a
+laptop, a blanket) may be drawn there on those words; nothing is known
+about them beyond the words.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
