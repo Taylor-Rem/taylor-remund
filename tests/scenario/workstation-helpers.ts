@@ -63,6 +63,7 @@ export function isRight(w: World): boolean {
 
 /** Run until `pred` or `max` steps; returns whether it held. */
 export function until(t: Tape, w: World, pred: () => boolean, max: number): boolean {
+  void w; // (the world the predicate reads: named at the call for the reader)
   for (let i = 0; i < max; i++) {
     if (pred()) return true;
     t.run(1);

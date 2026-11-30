@@ -415,7 +415,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     bounceChange,
     lowerFlag,
 
-    arrive(how, cause) {
+    arrive(how) {
       for (let i = 0; i < tokens.length; i++) if (!seat(i)) pending.add(i);
       if (how === 'dock' && fresh()) return new LedgerRun(0, spec.firstBounce);
       return null;
