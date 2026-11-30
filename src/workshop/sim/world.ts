@@ -1188,9 +1188,9 @@ export function createWorld(opts: WorldOptions): World {
 
   /**
    * § E5 rule 9: a part whose location is restored is put there at once, without physics (the hop is
-   * drawn). `rest`: at that pose. `shipped`: out of the world again. `in`: brought into the world at the
-   * mouth's drop point if it was out of it; the machine that owns the mouth takes it back in its
-   * `restored`. A part in the visitor's hand or a crew member's stays there.
+   * drawn). `rest`: at that pose. `shipped`: out of the world again. `in`: set at the mouth's drop point,
+   * wherever it was; the machine that owns the mouth takes it back in its `restored`. A part in the
+   * visitor's hand or a crew member's stays there.
    */
   function putBack(l: Loose, loc: Location, why: LostReason): void {
     if (l.mode === 'held' || l.mode === 'crew') return;
@@ -1201,8 +1201,13 @@ export function createWorld(opts: WorldOptions): World {
     }
     let pose: Pose;
     if (loc.at === 'in') {
-      if (l.mode === 'free') return; // it is in the world; the machine takes it where it is
       const m = mouthById.get(loc.mouth);
+      // In the world already, and the mouth is no machine's (a crate's own, for its thing): its unit takes it where
+      // it is. A machine's mouth: it is set at the mouth's drop point like a part brought back into the world.
+      // (2026-11-30, the stand's soak, sessions 652 and 1337: left where it lay for the machine to fetch, it was
+      // carried there as a kinematic body through whatever stood between, or stayed a step on the very spot another
+      // part was put back to in the same undo; either way the crate just put back on the stand was struck and shut.)
+      if (l.mode === 'free' && !m) return;
       pose = m ? { p: [m.drop[0], m.drop[1] + l.half[1] + 0.01, m.drop[2]], q: [0, 0, 0, 1] } : l.pose;
     } else pose = loc.pose;
     // TODO(rule 9): "if the place is taken, to the nearest free spot" is not done: the restored value is

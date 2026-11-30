@@ -1529,6 +1529,13 @@ its place in `src/workshop/sim/history.ts`.*
 - Rule 9: a part is put back exactly where it was, not at "the nearest
   free spot": the replay check requires the restored value to equal the
   recorded one, and the physics separates anything that now overlaps.
+  *(2026-11-30.)* Put back `in` a machine's mouth, a part is set at the
+  mouth at once, wherever it lay. As first built, a part already in the
+  world was left where it was for the machine to fetch, and the platen
+  carried it home as a moving body through whatever stood between; or it
+  stayed for a step on the very spot another part was being put back to.
+  The opening stand's soak found both (2 sessions in 1,500): the crate the
+  lever had just put back on the stand was struck and shut.
 - When Revert puts a part away its "touched by the visitor" mark is
   cleared. Nothing else clears it but "Reset the workshop": not undo, not
   time, not a trip through the dock. That is why a bench where the visitor
