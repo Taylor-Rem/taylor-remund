@@ -51,7 +51,7 @@ const ws = (page: Page): Promise<any> => page.evaluate(() => (window as any).__b
 const placeOf = async (page: Page): Promise<string[]> => ((await ws(page)).fixture?.payments ?? []).map((p: any) => p.place + (p.cup ? `${p.cup.month}${p.cup.rank}` : ''));
 const project = (page: Page, p: number[]): Promise<XY> => page.evaluate((p) => (window as any).__bench.project(p), p);
 const screenOf = (page: Page, id: string): Promise<XY & { r: number }> => page.evaluate((id) => (window as any).__bench.ws.surface.screen(id), id);
-/** What the view draws (view/stations/workstation.ts `drawn`). */
+/** What the view draws (view/workstation/views.ts `drawn`). */
 const drawn = (page: Page): Promise<any> => page.evaluate(() => (window as any).__bench.ws.stage.scene.getObjectByName('workstation-fixture')?.userData.drawn());
 
 async function open(page: Page, path = '/dev/bench/?work=1'): Promise<string[]> {

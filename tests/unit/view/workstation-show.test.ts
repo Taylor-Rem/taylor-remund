@@ -1,9 +1,9 @@
-// Plan L2: the workstation's view keeps all its transient state in one record (view/stations/workstation-show.ts), and
+// Plan L2: the workstation's view keeps all its transient state in one record (view/workstation/show.ts), and
 // it is cut in one place. These hold what the plan's Lifecycle asks of it: a trip plays and ends where the simulation
 // put the thing; a cut ends every show at once (a trip ends where it was going, so an undo's changes after it are
 // trips back from there); a cut followed by a frame drawn with `snap` (a reset) draws exactly what a fresh view draws.
 import { describe, expect, test } from 'vitest';
-import { WS_FEEL, WorkstationShow, tripAt } from '../../../src/workshop/view/stations/workstation-show.ts';
+import { WS_FEEL, WorkstationShow, tripAt } from '../../../src/workshop/view/workstation/show.ts';
 import type { Pose } from '../../../src/workshop/sim/types.ts';
 
 const P = (x: number, y = 1, z = -0.5): Pose => ({ p: [x, y, z], q: [0, 0, 0, 1] });

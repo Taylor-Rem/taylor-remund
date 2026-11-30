@@ -1,6 +1,6 @@
 /**
  * Plan L2 (the development page's `?work=1` only): the workstation, drawn as the wheel, and the ledger's fixture on it,
- * alive. Two views over one record of what is being shown (`WorkstationShow`, workstation-show.ts: the only transient
+ * alive. Two views over one record of what is being shown (`WorkstationShow`, show.ts: the only transient
  * state there is), drawn from the simulation's `WorkstationView` and `LedgerFixtureView` and the step's events:
  *
  * THE MACHINE (kit/pieces/workstation/machine.ts; its static body merged into the set):
@@ -42,11 +42,11 @@ import { LEDGER_FIXTURE, LEDGER_FIXTURE_TUNING, LEDGER_MONTHS, LEDGER_RAIL, WORK
 import { CHUCK, LIFT, PORT, WELL, bedFrame, workstation as machinePiece } from '../kit/pieces/workstation/machine.ts';
 import { LEDGER_DIMS, TOKEN, ledgerFixture, ledgerToken, ledgerTrays } from '../kit/pieces/workstation/fixture.ts';
 import { setTo, slide, turn } from '../kit/pieces/workstation/common.ts';
-import { splitStatic } from './set.ts';
-import { partsHooks, unhook, type PartsOverlay } from './parts.ts';
-import { lampOn } from './station-lamp.ts';
+import { splitStatic } from '../stations/set.ts';
+import { partsHooks, unhook, type PartsOverlay } from '../stations/parts.ts';
+import { lampOn } from '../stations/station-lamp.ts';
 import { DEV_PART_PIECES } from '../bench/part-pieces.ts';
-import { WS_FEEL, WorkstationShow, tripAt } from './workstation-show.ts';
+import { WS_FEEL, WorkstationShow, tripAt } from './show.ts';
 
 const W = WORKSTATION;
 const F = LEDGER_FIXTURE;
