@@ -3,7 +3,9 @@
  * interface between the workstation (sim/machines/workstation.ts) and a crate's fixture. The machine is the same for
  * every crate; whatever makes a crate that crate (its fixture: trays, cups, its loose parts) comes out of the crate onto
  * the machine's bed when the crate docks, and goes back in when it is ejected. A second fixture is a new file that
- * exports a `FixtureFactory`, and one line in the scene (`WorkstationSpec.fixtures`); the workstation is not edited.
+ * exports a `FixtureFactory`, one line in the scene (`WorkstationSpec.fixtures`), and its view added to the
+ * `FixtureView` union in sim/types.ts (as every machine adds its view to `MachineView`, and its events to `SimEvent`);
+ * the workstation is not edited.
  *
  * What the workstation owns (a fixture never does these):
  * - the chuck: docking a crate that has a fixture, under the visitor's placing, and refusing anything else;
@@ -90,6 +92,7 @@ export interface Fixture {
   feed(part: Id, cause: Cause): boolean;
   /** The lever at stop `k`: a run, or what it wanted instead. */
   run(k: number): FixtureRun | FixtureWanted;
+  // (the workstation asks only for a stop over one of its trays, 0 .. stops - 1: a stop past them is the machine's to refuse)
   /** Each step before physics while no rung is bracketed, out or away (its own timers; what only happens out, it checks `host.out()` for). */
   pre(): void;
   /** The world took one of its parts out of the workstation's custody. */

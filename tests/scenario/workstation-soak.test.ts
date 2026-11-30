@@ -5,11 +5,15 @@
 // At every step: every token is in exactly one place (a cup, the bounced cup, stock, a hand, loose on the bench, away with
 // its crate) and its durable place, its body and the dock agree on it; no cup holds two; a token in the bounced cup has
 // bounced; the docked crate is in the machine's hands. At the end the lever is pulled until the stack is empty, and every
-// field of the machine and the fixture (each token's place and bounce, each month's flag, the carriage, the crate's place)
-// is back at its start, unless the crew or the system wrote it since (counted, and printed: never undoable by design).
+// field of the machine and the fixture (each token's place and bounce, the carriage, the crate's place) is back at its
+// start, unless the crew or the system wrote it since (counted, and printed: never undoable by design). And no month's
+// flag (transient since fix round 1) is ever stuck: a second after the bench goes quiet, and after the stack is empty,
+// every flag is down.
 import { describe, expect, test } from 'vitest';
-import { wsWorld, ws, fx, loc, placeOf, until, placeAt, cupPoint, bouncedPoint, toCup, toBounced, toFunnel, toBench, press, lever, W, IDS, CRATE, TOKENS, FLAGGED, BOUNCED, CARRIAGE, WS_SCENE } from './workstation-helpers.ts';
+import { wsWorld, ws, fx, loc, placeOf, until, placeAt, cupPoint, bouncedPoint, toCup, toBounced, toFunnel, toBench, press, lever, runOut, allDown, W, CRATE, TOKENS, BOUNCED, CARRIAGE, WS_SCENE } from './workstation-helpers.ts';
 import { CRATE_EDGE } from '../../src/workshop/sim/parts.ts';
+import { FULL_BENCH } from './line-helpers.ts';
+import { withWorkstation } from '../../src/workshop/sim/scenes/bench.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
 import { rng } from '../../src/workshop/sim/rng.ts';
 import { steps } from '../../src/workshop/sim/clock.ts';
@@ -25,12 +29,13 @@ const FROM = Number(process.env.WORK_SOAK_FROM ?? 1);
  */
 const SOAK_SCENE: SceneDesc = { ...WS_SCENE, id: `${WS_SCENE.id}+soak`, parts: WS_SCENE.parts.map((p) => (p.id === 'crate-2' ? { ...p, pose: { p: [-5.6, CRATE_EDGE.M / 2, 1.6], q: [0, 0, 0, 1] } } : p)) };
 const KEPT: Record<string, number> = {};
-const SEEN = { sessions: 0, steps: 0, docked: 0, ejected: 0, cup: 0, bounced: 0, funnel: 0, bench: 0, thrown: 0, held: 0, levers: 0, wheel: 0, second: 0, undos: 0, resets: 0, keptBySystem: 0 };
+type Seen = { sessions: number; steps: number; docked: number; ejected: number; cup: number; bounced: number; funnel: number; bench: number; thrown: number; held: number; levers: number; wheel: number; second: number; undos: number; resets: number; keptBySystem: number };
+const fresh = (): Seen => ({ sessions: 0, steps: 0, docked: 0, ejected: 0, cup: 0, bounced: 0, funnel: 0, bench: 0, thrown: 0, held: 0, levers: 0, wheel: 0, second: 0, undos: 0, resets: 0, keptBySystem: 0 });
+const SEEN = fresh();
 
 /** The fields the soak returns to their start: the fixture's, the machine's, the crate's. */
 const FIELDS: readonly (readonly [string, string])[] = [
   ...TOKENS.flatMap((id) => [[id, 'location'], [id, BOUNCED]] as const),
-  ...[0, 1, 2, 3].map((m) => [IDS.month(m), FLAGGED] as const),
   [W.unit, CARRIAGE],
   [CRATE, 'location'],
 ];
@@ -82,10 +87,18 @@ function invariants(w: World, s: number, lingering: Map<string, number>): void {
   } else lingering.delete('crate');
 }
 
-describe('the workstation under a random hand', () => {
-  test(`${SESSIONS} sessions: every token in exactly one place at every step; the lever back to the start at the end`, async () => {
-    for (let s = FROM; s < FROM + SESSIONS; s++) {
-      const { w, t } = await wsWorld(`ws-soak-${s}`, SOAK_SCENE);
+/**
+ * Fix round 1, item 9: the same soak on the bench with the crew on their rounds (WORK_SOAK_CREW sessions, default 3;
+ * run at 20 for the round's report): Fetch feeding the belt from the stack (the ledger's crate is the stack's bottom
+ * one: he may carry it off and ship it), Revert healing, Patch at the board. Their writes are never the lever's to take
+ * back (counted as kept, as before).
+ */
+const CREW_SESSIONS = Number(process.env.WORK_SOAK_CREW ?? 3);
+const CREW_SCENE: SceneDesc = withWorkstation(FULL_BENCH);
+
+async function soak(label: string, scene: SceneDesc, sessions: number, from: number, SEEN: Seen, KEPT: Record<string, number>): Promise<void> {
+    for (let s = from; s < from + sessions; s++) {
+      const { w, t } = await wsWorld(`${label}-${s}`, scene);
       const r = rng(`ws-soak-${s}`);
       const start = read(w);
       const lingering = new Map<string, number>();
@@ -174,6 +187,10 @@ describe('the workstation under a random hand', () => {
       }
       if (w.holding()) w.dispatch({ type: 'release', velocity: [0, 0, 0] });
       run(steps(2));
+      // (fix round 1, item 1) no flag is stuck: with no run going and nothing in the hand, every flag is down within a second
+      runOut(w, t, 900);
+      run(steps(1));
+      if (!allDown(w)) expect.fail(`session ${s} step ${w.step}: a month's flag still up a second after the bench went quiet: ${JSON.stringify(fx(w)?.months)}`);
       // the lever until nothing is left (a run going is cancelled by the pull of its own transaction)
       for (let pulls = 0; pulls < 200 && w.undoStack().length > 0; pulls++) {
         w.dispatch({ type: 'undo' });
@@ -197,9 +214,24 @@ describe('the workstation under a random hand', () => {
         }
         expect.fail(`session ${s}: ${k} is ${JSON.stringify(b.value)} (writer ${b.writer}) after the lever emptied the stack; it began ${JSON.stringify(a.value)}`);
       }
+      // and after it all, every flag down within a second
+      run(steps(1));
+      if (!allDown(w)) expect.fail(`session ${s}: a month's flag still up after the lever emptied the stack`);
       SEEN.sessions++;
       w.dispose();
     }
+}
+
+describe('the workstation under a random hand', () => {
+  test(`${SESSIONS} sessions: every token in exactly one place at every step; the lever back to the start at the end`, async () => {
+    await soak('ws-soak', SOAK_SCENE, SESSIONS, FROM, SEEN, KEPT);
     process.stderr.write(`\nworkstation soak covered: ${JSON.stringify(SEEN)}\nkept by the crew or the system: ${JSON.stringify(KEPT)}\n`);
+  }, 60 * 60_000);
+
+  test(`${CREW_SESSIONS} sessions with the crew on their rounds: the same invariants`, async () => {
+    const seen = fresh();
+    const kept: Record<string, number> = {};
+    await soak('ws-soak-crew', CREW_SCENE, CREW_SESSIONS, Number(process.env.WORK_SOAK_CREW_FROM ?? 1), seen, kept);
+    process.stderr.write(`\nworkstation soak with the crew covered: ${JSON.stringify(seen)}\nkept by the crew or the system: ${JSON.stringify(kept)}\n`);
   }, 60 * 60_000);
 });

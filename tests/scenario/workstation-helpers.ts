@@ -2,14 +2,14 @@
 import { expect } from 'vitest';
 import { benchWorld, tape, BENCH, type Tape } from './line-helpers.ts';
 import { withWorkstation, WORKSTATION, LEDGER_FIXTURE } from '../../src/workshop/sim/scenes/bench.ts';
-import { ledgerIds, FLAGGED, BOUNCED } from '../../src/workshop/sim/machines/ledger-fixture.ts';
+import { ledgerIds, BOUNCED } from '../../src/workshop/sim/machines/ledger-fixture.ts';
 import { CARRIAGE } from '../../src/workshop/sim/machines/workstation.ts';
 import { payments, rightAnswer, type LedgerPlace, type TokenState } from '../../src/workshop/sim/machines/shared/ledger-rail.ts';
 import type { World } from '../../src/workshop/sim/world.ts';
 import type { Id, LedgerFixtureView, Location, Vec3, WorkstationView } from '../../src/workshop/sim/types.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
 
-export { WORKSTATION, LEDGER_FIXTURE, CARRIAGE, FLAGGED, BOUNCED };
+export { WORKSTATION, LEDGER_FIXTURE, CARRIAGE, BOUNCED };
 export const W = WORKSTATION;
 export const F = LEDGER_FIXTURE;
 export const IDS = ledgerIds(F.id);
@@ -31,7 +31,10 @@ export const ws = (w: World): WorkstationView => w.machine(W.unit) as Workstatio
 export const fx = (w: World): LedgerFixtureView | null => (ws(w).fixture as LedgerFixtureView | null) ?? null;
 export const loc = (w: World, id: Id): Location => w.part(id)!.location;
 export const bounced = (w: World, i: number): boolean => w.setting(TOKENS[i]!, BOUNCED) === true;
-export const flagged = (w: World, m: number): boolean => w.setting(IDS.month(m), FLAGGED) === true;
+/** A month's flag (transient: the fixture's view; down with no fixture out). */
+export const flagged = (w: World, m: number): boolean => fx(w)?.months[m]?.flagged === true;
+/** Every flag down (or no fixture out). */
+export const allDown = (w: World): boolean => [0, 1, 2, 3].every((m) => !flagged(w, m));
 export const carriage = (w: World): number => w.setting(W.unit, CARRIAGE) as number;
 
 /** A token's ledger place from its durable location (null: off the ledger's places). */

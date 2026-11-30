@@ -311,10 +311,14 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
       return { ok: true };
     }
     const f = fixtures.find((x) => x.crate === part.id);
-    // set there by nobody's placing (the crew's, a knock), or charged to any placing but the visitor's newest (an older
-    // transaction may not dock a crate into a chuck a newer one emptied: undoing the newer would put two crates in it):
-    // set down beside, as the system
-    if (!isTxn(cause) || ctx.history.stack().at(-1)?.id !== cause) {
+    // set there by nobody's placing (the crew's, a knock): set down beside, as the system.
+    // (Fix round 1: no "the visitor's newest placing only" here, unlike a cup's catch. The world offers the chuck a crate's
+    // rest charged to the release window, which is always the newest transaction's (history.ts D2), or to the cause a
+    // unit gave as it let the crate go (`chargeTo`), or to the system. No unit lets a crate go into the chuck: the
+    // stand sets its crates down beside itself, at its other place; this machine sets its own in front or aside; the
+    // chute and the dock's pad are across the bench. So an older placing can never dock a crate here; a guard for it
+    // would be one nothing proves.)
+    if (!isTxn(cause)) {
       setAside(part.id, 'system', 'chuck', null, spec.aside);
       return { ok: true };
     }
@@ -373,9 +377,15 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     const f = dockedFixture();
     if (!f || outNow !== f || held !== f.crate) return slip(S.empty);
     const t = handleTxn(ctx, gesture(), 'press', spec.eject.id);
-    if (current) setRun('idle', 'eject');
     const w = writeDock('empty', f, t);
-    if (!w.ok) return slip(S.empty);
+    if (!w.ok) {
+      // (a race nobody can see: the history would not take the eject whole. The handle twitches; no slip, which would say
+      // something untrue; the run, if any, goes on)
+      beat.hit(1);
+      ctx.emit({ type: 'misfire', id: spec.eject.id, level: 1 });
+      return true;
+    }
+    if (current) setRun('idle', 'eject');
     lamp.used();
     unseat('eject');
     // the crate out of the machine's hands, set down in front of it (its place is already written there, under the press)

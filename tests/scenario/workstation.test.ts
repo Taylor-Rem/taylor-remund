@@ -5,12 +5,12 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { BENCH, tape, benchWorld, type Tape } from './line-helpers.ts';
-import { wsWorld, ws, fx, loc, bounced, flagged, carriage, placeOf, cupOf, board, isRight, until, placeAt, dockLedger, cupPoint, bouncedPoint, toCup, toBounced, toFunnel, toBench, press, lever, runOut, W, F, IDS, PS, CRATE, TOKENS, WS_SCENE, CARRIAGE, FLAGGED, BOUNCED } from './workstation-helpers.ts';
+import { wsWorld, ws, fx, loc, bounced, flagged, allDown, carriage, placeOf, cupOf, board, isRight, until, placeAt, dockLedger, cupPoint, bouncedPoint, toCup, toBounced, toFunnel, toBench, press, lever, runOut, W, F, IDS, PS, CRATE, TOKENS, WS_SCENE, CARRIAGE, BOUNCED } from './workstation-helpers.ts';
 import { bench, withWorkstation, LEDGER_FIXTURE_SPEC } from '../../src/workshop/sim/scenes/bench.ts';
 import { ledgerFixture, LEDGER_FIXTURE_TUNING, MONTH_NEXT, MONTH_STATES, type LedgerFixture } from '../../src/workshop/sim/machines/ledger-fixture.ts';
 import { DOCK_NEXT, DOCK_STATES, RUN_NEXT, RUN_STATES, WORKSTATION_IDS, WORKSTATION_TUNING } from '../../src/workshop/sim/machines/workstation.ts';
 import { monthRight, rightAnswer } from '../../src/workshop/sim/machines/shared/ledger-rail.ts';
-import type { Fixture, FixtureFactory, FixtureRun } from '../../src/workshop/sim/machines/shared/fixture.ts';
+import type { Fixture, FixtureFactory, FixtureRun, FixtureView } from '../../src/workshop/sim/machines/shared/fixture.ts';
 import type { MachineUnit, SimContext } from '../../src/workshop/sim/context.ts';
 import type { SceneDesc, UnitFactory } from '../../src/workshop/sim/scene.ts';
 import type { World } from '../../src/workshop/sim/world.ts';
@@ -274,15 +274,21 @@ describe('the machine (W1 to W6)', () => {
     ev = t.events.slice(n).map((x) => x.e);
     expect(ev).toContainEqual(expect.objectContaining({ type: 'workstation.aside', part: TOKENS[0], where: 'funnel' }));
     expect(fx(w)).toBeNull();
-    expect(loc(w, TOKENS[0]!).at).toBe('rest');
+    // (fix round 1, item 8) and, its crate away, it goes back into the crate as it lands: no token is left out for good
+    expect(until(t, w, () => w.mode(TOKENS[0]!) === 'gone', 120)).toBe(true);
+    expect(t.events.slice(n).map((x) => x.e)).toContainEqual({ type: 'ledger.gathered', id: F.id, part: TOKENS[0] });
+    expect(placeOf(loc(w, TOKENS[0]!))).toEqual({ at: 'stock' });
     w.dispose();
   }, 60_000);
 
   test('W6 the seam: a second fixture is a new file and one line, and the workstation is not changed', async () => {
-    // the workstation names no fixture and imports none
+    // the workstation names no fixture and imports none; and (fix round 1, item 4) the fixture names none of the machine's
+    // slips: a stop past the fixture's trays is the machine's to refuse, before it asks the fixture
     const src = readFileSync(new URL('../../src/workshop/sim/machines/workstation.ts', import.meta.url), 'utf8');
     expect(src).not.toMatch(/ledger/i);
     expect(src).not.toMatch(/from '\.\/(?!shared\/)/);
+    const fsrc = readFileSync(new URL('../../src/workshop/sim/machines/ledger-fixture.ts', import.meta.url), 'utf8');
+    expect(fsrc).not.toMatch(/slip\.workstation/);
     // a stand-in fixture in t-components' crate: no parts, two stops, a run of three beats that counts on its own field
     const standIn: FixtureFactory = (host) => {
       const id = 'standin-fixture';
@@ -315,7 +321,9 @@ describe('the machine (W1 to W6)', () => {
         reset: () => {},
         heard: () => {},
         bracket: () => {},
-        view: () => ({ kind: 'ledger-fixture', id, months: [], payments: [], run: null }),
+        // (a second fixture adds its own view to `FixtureView` in sim/types.ts, as a machine adds its view to `MachineView`;
+        // this stand-in lives in a test only, so it says what it is and is cast rather than added there)
+        view: () => ({ kind: 'standin-fixture', id, count: host.ctx.setting(id, 'count') }) as unknown as FixtureView,
       };
       void arrived;
       return f;
@@ -404,19 +412,29 @@ describe('the ledger (L1 to L9)', () => {
     w.dispose();
   }, 60_000);
 
-  test('L4 a hand\'s change raises its month\'s flag at once; a bounce raises its month\'s and every later one\'s', async () => {
+  test('L4 a hand\'s change raises its month\'s flag at once (as the hand lifts the token, and while it holds it); a bounce raises its month\'s and every later one\'s; nothing durable is written for it', async () => {
     const { w, t } = await wsWorld('ws-l4');
     dockLedger(w, t);
-    // out of (1, 1) to the bench: month two's flag, in the step after it lands
-    toBench(w, t, 4);
-    expect(until(t, w, () => loc(w, TOKENS[4]!).at === 'rest', 60)).toBe(true);
-    t.run(1);
+    const durableBefore = w.durable().length;
+    // payment 4 lifted out of (1, 1): month two's flag goes up in the step the hand takes it
+    w.dispatch({ type: 'grab', id: TOKENS[4]!, grip: w.motion(TOKENS[4]!)!.pose.p });
+    const ev = t.run(1);
     expect([0, 1, 2, 3].map((m) => flagged(w, m))).toEqual([false, true, false, false]);
-    t.run(CHECK);
+    expect(ev).toContainEqual({ type: 'ledger.flagged', id: F.id, month: 1 });
+    // and stays up while it is in the hand, long after a moment
+    t.run(CHECK * 3);
+    expect(flagged(w, 1)).toBe(true);
+    // let go on the bench: still up as it lands, then its moment
+    w.dispatch({ type: 'place', at: [-4.2, 0, 1.2] });
+    t.run(2);
+    expect(flagged(w, 1)).toBe(true);
+    expect(until(t, w, () => !flagged(w, 1), CHECK + 30)).toBe(true);
     // a bounce (payment 1, month one) by hand: months one to four
     toBounced(w, t, 1);
     expect([0, 1, 2, 3].map((m) => flagged(w, m))).toEqual([true, true, true, true]);
-    expect(w.writer(IDS.month(3), FLAGGED)).toBe(top(w)!.id);
+    // the flag is transient: no durable field was added for it, and none written
+    expect(w.durable().length).toBe(durableBefore);
+    expect(w.durable().some((d) => /month|flag/.test(`${d.target}.${d.field}`))).toBe(false);
     w.dispose();
   }, 60_000);
 
@@ -426,7 +444,10 @@ describe('the ledger (L1 to L9)', () => {
     toBench(w, t, 0);
     until(t, w, () => flagged(w, 0), 60);
     const n0 = t.events.length;
-    expect(until(t, w, () => !flagged(w, 0), CHECK + 5)).toBe(true);
+    // (up as the hand lifts it; its moment counted from where it lands)
+    expect(until(t, w, () => loc(w, TOKENS[0]!).at === 'rest', 120)).toBe(true);
+    expect(flagged(w, 0)).toBe(true);
+    expect(until(t, w, () => !flagged(w, 0), CHECK + 2)).toBe(true);
     const checked = t.events.slice(n0).map((x) => x.e).filter((e) => e.type === 'ledger.checked');
     expect(checked).toEqual([{ type: 'ledger.checked', id: F.id, month: 0, right: false }]);
     expect(fx(w)!.months[0]).toEqual({ flagged: false, right: false });
@@ -539,8 +560,10 @@ describe('the ledger (L1 to L9)', () => {
     expect(TOKENS.map((_, i) => bounced(w, i))).toEqual(TOKENS.map((_, i) => i === F.firstBounce));
     expect(w.writer(TOKENS[F.firstBounce]!, BOUNCED)).toBe(tx);
     const m = PS[F.firstBounce]!.month;
-    for (let k = 0; k < 4; k++) expect(flagged(w, k)).toBe(k >= m);
+    // (the bounce raises its month's flag and every later one's; the earlier months had their moment as each was dealt)
+    for (let k = m; k < 4; k++) expect(flagged(w, k)).toBe(true);
     t.run(CHECK);
+    expect(allDown(w)).toBe(true);
     expect(fx(w)!.months.map((x) => x.right)).toEqual([0, 1, 2, 3].map((k) => k < m));
     // a second docking (after an eject) does not deal again: the board is not as it started
     press(w, t, W.eject, 30);
@@ -638,37 +661,40 @@ describe('the lifecycles (plan Lifecycle)', () => {
     w.dispose();
   }, 60_000);
 
-  // (The soak's session 52 found a cup filled under an older placing than the action that had emptied it: a token set
-  // moving by a hand's grab of its neighbour, a grab opening no transaction, was caught charged to its own old placing,
-  // and undoing the newer action then put a second token in the cup. The catch now takes only under the visitor's
-  // newest action, and only a token being set down. The grab's push cannot be staged reliably here: the soak holds it.
-  // This test holds the outcome on the nearest path that can be staged.)
-  test('Race: a token set down on a taken cup is not caught; its token lifted out from under it and the lifting undone, the cup holds one', async () => {
-    const { w, t } = await wsWorld('ws-lc-52');
+  // (The soak's session 52 found a cup filled under an older placing than the action that had emptied it, and undoing
+  // the newer action then put a second token in the cup. The catch now takes only under the visitor's newest action,
+  // and only a token being set down. Review 2 found the short sequence below; with the guard removed
+  // (`ledger-fixture.ts`, the catch: `ctx.history.stack().at(-1)?.id !== cause`), it fails: two tokens in (0, 1).)
+  test('Race (the soak\'s session 52, the catch guard): a token lying loose since an older placing is not caught into a cup a newer action emptied; undoing the newer finds the cup holding one', async () => {
+    const { w, t } = await wsWorld('rv-catch');
     dockLedger(w, t);
     lever(w, t, 0);
     runOut(w, t);
     t.run(CHECK);
-    // T_a: payment 8 set down on top of payment 0 in (0, 0) (taken: it lies on it, loose)
+    expect(cupOf(w, 0)).toEqual({ month: 0, rank: 0 });
+    // A: payment 8 set down onto (0, 0) on top of payment 0: it lies there, loose; long enough that it is at rest and its
+    // placing's window has closed
     toCup(w, t, 8, 0, 0);
-    t.run(40);
+    t.run(450);
     expect(fx(w)!.payments[8]!.place).toBe('loose');
     const ta = w.writer(TOKENS[8]!, 'location');
-    // T_b: payment 0 lifted out from under it into the funnel; payment 8 drops into the cup's room, set moving by nobody's
-    // newest action: it is not caught there
-    w.dispatch({ type: 'grab', id: TOKENS[0]!, grip: w.motion(TOKENS[0]!)!.pose.p });
-    t.run(2);
-    w.dispatch({ type: 'place', at: W.funnelMouth });
-    t.run(60);
-    const tb = w.writer(TOKENS[0]!, 'location');
-    expect(tb).not.toBe(ta);
-    expect(cupOf(w, 8)).toBeNull();
-    expect(TOKENS.filter((_, i) => cupOf(w, i)?.month === 0 && cupOf(w, i)?.rank === 0)).toEqual([]);
-    // undoing T_b: payment 0 back in (0, 0), alone
+    // B: the lever at month one; its wipe empties (0, 0), then (0, 1), and payment 8 slides into (0, 1)'s room
+    lever(w, t, 0);
+    let caughtUnder: string | null = null;
+    for (let k = 0; k < 400 && ws(w).run !== null; k++) {
+      t.run(1);
+      if (cupOf(w, 8) && caughtUnder === null) caughtUnder = String(w.writer(TOKENS[8]!, 'location'));
+    }
+    expect(caughtUnder, 'payment 8 is never caught under the older placing').not.toBe(ta);
+    // one pull: the repair taken back; no cup holds two
     w.dispatch({ type: 'undo' });
     t.run(30);
-    expect(cupOf(w, 0)).toEqual({ month: 0, rank: 0 });
-    expect(TOKENS.filter((_, i) => cupOf(w, i)?.month === 0 && cupOf(w, i)?.rank === 0)).toEqual([TOKENS[0]]);
+    const doubles: string[] = [];
+    for (let m = 0; m < 4; m++) for (let r = 0; r < 3; r++) {
+      const inCup = TOKENS.filter((_, i) => cupOf(w, i)?.month === m && cupOf(w, i)?.rank === r);
+      if (inCup.length > 1) doubles.push(`(${m},${r}): ${inCup.join(' ')}`);
+    }
+    expect(doubles).toEqual([]);
     w.dispose();
   }, 60_000);
 
@@ -739,48 +765,167 @@ describe('the lifecycles (plan Lifecycle)', () => {
     w.dispose();
   }, 60_000);
 
-  test('Month: declared once; a check under an undone transaction never commits; a stale check a newer flag owns is refused and handled', async () => {
+  // (Fix round 1, blocking 1: the month's flag was a durable field, and an undo could bring it back up with no check
+  // pending, for good. It is transient now (the plan's Lifecycle "Month", amended): these hold it.)
+  test('Month A: two hand changes to month one in quick succession, both moments out, one pull: the flag goes up, comes down, and the month reads as the board says', async () => {
     expect(MONTH_STATES).toEqual(['clean', 'flagged']);
     expect(MONTH_NEXT).toEqual({ clean: ['flagged'], flagged: ['flagged', 'clean'] });
-    const c = captured();
-    const { w, t } = await wsWorld('ws-lc-month', c.scene);
+    const { w, t } = await wsWorld('rv-flag2');
     dockLedger(w, t);
-    const f = c.fixture();
-    expect(f.lowerFlag(0, 'system')).toBe('clean');
-    // raised by a hand; undone before its check: the flag back down, and the check never comes
-    toBench(w, t, 0);
-    until(t, w, () => flagged(w, 0), 60);
+    toBench(w, t, 0, 1);
+    toBench(w, t, 1, 2);
+    t.run(steps(2));
+    expect(flagged(w, 0)).toBe(false);
+    expect(fx(w)!.months[0]!.right).toBe(false);
+    w.dispatch({ type: 'undo' });
+    t.run(2);
+    // payment 1 back in (0, 1): a change to month one, its moment
+    expect(cupOf(w, 1)).toEqual({ month: 0, rank: 1 });
+    expect(flagged(w, 0)).toBe(true);
+    expect(until(t, w, () => !flagged(w, 0), CHECK)).toBe(true);
+    // (it reads as the board says: here right, because payment 0 was still falling when the second placing was made, so
+    // that placing took it over, § E5 D2, and the one pull brought both back)
+    expect(fx(w)!.months[0]!.right).toBe(monthRight(PS, TOKENS.map((_, i) => bounced(w, i)), board(w), 0));
+    t.run(steps(10));
+    expect(flagged(w, 0)).toBe(false);
+    w.dispose();
+  }, 60_000);
+
+  test('Month B: a hand change raises a month\'s flag; the lever\'s run deals it; one pull: up for its moment, then down, and it reads as the board says', async () => {
+    const { w, t } = await wsWorld('rv-flag');
+    dockLedger(w, t);
+    lever(w, t, 0);
+    runOut(w, t);
+    t.run(CHECK);
+    // payment 7 (month three) to the bench: month three's flag; at once the lever at month three: the run deals it
+    toBench(w, t, 7, 3);
+    expect(until(t, w, () => flagged(w, 2), 60)).toBe(true);
+    lever(w, t, 2);
+    expect(flagged(w, 2)).toBe(true);
+    expect(runOut(w, t)).toBe(true);
+    t.run(CHECK * 2);
+    expect(flagged(w, 2)).toBe(false);
+    w.dispatch({ type: 'undo' });
+    t.run(2);
+    expect(until(t, w, () => !flagged(w, 2), CHECK)).toBe(true);
+    expect(fx(w)!.months[2]!.right).toBe(monthRight(PS, TOKENS.map((_, i) => bounced(w, i)), board(w), 2));
+    t.run(500);
+    expect(flagged(w, 2)).toBe(false);
+    w.dispose();
+  }, 60_000);
+
+  test('Month: no stuck state: after an undo, an eject, a reset, a cancelled run, every flag is down within a second', async () => {
+    const { w, t } = await wsWorld('ws-lc-stuck');
+    const second = steps(1);
+    dockLedger(w, t);
+    // an undo of a hand's change
+    toBounced(w, t, 0);
     w.dispatch({ type: 'undo' });
     t.run(1);
-    expect(flagged(w, 0)).toBe(false);
-    const ev = t.run(CHECK);
-    expect(ev.some((e) => e.type === 'ledger.checked')).toBe(false);
-    // raised by T1, raised again by a newer T2 before T1's check: T1's check is the newer's to make; an older lowering is refused
-    toBench(w, t, 1, 2);
-    until(t, w, () => flagged(w, 0), 60);
-    const t1 = w.writer(IDS.month(0), FLAGGED);
-    toCup(w, t, 1, 0, 1);
-    const t2 = w.writer(IDS.month(0), FLAGGED);
-    expect(t2).not.toBe(t1);
-    expect(f.lowerFlag(0, t1 as `t${number}`)).toBe('refused');
+    expect(until(t, w, () => allDown(w), second)).toBe(true);
+    // a run cancelled by an undo of its own transaction, in its middle
+    lever(w, t, 0);
+    t.run(steps(0.6));
+    expect(flagged(w, 3)).toBe(true);
+    w.dispatch({ type: 'undo' });
+    t.run(1);
+    expect(ws(w).run).toBeNull();
+    expect(until(t, w, () => allDown(w), second)).toBe(true);
+    // an eject in the middle of a run, then the crate docked again (the board as it was left)
+    lever(w, t, 1);
+    t.run(steps(0.6));
+    press(w, t, W.eject, 2);
+    placeAt(w, t, CRATE, W.chuck, 1);
+    until(t, w, () => ws(w).crate === CRATE, 120);
+    expect(until(t, w, () => allDown(w), second)).toBe(true);
+    // a reset in the middle of a run
+    lever(w, t, 0);
+    t.run(steps(0.4));
+    w.dispatch({ type: 'reset' });
+    t.run(2);
+    dockLedger(w, t);
+    expect(until(t, w, () => allDown(w), second)).toBe(true);
+    w.dispose();
+  }, 90_000);
+
+  test('Month: the Button\'s bracket freezes a moment; it runs out when the rung has played', async () => {
+    const { w, t } = await wsWorld('ws-lc-freeze');
+    dockLedger(w, t);
+    // (the token landed before the rung: its moment is the landing's, and nothing of it is still in the air)
+    toBench(w, t, 0);
+    expect(until(t, w, () => loc(w, TOKENS[0]!).at === 'rest', 120)).toBe(true);
+    t.run(2);
     expect(flagged(w, 0)).toBe(true);
-    t.run(CHECK);
-    expect(flagged(w, 0)).toBe(false);
-    expect(w.writer(IDS.month(0), FLAGGED)).toBe(t2);
+    w.dispatch({ type: 'press', id: 'button' });
+    t.run(1);
+    expect(w.bracketed).toBe(true);
+    let rung = 0;
+    while (w.bracketed && rung < 2000) {
+      t.run(1);
+      rung++;
+      // (the view's flag holds still while the rung plays)
+      expect(flagged(w, 0)).toBe(true);
+    }
+    expect(rung).toBeGreaterThan(CHECK);
+    // the moment resumes where it was: still up just after the rung, down within one moment
+    expect(flagged(w, 0)).toBe(true);
+    expect(until(t, w, () => !flagged(w, 0), CHECK)).toBe(true);
     w.dispose();
   }, 60_000);
 
   test('Snapshot: the visit remembers none of the new fields (the layout of loose parts is not saved, § E10)', async () => {
     const { w, t } = await wsWorld('ws-lc-saved');
-    const before = JSON.stringify(w.saved());
+    const before = w.saved() as unknown as Record<string, unknown>;
     dockLedger(w, t);
     toBounced(w, t, 0);
     w.dispatch({ type: 'turn', id: W.handwheel, value: 1 });
     t.run(2);
     const after = w.saved() as unknown as Record<string, unknown>;
-    expect(JSON.stringify(after)).not.toMatch(/ledger|workstation|carriage|flagged|bounced/);
-    expect(Object.keys(after).sort()).toEqual(Object.keys(JSON.parse(before)).sort().concat(Object.keys(after).filter((k) => !(k in JSON.parse(before)))).sort());
+    // nothing of the machine or the fixture is in it
+    expect(JSON.stringify(after)).not.toMatch(/ledger|workstation|carriage|flagged|bounced|ws-/);
+    // and nothing in it changed but the stations the visitor has used (the Button's record of discoveries, § B3): the
+    // crate docked, a token bounced and the carriage turned left the snapshot as it was
+    const { used: _u0, ...b } = before;
+    const { used: _u1, ...a } = after;
+    expect(a).toEqual(b);
     void CARRIAGE;
+    w.dispose();
+  }, 60_000);
+
+  test('the Button\'s bracket (fix round 1, item 7): a rung in the middle of a run freezes it; the run resumes and finishes; the rung leaves the stack as it was; one pull takes the lever back', async () => {
+    const { w, t } = await wsWorld('ws-lc-button');
+    dockLedger(w, t);
+    const was = TOKENS.map((id) => loc(w, id));
+    lever(w, t, 0);
+    t.run(steps(0.4));
+    expect(ws(w).run).not.toBeNull();
+    const stack = w.undoStack().map((x) => x.id);
+    const durable = JSON.stringify(w.durable());
+    w.dispatch({ type: 'press', id: 'button' });
+    t.run(1);
+    expect(w.bracketed).toBe(true);
+    let rung = 0;
+    while (w.bracketed && rung < 2000) {
+      const ev = t.run(1);
+      rung++;
+      expect(ev.some((e) => e.type === 'workstation.beat'), 'no beat while the rung plays').toBe(false);
+    }
+    expect(rung).toBeGreaterThan(10);
+    expect(JSON.stringify(w.durable())).toBe(durable);
+    expect(w.undoStack().map((x) => x.id)).toEqual(stack);
+    expect(ws(w).run).not.toBeNull();
+    // the run resumes and finishes; no cup ever holds two
+    for (let k = 0; k < 900 && ws(w).run !== null; k++) {
+      t.run(1);
+      const cups = TOKENS.map((_, i) => cupOf(w, i)).filter((c) => c !== null).map((c) => `${c!.month}-${c!.rank}`);
+      expect(new Set(cups).size).toBe(cups.length);
+    }
+    expect(ws(w).run).toBeNull();
+    expect(isRight(w)).toBe(true);
+    // one pull: the board as it was before the lever
+    w.dispatch({ type: 'undo' });
+    t.run(2);
+    TOKENS.forEach((id, i) => expect(loc(w, id)).toEqual(was[i]));
     w.dispose();
   }, 60_000);
 });

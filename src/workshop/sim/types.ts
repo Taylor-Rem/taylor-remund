@@ -461,8 +461,12 @@ export type SimEvent =
   | { readonly type: 'workstation.beat'; readonly id: Id; readonly fixture: Id; readonly part: Id; readonly from: Id; readonly to: Id }
   /** The ledger fixture: a payment bounced (`by`: a hand set it in the bounced cup, or the first deal's bounce). */
   | { readonly type: 'ledger.bounced'; readonly id: Id; readonly part: Id; readonly by: 'hand' | 'deal' }
-  /** The ledger fixture: a month was checked (its flag came down) and reads `right` or not. */
+  /** The ledger fixture: a month's flag went up (transient: a change to the month, a run working on it, a token lifted out of it). */
+  | { readonly type: 'ledger.flagged'; readonly id: Id; readonly month: number }
+  /** The ledger fixture: a month was checked (its flag came down: its moment ran out) and reads `right` or not. */
   | { readonly type: 'ledger.checked'; readonly id: Id; readonly month: number; readonly right: boolean }
+  /** The ledger fixture: a token of it came to rest on the bench while its crate was away, and went back into the crate. */
+  | { readonly type: 'ledger.gathered'; readonly id: Id; readonly part: Id }
   // ── S4: the Button's ladder, Revert, the UNDO lever ──
   /**
    * A beat of the rung playing (`RungBeat`), in the step it falls due: `ids` are the stations it
@@ -884,7 +888,7 @@ export interface WorkstationView extends MachineViewBase {
 export interface LedgerFixtureView {
   readonly kind: 'ledger-fixture';
   readonly id: Id;
-  /** Each month (0 first): its flag (durable; a hand's change raised it, the check lowers it) and whether it reads right now. */
+  /** Each month (0 first): its flag (transient: up for a moment after a change to it, while a run works on it, while a token lifted out of it is in the hand) and whether it reads right now. */
   readonly months: readonly { readonly flagged: boolean; readonly right: boolean }[];
   /** Each payment in rail order: its token (a loose part), tier, month received, whether it has bounced, and where it is. */
   readonly payments: readonly {

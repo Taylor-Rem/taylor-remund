@@ -11,8 +11,9 @@
  *   rail) and let it go: over an empty cup it is caught there; over the bounced cup it is caught there and its payment is
  *   bounced, durably; in the funnel (the machine's) it goes back to stock, its own place on the rail; anywhere else it is
  *   a loose part on the bench. A cup claimed by a token (even one a hand has lifted out and not yet let go) takes no other.
- * - L4 A hand's change to a month raises that month's flag at once (a durable field per month); a bounce raises its
- *   month's and every later one's.
+ * - L4 A hand's change to a month raises that month's flag at once (lifting a token out of one of its cups raises it
+ *   as the hand takes it, and it stays up while the token is in the hand); a bounce raises its month's and every later
+ *   one's. The flag is transient (the plan's Lifecycle, amended after review 2): nothing durable is written for it.
  * - L5 A moment later (`LEDGER_FIXTURE_TUNING.check`) the month is checked: its flag comes down, and it reads right or
  *   wrong (`monthRight`, read from the board: the view shows the reading of a month whose flag is down).
  * - L6 The lever at month m: for each month from m to the last, in turn, the month is wiped to stock and dealt again
@@ -24,15 +25,27 @@
  *   the docking's transaction, and then one payment bounces (`firstBounce`): its token stays in its cup, bounced.
  *
  * Its durable fields (each with one writer, below): each token's `location` (the world's field; written here only by
- * `moveToken`, and by the world when a hand lets a token go on the bench), each payment's `bounced` (on the token's id;
- * `bounceChange`), each month's `flagged` (on `<id>-month-<m>`; `raiseFlags`, `lowerFlag`).
+ * `moveToken`, and by the world when a hand lets a token go on the bench), and each payment's `bounced` (on the token's
+ * id; `bounceChange`). Nothing else.
+ *
+ * No token is ever lost for good. Wherever the bench takes one (riding the belt, shipped and sent back up the chute,
+ * thrown off the edge and back up the chute, pushed along by the crew: Fetch and Revert handle crates only), it comes
+ * back to the bench as a loose part the visitor can carry to the funnel. And eject brings every one of the fixture's
+ * tokens back into its crate wherever it is: at once, those loose on the bench, in the air or down the chute; the rest
+ * as soon as they come to rest on the bench while the crate is away (one in the hand when it is let go, one riding the
+ * belt or shipped when it comes back), each charged to whatever left it there while that is on the stack, else the
+ * system's.
  *
  * The lifecycles it keeps (the plan's Lifecycle section):
  * - Token: exactly one of `cup`, `bounced`, `stock`, `hand`, `loose`, `away` (`where`: read from the token's durable
  *   location and its body). `moveToken` is the one writer of a token's place and refuses an illegal move by name
  *   (`TOKEN_MOVES`, shared/ledger-rail.ts).
- * - Month: `clean → flagged → clean` (`MONTH_NEXT`): raised by a hand's change (`raiseFlags`), lowered by the check or
- *   by a deal (`lowerFlag`). A check is work under the transaction that raised the flag: an undo of it cancels the check.
+ * - Month: `clean → flagged → clean` (`MONTH_NEXT`), TRANSIENT (amended after review 2: as a durable field an undo
+ *   could bring it back up with no check pending, for good). Up while a run is working on the month or has it still to
+ *   do, while a token lifted out of one of its cups is in the hand, and for a moment (`check`) after any change to it: a
+ *   hand's, a bounce, a deal, an undo's or a reset's restore of any of its tokens or bounces, a cancelled run. `touch`
+ *   is the one writer of that moment; a moment always runs out, so a flag cannot stick. No commit writes it, UNDO does
+ *   not restore it, and the Button's bracket freezes it (the moments resume where they were when the rung ends).
  * - Payment: `bounced` false to true only (`bounceChange` never writes false); back only by UNDO or reset.
  * - Run: `running(month, wiping | dealing)` (`RUN_PHASES`, `RUN_NEXT` in shared/ledger-rail.ts; `setPhase` refuses an
  *   illegal step by name). A run never overwrites what a newer action wrote: a cup a newer action changed since the run
@@ -40,16 +53,14 @@
  */
 import type { Cause, Id, LedgerFixtureView, Location, Pose, Restore, SimEvent, StationId } from '../types.ts';
 import type { CommitResult, LostReason, SimContext } from '../context.ts';
-import type { Change, Job } from '../history.ts';
+import type { Change } from '../history.ts';
 import type { Effect } from '../types.ts';
 import { steps } from '../clock.ts';
-import { admits, isTxn, jobCause, type Fixture, type FixtureFactory, type FixtureHost, type FixtureRun, type FixtureWanted } from './shared/fixture.ts';
+import { admits, isTxn, type Fixture, type FixtureFactory, type FixtureHost, type FixtureRun } from './shared/fixture.ts';
 import { LEDGER_RAIL, MONTHS, RANKS, RUN_NEXT, TOKEN_MOVES, cupKey, monthRight, nextMove, occupied, payments, validRail, type LedgerPlace, type Payment, type RunPhase, type TokenPlace, type TokenState } from './shared/ledger-rail.ts';
 
 /** A payment's durable bounce, on its token's id. */
 export const BOUNCED = 'bounced';
-/** A month's durable flag, on `<fixture>-month-<m>`. */
-export const FLAGGED = 'flagged';
 
 /** Tune here. Seconds, units, units per second. */
 export const LEDGER_FIXTURE_TUNING = {
@@ -64,10 +75,10 @@ export const LEDGER_FIXTURE_TUNING = {
   bouncedReach: 0.1,
 } as const;
 
-/** The month's flag's states, declared once with their legal transitions (plan Lifecycle "Month"). */
+/** The month's flag's states (transient), declared once with their legal transitions (plan Lifecycle "Month", amended). */
 export const MONTH_STATES = ['clean', 'flagged'] as const;
 export type MonthState = (typeof MONTH_STATES)[number];
-/** clean → flagged (a hand's change); flagged → flagged (another change: the newer owns it, and its check); flagged → clean (the check, a deal). */
+/** clean → flagged (a change to the month, a run, a lift); flagged → flagged (another: its moment starts again); flagged → clean (the moment runs out: the check). */
 export const MONTH_NEXT: Readonly<Record<MonthState, readonly MonthState[]>> = { clean: ['flagged'], flagged: ['flagged', 'clean'] };
 
 export interface LedgerFixtureSpec {
@@ -92,12 +103,11 @@ export function ledgerFixture(spec: LedgerFixtureSpec): FixtureFactory {
   return (host) => createLedgerFixture(host, spec);
 }
 
-/** The ids of a ledger fixture's places and months. */
+/** The ids of a ledger fixture's places. */
 export const ledgerIds = (id: Id) => ({
   stock: `${id}-stock`,
   bounced: `${id}-bounced`,
   cup: (month: number, rank: number) => `${id}-cup-${month}-${rank}`,
-  month: (m: number) => `${id}-month-${m}`,
 });
 
 export interface LedgerFixture extends Fixture {
@@ -108,8 +118,8 @@ export interface LedgerFixture extends Fixture {
   moveToken(i: number, to: LedgerPlace, cause: Cause, commit?: (c: readonly Change[]) => CommitResult): { readonly ok: true } | { readonly ok: false; readonly refused: string };
   /** The one writer of a payment's bounce (exported for the lifecycle tests): the change, or why there is none. */
   bounceChange(i: number, to: boolean): Change | { readonly refused: string };
-  /** The one writer of a month's flag (exported for the lifecycle tests). */
-  lowerFlag(m: number, cause: Cause, commit?: (c: readonly Change[]) => CommitResult): 'lowered' | 'clean' | 'refused';
+  /** Is month `m` flagged now (transient)? */
+  flagged(m: number): boolean;
 }
 
 export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec): LedgerFixture {
@@ -129,7 +139,6 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
   }
   const index = new Map(tokens.map((t, i) => [t, i]));
   for (const t of tokens) ctx.defineSetting(t, BOUNCED, false, (v) => typeof v === 'boolean');
-  for (let m = 0; m < MONTHS; m++) ctx.defineSetting(ID.month(m), FLAGGED, false, (v) => typeof v === 'boolean');
 
   // ── places ──
   const placeOf = (l: Location | undefined): LedgerPlace | null => {
@@ -211,40 +220,38 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     return { target: tokens[i]!, field: BOUNCED, after: true };
   }
 
-  // ── the one writer of a month's flag, and its check ──
-  const flagged = (m: number): boolean => ctx.setting(ID.month(m), FLAGGED) === true;
-  const monthState = (m: number): MonthState => (flagged(m) ? 'flagged' : 'clean');
-  /** Pending checks: per month, work under the transaction that raised its flag (an undo of it cancels the check). */
-  const checks = new Map<number, { job: Job; at: number }>();
-  /** Raise these months' flags under `cause` (a hand's change, L4) and schedule each one's check. */
-  function raiseFlags(months: readonly number[], cause: Cause, commit: (c: readonly Change[]) => CommitResult = (c) => ctx.commit(c, cause)): void {
-    if (ctx.bracketed) return;
-    for (const m of [...new Set(months)].sort((a, b) => a - b)) {
-      if (!MONTH_NEXT[monthState(m)].includes('flagged')) continue;
-      const change: Change = { target: ID.month(m), field: FLAGGED, after: true };
-      // (refused by § E5 rule 7: a newer action owns this flag, and its check)
-      if (!admits(ctx, [change], cause)) continue;
-      const r = commit([change]);
-      if (r.refused.length > 0) continue;
-      const old = checks.get(m);
-      if (old?.job.active && old.job.cause === cause) {
-        old.at = ctx.clock.step + steps(T.check);
-        continue;
-      }
-      old?.job.done();
-      const job: Job = ctx.history.work(cause, host.id, () => {
-        if (checks.get(m)?.job === job) checks.delete(m);
-      });
-      if (job.active) checks.set(m, { job, at: ctx.clock.step + steps(T.check) });
-      else checks.delete(m);
-    }
+  // ── a month's flag: transient (the plan's Lifecycle "Month", amended) ──
+  /** Per month, the step its moment runs out (it is up until then). */
+  const until: number[] = Array.from({ length: MONTHS }, () => -Infinity);
+  /** While a Button rung is bracketed the moments are frozen: the step the rung began (null: not frozen). */
+  let frozenAt: number | null = null;
+  /** What the flags last showed (for the events that say a flag went up, or came down with its reading). */
+  const shown: boolean[] = Array.from({ length: MONTHS }, () => false);
+  const now = (): number => frozenAt ?? ctx.clock.step;
+  /** THE one writer of a month's flag: a change to the month starts its moment again (clean → flagged, flagged → flagged). */
+  function touch(months: readonly number[]): void {
+    for (const m of months) if (m >= 0 && m < MONTHS && MONTH_NEXT[monthState(m)].includes('flagged')) until[m] = Math.max(until[m]!, now() + steps(T.check));
   }
-  /** Lower month `m`'s flag (the check, or a deal): `clean` if it was not up, `refused` if a newer action owns it. */
-  function lowerFlag(m: number, cause: Cause, commit: (c: readonly Change[]) => CommitResult = (c) => ctx.commit(c, cause)): 'lowered' | 'clean' | 'refused' {
-    if (!MONTH_NEXT[monthState(m)].includes('clean')) return 'clean';
-    const change: Change = { target: ID.month(m), field: FLAGGED, after: false };
-    if (!admits(ctx, [change], cause)) return 'refused';
-    return commit([change]).effects.length > 0 ? 'lowered' : 'refused';
+  /** Up while a run is working on the month or has it still to do, and until its moment runs out (only while out on the bed). */
+  function flagged(m: number): boolean {
+    if (!host.out()) return false;
+    if (run !== null && m >= run.month) return true;
+    return now() < until[m]!;
+  }
+  const monthState = (m: number): MonthState => (flagged(m) ? 'flagged' : 'clean');
+  /** The months a token's place belongs to: a cup's month; the bounced cup is its payment's month. */
+  const monthsOf = (i: number, p: LedgerPlace | null): number[] => (p?.at === 'cup' ? [p.month] : p?.at === 'bounced' ? [ps[i]!.month] : []);
+  /** Say each flag that went up, and each that came down with its reading (L5), since last said. */
+  function sayFlags(): void {
+    const b = board();
+    const bs = bouncedAll();
+    for (let m = 0; m < MONTHS; m++) {
+      const f = flagged(m);
+      if (f === shown[m]) continue;
+      shown[m] = f;
+      if (f) ctx.emit({ type: 'ledger.flagged', id: spec.id, month: m });
+      else if (host.out()) ctx.emit({ type: 'ledger.checked', id: spec.id, month: m, right: monthRight(ps, bs, b, m) });
+    }
   }
 
   /** The months a hand's move of token `i` from `before` to `after` changes (L4). */
@@ -270,7 +277,8 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
   function moveToken(i: number, to: LedgerPlace, cause: Cause, commit: (c: readonly Change[]) => CommitResult = (c) => ctx.commit(c, cause)): { readonly ok: true } | { readonly ok: false; readonly refused: string } {
     const from = where(i);
     if (!(TOKEN_MOVES[from] as readonly string[]).includes(to.at)) return { ok: false, refused: `token.${from}-to-${to.at}` };
-    if (!host.out()) return { ok: false, refused: 'token.away' };
+    // (while its crate is away, only back into it: a loose token gathered to stock, and so away with it)
+    if (!host.out() && !(from === 'loose' && to.at === 'stock')) return { ok: false, refused: 'token.away' };
     if (ctx.bracketed) return { ok: false, refused: 'token.bracketed' };
     if (to.at === 'cup' && occupied(board(), to, i)) return { ok: false, refused: 'token.cup-taken' };
     const id = tokens[i]!;
@@ -294,7 +302,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     const r = moveToken(i, to, cause);
     if (!r.ok) return false;
     if (bouncing) ctx.emit({ type: 'ledger.bounced', id: spec.id, part: tokens[i]!, by: 'hand' });
-    raiseFlags(touchedMonths(i, before, to, bouncing), cause, ownCommit((c) => ctx.commit(c, cause)));
+    touch(touchedMonths(i, before, to, bouncing));
     return true;
   }
 
@@ -317,7 +325,10 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
       run = this;
     }
     cancel(): void {
-      if (run === this) run = null;
+      if (run !== this) return;
+      // (cancelled: the months it was working on, or had still to do, have their moment and come down)
+      touch(Array.from({ length: MONTHS - this.month }, (_, k) => this.month + k));
+      run = null;
     }
     get state() {
       return { stop: this.from, phase: this.phase };
@@ -341,7 +352,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
           const b = bounceChange(i, true);
           if ('target' in b && admits(ctx, [b], cause) && c([b]).refused.length === 0) {
             ctx.emit({ type: 'ledger.bounced', id: spec.id, part: tokens[i]!, by: 'deal' });
-            raiseFlags(touchedMonths(i, null, null, true), cause, c);
+            touch(touchedMonths(i, null, null, true));
           }
           this.setPhase('done');
           return this.end();
@@ -352,8 +363,8 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
             this.setPhase('dealing');
             continue;
           }
-          // the month dealt: its flag comes down (under the run; a newer action's flag is that action's to lower)
-          lowerFlag(this.month, cause, c);
+          // the month dealt: its moment, then its flag comes down
+          touch([this.month]);
           if (this.month + 1 < MONTHS) {
             this.month++;
             this.setPhase('wiping');
@@ -374,7 +385,10 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
       return 'beat';
     }
     end(): 'done' {
-      if (run === this) run = null;
+      if (run === this) {
+        touch([this.month]);
+        run = null;
+      }
       return 'done';
     }
   }
@@ -384,8 +398,6 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
 
   /** Tokens free at the end of the last step (a token is caught a step after it is let go: `place` sets it there first). */
   const freeBefore = new Set<Id>();
-  /** A hand's letting go the world wrote (a token's place from a cup to the bench): flags to raise, under its cause. */
-  let raises: { months: number[]; cause: Cause }[] = [];
 
   /** The place a free token at `p` is over, if any (an empty cup, or the bounced cup). */
   function caughtBy(i: number): LedgerPlace | null {
@@ -413,7 +425,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     where,
     moveToken,
     bounceChange,
-    lowerFlag,
+    flagged,
 
     arrive(how) {
       for (let i = 0; i < tokens.length; i++) if (!seat(i)) pending.add(i);
@@ -451,33 +463,36 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
       return handPlace(i, { at: 'stock' }, cause);
     },
 
-    run(k): FixtureRun | FixtureWanted {
-      if (!Number.isInteger(k) || k < 0 || k >= MONTHS) return { wanted: 'slip.workstation.no-tray' };
+    run(k): FixtureRun {
+      // (the workstation asks only for a stop over one of its trays: `stops`; anything else is a bug)
+      if (!Number.isInteger(k) || k < 0 || k >= MONTHS) throw new Error(`ledger fixture ${spec.id}: no tray at stop ${k}`);
       return new LedgerRun(k, null);
     },
 
     pre() {
       if (ctx.bracketed) return;
-      // a hand let a token go on the bench out of a cup or the bounced cup (the world wrote it): its months' flags
-      const q = raises;
-      raises = [];
-      for (const r of q) raiseFlags(r.months, r.cause, ownCommit((c) => ctx.commit(c, r.cause)));
-      // the checks that fall due (L5): the flag comes down; the month reads right or wrong
-      for (const [m, c] of [...checks]) {
-        if (ctx.clock.step < c.at) continue;
-        checks.delete(m);
-        const cause = jobCause(ctx, c.job);
-        if (cause !== null && lowerFlag(m, cause, ownCommit((ch) => c.job.commit(ch))) === 'lowered') ctx.emit({ type: 'ledger.checked', id: spec.id, month: m, right: monthRight(ps, bouncedAll(), board(), m) });
-        c.job.done();
-      }
       for (const i of [...pending]) {
         if (!placeOf(loc(i))) pending.delete(i);
         else if (seat(i)) pending.delete(i);
       }
       if (!host.out()) {
         freeBefore.clear();
+        // away: a token of it that comes to rest on the bench goes back into the crate (eject brings every one back:
+        // one let go from the hand, one back from the belt or the dock, as each lands), charged to whatever left it
+        // there while that is on the stack, else the system's
+        for (let i = 0; i < tokens.length; i++) {
+          const id = tokens[i]!;
+          if (ctx.mode(id) !== 'free' || !ctx.settled(id) || loc(i)?.at !== 'rest') continue;
+          const w = ctx.writer(id, 'location');
+          const cause: Cause = isTxn(w) && ctx.history.stack().some((t) => t.id === w) ? w : 'system';
+          if (moveToken(i, { at: 'stock' }, cause).ok) ctx.emit({ type: 'ledger.gathered', id: spec.id, part: id });
+        }
+        sayFlags();
         return;
       }
+      // L4: a token lifted out of a cup (or the bounced cup) raises its month's flag as the hand takes it, and keeps it
+      // up while it is in the hand (its place is still recorded there until it lands)
+      for (let i = 0; i < tokens.length; i++) if (ctx.mode(tokens[i]!) === 'held') touch(monthsOf(i, placeOf(loc(i))));
       // every token in the machine's hands where its place says (the bounced cup's stack moves when one leaves it)
       for (let i = 0; i < tokens.length; i++) {
         const id = tokens[i]!;
@@ -507,6 +522,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         if (!isTxn(cause) || ctx.history.stack().at(-1)?.id !== cause) continue;
         if (handPlace(i, to, cause)) freeBefore.delete(id);
       }
+      sayFlags();
     },
 
     lost(part: Id, why: LostReason) {
@@ -522,13 +538,18 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         if (seat(i)) pending.delete(i);
         else pending.add(i);
       }
+      // an undo's or a reset's restore of a token or a bounce is a change to its months: their moment, then the check
+      for (const r of restores) {
+        const i = index.get(r.target);
+        if (i === undefined) continue;
+        if (r.field === 'location') touch([...monthsOf(i, placeOf(r.from as Location)), ...monthsOf(i, placeOf(r.to as Location))]);
+        else if (r.field === BOUNCED) touch(touchedMonths(i, null, null, true));
+      }
     },
 
     reset() {
-      for (const c of checks.values()) c.job.done();
-      checks.clear();
-      raises = [];
       run = null;
+      until.fill(-Infinity);
       pending.clear();
       freeBefore.clear();
     },
@@ -543,12 +564,19 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         // a newer action moved a token while a run goes: the cups it left and entered are that action's (the run leaves them)
         if (run && !run.mine.has(e.effect)) for (const p of [before, after]) if (p?.at === 'cup') run.skipCups.add(cupKey(p));
         // the world wrote a token's place off the ledger (a hand let it go on the bench, the chute brought it back): L4
-        if (!own.has(e.effect) && before && !after && (before.at === 'cup' || before.at === 'bounced')) raises.push({ months: touchedMonths(i, before, null, false), cause: e.effect.cause });
+        // (a moment is transient: started here, said in the next step's `pre`)
+        if (!own.has(e.effect) && before && !after) touch(touchedMonths(i, before, null, false));
       }
     },
 
     bracket(on: boolean) {
-      void on;
+      // the Button's rung freezes the moments: each resumes where it was when the rung ends
+      if (on) frozenAt = ctx.clock.step;
+      else if (frozenAt !== null) {
+        const d = ctx.clock.step - frozenAt;
+        for (let m = 0; m < MONTHS; m++) until[m] = until[m]! + d;
+        frozenAt = null;
+      }
     },
 
     view(): LedgerFixtureView {
