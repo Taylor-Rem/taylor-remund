@@ -3,8 +3,8 @@
 // back; a crate's thing stays on its tray (`things: 'fixed'`), or is loose as before (`loose`); with the switch off the
 // bench is as it was.
 import { describe, expect, test } from 'vitest';
-import { benchWorld, tape, putOn, BENCH, FULL_BENCH, type Tape } from './line-helpers.ts';
-import { OPENING_STAND, STAND_STATION_SIZE, withOpeningStand, LEDGER, type StandPlace } from '../../src/workshop/sim/scenes/bench.ts';
+import { benchWorld, tape, putOn, waitFor, BENCH, FULL_BENCH, type Tape } from './line-helpers.ts';
+import { OPENING_STAND, STAND_STATION_SIZE, withOpeningStand, LEDGER, PATCHLAMP, type StandPlace } from '../../src/workshop/sim/scenes/bench.ts';
 import { OPEN } from '../../src/workshop/sim/machines/crates.ts';
 import type { World } from '../../src/workshop/sim/world.ts';
 import type { Id, SimEvent, Vec3 } from '../../src/workshop/sim/types.ts';
@@ -362,6 +362,39 @@ describe('the opening stand (at the centre)', () => {
     letGo(w, t, 'crate-1', 0, 0, 0.12);
     settle(t, 300);
     expect(isOpen(w, 'crate-1')).toBe(true);
+    w.dispose();
+  }, 60_000);
+
+  // (2026-11-30, the stand's soak, sessions 652 and 1337) a part the lever puts back IN a machine's mouth is set at
+  // the mouth at once (§ E5 rule 9: without physics), wherever it lay. Left where it lay for the machine to fetch, the
+  // platen carried it home as a kinematic body straight through the stand, and the crate open there was struck and shut.
+  test('a crate taken off the platen and put down beyond the stand: the lever sets it back on the platen, and the crate open on the stand is not struck', async () => {
+    const w = await benchWorld('st-undo-platen', { scene });
+    const t = tape(w);
+    t.run(30);
+    putOn(w, t, 'crate-2', PATCHLAMP.seat, 120);
+    expect(waitFor(w, t, 'crate-2', 'in'), 'on the platen\'s tray, taken in').toBe(true);
+    putOn(w, t, 'crate-3', top('centre'));
+    settle(t);
+    expect(isOpen(w, 'crate-3')).toBe(true);
+    const onStand = w.motion('crate-3')!.pose.p;
+    // off the tray, carried high over the stand, and set down on its far side: the straight line home crosses the deck
+    putOn(w, t, 'crate-2', [-3.4, 0, 1.2]);
+    settle(t);
+    expect(w.part('crate-2')!.location.at).toBe('rest');
+    expect(isOpen(w, 'crate-3'), 'still open after the carry').toBe(true);
+    w.dispatch({ type: 'undo' });
+    const first = t.run(1);
+    expect(first.some((e) => e.type === 'undone')).toBe(true);
+    const at = w.motion('crate-2')!.pose.p;
+    expect(Math.hypot(at[0] - PATCHLAMP.seat[0], at[2] - PATCHLAMP.seat[2]), 'at the platen in the step of the undo').toBeLessThan(0.3);
+    const ev = [...first, ...settle(t, 180)];
+    expect(w.part('crate-2')!.location).toEqual({ at: 'in', station: 'patchlamp', mouth: 'platen' });
+    expect(w.mode('crate-2')).toBe('machine');
+    expect(ev.some((e) => e.type === 'part.hit' && (e.id === 'crate-3' || e.other === 'crate-3')), 'nothing strikes the crate on the stand').toBe(false);
+    expect(isOpen(w, 'crate-3'), 'and it is still open').toBe(true);
+    const p = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(p[0] - onStand[0], p[2] - onStand[2]), 'where it stood').toBeLessThan(0.02);
     w.dispose();
   }, 60_000);
 
