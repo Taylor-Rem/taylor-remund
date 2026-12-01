@@ -93,8 +93,8 @@ describe('plan L4: Fetch\'s rounds behind the machine', () => {
     const before = await rounds(FULL_BENCH, 'ws-l4-rounds');
     const now = await rounds(CREW, 'ws-l4-rounds');
     const show = (x: Seen) => JSON.stringify({ ...x, between: x.between.slice(0, 5), carried: [...x.carried] });
-    console.log(`plan L4 rounds, the default bench: ${show(before)}`);
-    console.log(`plan L4 rounds, the workstation's: ${show(now)}`);
+    process.stderr.write(`\nplan L4 rounds, the default bench: ${show(before)}\n`);
+    process.stderr.write(`plan L4 rounds, the workstation's: ${show(now)}\n`);
     // the stack's crates he never carried stay where they are (his body and the crate in his hands pass clear of them)
     for (const [id, d] of Object.entries(now.stackMoved)) expect(d, `${id} pushed off the stack`).toBeLessThan(0.02);
     expect(now.laps, 'attract mode\'s laps').toBe(2);

@@ -9,7 +9,7 @@ import { BENCH, FULL_BENCH, tape } from './line-helpers.ts';
 import { wsWorld, ws, fx, loc, placeOf, until, placeAt, dockLedger, toBench, press, lever, W, CRATE, TOKENS, IDS, WS_SCENE } from './workstation-helpers.ts';
 import { betweenMachineAndVisitor, inABody, nearestBody, onBelt, MACHINE } from './workstation-belt-helpers.ts';
 import { startPlay } from './fetch-helpers.ts';
-import { AT, bench, withWorkstation, WORK_PLACES, PHONE, STACK, UNDO_BACK, LEDGER_FIXTURE_SPEC } from '../../src/workshop/sim/scenes/bench.ts';
+import { AT, bench, withWorkstation, workPlaces, PHONE, STACK, UNDO_BACK, LEDGER_FIXTURE_SPEC } from '../../src/workshop/sim/scenes/bench.ts';
 import { canRunLap, fetchReach, fetchStand, FETCH_TUNING } from '../../src/workshop/sim/crew/fetch.ts';
 import { lanePath } from '../../src/workshop/sim/path.ts';
 import { ledgerFixture } from '../../src/workshop/sim/machines/ledger-fixture.ts';
@@ -81,7 +81,7 @@ describe('plan L4: the layout (with the switch on)', () => {
     expect(MACHINE.front).toBeCloseTo(3.36, 5);
     expect(MACHINE.back).toBeCloseTo(1.92, 5);
     // (the belt's off-back row reads the default lane's left end: the workstation's tape starts where it does)
-    expect(WORK_PLACES.lane.points[0]).toEqual(AT.lane.points[0]);
+    expect(workPlaces().lane.points[0]).toEqual(AT.lane.points[0]);
     // the default bench is untouched: its lever, phone, stack, tape
     const b = (id: string) => bench.statics.find((x) => x.id === id)!;
     expect(b('undo').pose.p).toEqual(AT.undo.c);
@@ -97,7 +97,7 @@ describe('plan L4: the layout (with the switch on)', () => {
       expect(inABody(rest, b.pose.p, b.shape.half, yawOf(b.pose.q)), b.id).toBeNull();
     }
     // the gap behind it (lever's front to the machine's back) is Fetch's width at least
-    const leverFront = WORK_PLACES.undo.c[2] + WORK_PLACES.undo.half[2];
+    const leverFront = workPlaces().undo.c[2] + workPlaces().undo.half[2];
     expect(MACHINE.back - leverFront).toBeGreaterThanOrEqual(2 * 0.69);
   });
 
@@ -122,7 +122,7 @@ describe('plan L4: the layout (with the switch on)', () => {
       expect(fetchStand(CREW, what, x, z).d, what).toBeLessThanOrEqual(R);
     }
     // the dock throws him back onto his tape: every place there clear of every body by his footprint
-    for (const [x, z] of WORK_PLACES.home) expect(nearestBody(CREW, x, z).d, `home (${x}, ${z})`).toBeGreaterThanOrEqual(0.69 - 0.005);
+    for (const [x, z] of workPlaces().home) expect(nearestBody(CREW, x, z).d, `home (${x}, ${z})`).toBeGreaterThanOrEqual(0.69 - 0.005);
   });
 
   test('M3, M8 on paper: every crate starts where it is clear of every body and off the belt, out of Fetch\'s way; crate-4\'s start too; what the funnel does not take is set down clear, off the belt, out of his lane', () => {
@@ -142,13 +142,13 @@ describe('plan L4: the layout (with the switch on)', () => {
       expect(onBelt(p.pose.p[0], p.pose.p[2], 0.225), p.id).toBe(false);
     }
     // the stack's two and t-components' crate are out of his footprint; crate-4 starts in his hands, its durable place clear
-    for (const [id, x, z] of [['crate-3', WORK_PLACES.firstCrate[0], WORK_PLACES.firstCrate[2]], ['crate-4', WORK_PLACES.looseCrate[0], WORK_PLACES.looseCrate[2]], ['funnel out', W.funnel.out[0], W.funnel.out[2]]] as const) {
+    for (const [id, x, z] of [['crate-3', workPlaces().firstCrate[0], workPlaces().firstCrate[2]], ['crate-4', workPlaces().looseCrate[0], workPlaces().looseCrate[2]], ['funnel out', W.funnel.out[0], W.funnel.out[2]]] as const) {
       expect(offLane(x, z, 0.225), id).toBeGreaterThanOrEqual(FETCH_R - 0.005);
       expect(inABody(CREW, [x, 0.226, z], [0.225, 0.225, 0.225]), id).toBeNull();
       expect(onBelt(x, z, 0.225), id).toBe(false);
     }
     // Patch crosses the belt only left of the machine
-    expect(WORK_PLACES.crossTo).toBeLessThan(MACHINE.minX - 0.3);
+    expect(workPlaces().crossTo).toBeLessThan(MACHINE.minX - 0.3);
   });
 });
 
