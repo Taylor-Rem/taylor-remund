@@ -31,8 +31,7 @@ import type { StageOptions } from '../view/stage/index.ts';
 import type { Tier } from '../view/types.ts';
 import type { PhysicsPort, Vec3 } from '../sim/index.ts';
 import { bench as BENCH, OPENING_STAND_ON, STAND_STATION_SIZE, TABLE_SIZE, withOpeningStand, withProjectRow, withStandIn, withWorkstation, LEDGER_FIXTURE_SPEC } from '../sim/scenes/bench.ts';
-import { ledgerFixture } from '../sim/machines/ledger-fixture.ts';
-import { LEDGER_LANES } from '../sim/machines/shared/ledger-rail.ts';
+import { LEDGER_LANES, ledgerFixture } from '../sim/index.ts';
 import { arriveLate, lateOn, type LateLoader } from './late.ts';
 import { loadBench, homeBox, homeEdge, FRAMING, type Bench } from '../view/bench.ts';
 
