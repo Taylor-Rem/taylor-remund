@@ -25,7 +25,7 @@ function randomView(r: ReturnType<typeof rng>): LedgerFixtureView {
     }
     // roll 2: lifted out by a hand (its body not in the cup, its claim kept)
     const place = claim ? (roll === 1 ? 'hand' : 'cup') : roll === 3 ? 'stock' : 'loose';
-    return { part, tier: 0, month: 0, bounced: false, place, cup: place === 'cup' ? claim : null, claim };
+    return { part, tier: 0, month: 0, general: false, bounced: false, place, cup: place === 'cup' ? claim : null, claim };
   });
   return { kind: 'ledger-fixture', id: LEDGER_FIXTURE.id, months: [0, 1, 2, 3].map(() => ({ flagged: false, right: false })), payments, run: null };
 }

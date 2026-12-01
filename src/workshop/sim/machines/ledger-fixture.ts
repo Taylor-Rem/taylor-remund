@@ -6,18 +6,20 @@
  * Its rules (plan L1 to L9), each a test in tests/scenario/workstation.test.ts:
  * - L1 The tokens are loose parts (kind `tool`), one a payment, each with a fixed place in the true order (the rail)
  *   and a tier. Four months of cups in three ranks, and the bounced cup (any number); nine payments, twelve cups.
- * - L2 The right answer is `rightAnswer` (pure, shared/ledger-rail.ts).
+ * - L2 The right answer is `rightAnswer` (pure, shared/ledger-rail.ts), of the spec's arrangement (plan L7: the mix by
+ *   default, earmarked and general money; the lanes, every tier earmarked).
  * - L3 A cup holds one token in the machine's custody. A hand may take any token (out of a cup, the bounced cup, the
  *   rail) and let it go: over an empty cup it is caught there; over the bounced cup it is caught there and its payment is
  *   bounced, durably; in the funnel (the machine's) it goes back to stock, its own place on the rail; anywhere else it is
  *   a loose part on the bench. A cup claimed by a token (even one a hand has lifted out and not yet let go) takes no other.
  * - L4 A hand's change to a month raises that month's flag at once (lifting a token out of one of its cups raises it
- *   as the hand takes it, and it stays up while the token is in the hand); a bounce raises its month's and every later
- *   one's. The flag is transient (the plan's Lifecycle, amended after review 2): nothing durable is written for it.
+ *   as the hand takes it, and it stays up while the token is in the hand); a bounce raises the flag of every month from
+ *   the earliest whose right answer it changes (its own, in the lanes; in the mix it may be older) to the last
+ *   (`bounceMonths`). The flag is transient (the plan's Lifecycle, amended after review 2): nothing durable is written for it.
  * - L5 A moment later (`LEDGER_FIXTURE_TUNING.check`) the month is checked: its flag comes down, and it reads right or
  *   wrong (`monthRight`, read from the board: the view shows the reading of a month whose flag is down).
  * - L6 The lever at month m: for each month from m to the last, in turn, the month is wiped to stock and dealt again
- *   from the rail, a beat a token; bounced payments go to their cup. One transaction (the lever's): one pull of UNDO
+ *   from the rail, a beat a token, the earmarked money first and then the general; bounced payments go to their cup. One transaction (the lever's): one pull of UNDO
  *   takes the whole repair back; UNDO during it stops it.
  * - L7 After the lever at month one with every token on the machine, the board equals the right answer.
  * - L8 It conjures nothing: a token in a hand or on the bench is not dealt; its cup stays empty, its month wrong.
@@ -57,7 +59,7 @@ import type { Change } from '../history.ts';
 import type { Effect } from '../types.ts';
 import { steps } from '../clock.ts';
 import { admits, isTxn, type Fixture, type FixtureFactory, type FixtureHost, type FixtureRun } from './shared/fixture.ts';
-import { LEDGER_RAIL, MONTHS, RANKS, RUN_NEXT, TOKEN_MOVES, cupKey, destination, monthRight, nextMove, occupied, payments, validRail, type Destination, type LedgerLayout, type LedgerPlace, type Payment, type RunPhase, type TokenPlace, type TokenState } from './shared/ledger-rail.ts';
+import { LEDGER_MIX, MONTHS, RANKS, RUN_NEXT, TOKEN_MOVES, bounceMonths, cupKey, destination, monthRight, nextMove, occupied, payments, validRail, type Destination, type LedgerArrangement, type LedgerLayout, type LedgerPlace, type Payment, type RunPhase, type TokenPlace, type TokenState } from './shared/ledger-rail.ts';
 
 /** A payment's durable bounce, on its token's id. */
 export const BOUNCED = 'bounced';
@@ -87,8 +89,8 @@ export interface LedgerFixtureSpec {
   readonly crate: Id;
   /** Its tokens: one loose part per payment, in rail order, each `stowedIn` `<id>-stock`. */
   readonly tokens: readonly Id[];
-  /** The rail (default `LEDGER_RAIL`). */
-  readonly rail?: readonly (readonly number[])[];
+  /** (Plan L7) How the tiers meet: the rail and which tiers are general money (default `LEDGER_MIX`; `LEDGER_LANES` the lanes). */
+  readonly arrangement?: LedgerArrangement;
   /** Where its places are on the bed: each month's tray (x), each rank (s), the bounced cup (x, s), and how far off the face a token lies in a cup. */
   readonly trays: readonly number[];
   readonly ranks: readonly number[];
@@ -137,9 +139,9 @@ export interface LedgerFixture extends Fixture {
 export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec): LedgerFixture {
   const ctx: SimContext = host.ctx;
   const T = LEDGER_FIXTURE_TUNING;
-  const rail = spec.rail ?? LEDGER_RAIL;
-  if (!validRail(rail)) throw new Error(`ledger fixture ${spec.id}: the rail is not well formed`);
-  const ps: readonly Payment[] = payments(rail);
+  const arrangement = spec.arrangement ?? LEDGER_MIX;
+  if (!validRail(arrangement)) throw new Error(`ledger fixture ${spec.id}: the arrangement is not well formed`);
+  const ps: readonly Payment[] = payments(arrangement);
   const tokens = spec.tokens;
   if (tokens.length !== ps.length) throw new Error(`ledger fixture ${spec.id}: ${tokens.length} tokens for ${ps.length} payments`);
   if (spec.trays.length !== MONTHS || spec.ranks.length !== RANKS) throw new Error(`ledger fixture ${spec.id}: ${MONTHS} trays and ${RANKS} ranks`);
@@ -273,7 +275,8 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
     if (after?.at === 'cup') out.push(after.month);
     const p = ps[i]!;
     if (before?.at === 'bounced' || after?.at === 'bounced') out.push(p.month);
-    if (bouncing) for (let m = p.month; m < MONTHS; m++) out.push(m);
+    // (plan L7: in the mix a bounce can change an older month than its own: general money received after it moves)
+    if (bouncing) out.push(...bounceMonths(ps, bouncedAll(), i));
     return out;
   }
 
@@ -640,7 +643,7 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         payments: ps.map((p, i) => {
           const w = where(i);
           const pl = b[i]!.place;
-          return { part: tokens[i]!, tier: p.tier, month: p.month, bounced: bs[i]!, place: w, cup: w === 'cup' && pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null, claim: pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null };
+          return { part: tokens[i]!, tier: p.tier, month: p.month, general: p.general, bounced: bs[i]!, place: w, cup: w === 'cup' && pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null, claim: pl?.at === 'cup' ? { month: pl.month, rank: pl.rank } : null };
         }),
         run: run ? { from: run.from, month: run.month, phase: run.phase } : null,
       };

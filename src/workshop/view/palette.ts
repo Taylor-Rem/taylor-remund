@@ -38,6 +38,11 @@ export const palette = {
   'japan-green': '#1c2b24',
   'japan-gold': '#c8a24f',
   'japan-oxblood': '#4a1e1b',
+
+  // PROPOSED (plan L7, review 6), for Taylor's eye: the ledger's designated credits' enamel, a green as strong as the
+  // rent pool's paint-blue (paint-green reads olive and weak on the light wood). Development only in use; the palette
+  // ships whole, so this entry costs the shipped page a few bytes.
+  'ledger-green': '#2f9a4c',
 } as const;
 
 export type Token = keyof typeof palette;

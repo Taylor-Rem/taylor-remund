@@ -1,71 +1,113 @@
 /**
- * The ledger on the workstation: its pure rules (plan L1, L2, L5, L6, L7; tests/unit/sim/ledger-rail.test.ts). The
- * fixture (sim/machines/ledger-fixture.ts) only decides when they run and moves the loose parts they name.
+ * The ledger on the workstation: its pure rules (plan L1, L2, L5, L6, L7; plan L7 of 2026-12-01, the mix;
+ * tests/unit/sim/ledger-rail.test.ts). The fixture (sim/machines/ledger-fixture.ts) only decides when they run and moves
+ * the loose parts they name.
  *
  * What it stands for, and nothing more: the header of `ledger-board.ts` (the published sentences). Payments are dealt
  * oldest charge first in three tiers; a payment can bounce; the repair clears a month and re-processes its payments in
- * order, month by month; nothing is made to disappear. Here:
+ * order, month by month; nothing is made to disappear. How the three tiers meet is an ARRANGEMENT (`LedgerArrangement`,
+ * data: a rail, and which tiers are general money). Two are built, for the owner to compare by playing (plan L7: which
+ * is true of his engine is his to say; the one he does not choose is deleted):
+ * - THE MIX (`LEDGER_MIX`, the default): the first two tiers (the additional-rent pool, designated credits) are
+ *   EARMARKED money: a payment of them pays only its own kind of charge (its own rank of cups). The third tier (general
+ *   payments) is GENERAL money: it pays whatever is left, oldest first.
+ * - THE LANES (`LEDGER_LANES`, plan L1 as built; one address away, `&ledger=lanes`): every tier earmarked, so a payment
+ *   only ever pays its own row.
  *
- * - THE RAIL is the payments' true order, month by month (`LEDGER_RAIL`: each month's payments by tier, at most one of
- *   each). A payment's `month` is the month it was received in; its `tier` which rank of cups it pays. The visitor can
- *   never change the rail: a token fed back goes to its own place in it.
- * - THE CUPS are the charges: four months, three ranks (one rank per tier), so twelve; one cup more for bounced
- *   payments (it holds any number). There are fewer payments than cups (nine), so some charges are honestly unpaid.
- * - THE RIGHT ANSWER (`rightAnswer`) is a pure function of the rail and of which payments have bounced: in each tier,
- *   the payments that have not bounced, in rail order, fill that rank's cups oldest month first; a bounced payment's
- *   place is the bounced cup. A bounce therefore moves every later payment of its tier one month earlier.
+ * Here:
+ * - THE RAIL is the payments' true order, month by month (each month's payments in tier order, at most one of each). A
+ *   payment's `month` is the month it was received in; its `tier` which money it is. The visitor can never change the
+ *   rail: a token fed back goes to its own place in it.
+ * - THE CUPS are the charges: four months, three ranks (a rank is a kind of charge: the one its tier is earmarked for),
+ *   so twelve; one cup more for bounced payments (it holds any number). There are fewer payments than cups (nine), so
+ *   some charges are honestly unpaid.
+ * - THE RIGHT ANSWER (`rightAnswer`) is a pure function of the arrangement and of which payments have bounced: the
+ *   payments that have not bounced are taken in rail order, and each pays the oldest charge still unpaid that it may
+ *   pay: an earmarked payment, the oldest of its own rank; a general payment, the oldest of any rank (in one month, the
+ *   lowest rank first). A bounced payment's place is the bounced cup. A bounce therefore leaves a hole that later money
+ *   fills: later money of its own kind, or general money, whichever comes first on the rail.
  * - A MONTH IS RIGHT (`monthRight`) when each of its three cups holds exactly the payment the right answer puts there
  *   (or nothing, where it says nothing) and every bounced payment received in it is in the bounced cup.
  * - THE REPAIR (`nextMove`, one beat at a time) from month m: for each month from m to the last, in turn, the month's
- *   cups are wiped to stock, then the month is dealt again from the rail: in rail order, each payment the right answer
- *   puts in one of the month's cups goes there, and each bounced payment received in the month goes to the bounced cup.
- *   A payment is dealt from stock, or from the cup of a later month it still sits in (that month is about to be
- *   wiped). It trusts nothing it finds in the cups, and it conjures nothing: a payment that is not on the machine (in a
- *   hand, on the bench, away) is not dealt, and its cup stays empty. A cup it is told to leave alone (a newer action
- *   has changed it since the run began) is neither wiped nor dealt into.
+ *   cups are wiped to stock, then the month is dealt again from the rail: first the earmarked money, then the general
+ *   (each in rail order); each payment the right answer puts in one of the month's cups goes there, and each bounced
+ *   payment received in the month goes to the bounced cup. A payment is dealt from stock, or from the cup of a later
+ *   month it still sits in (that month is about to be wiped), whatever month it was received in: general money received
+ *   late may pay an older month's charge. It trusts nothing it finds in the cups, and it conjures nothing: a payment
+ *   that is not on the machine (in a hand, on the bench, away) is not dealt, and its cup stays empty. A cup it is told
+ *   to leave alone (a newer action has changed it since the run began) is neither wiped nor dealt into.
  *
  * Whatever was done to the board, the repair from month one with every token on the machine leaves the board equal to
- * the right answer (plan L7; the property test holds it over hundreds of random sessions).
+ * the right answer (plan L7; the property test holds it over hundreds of random sessions). Why, in either arrangement:
+ * each payment has exactly one right place; once a month is dealt, its cups hold their right tokens, so a token a later
+ * month needs is never in an earlier month's cup, but in stock or a later cup, where the deal takes it from.
  */
 
-/** The rail: for each month, the tiers of the payments received in it, in order (at most one of each tier a month). */
-export const LEDGER_RAIL: readonly (readonly number[])[] = [[0, 1, 2], [0, 1, 2], [0, 1], [0]];
+/** A rail: for each month, the tiers of the payments received in it, in tier order (at most one of each tier a month). */
+export type Rail = readonly (readonly number[])[];
+/** How the tiers meet (plan L7): the rail, and which tiers are general money (pay any charge); every other tier is earmarked (pays only its own rank). */
+export interface LedgerArrangement {
+  readonly rail: Rail;
+  readonly general: readonly number[];
+}
+/**
+ * The mix (plan L7, X2): nine payments; the rent pool every month, designated credits in months one and three, general
+ * payments in months one to three. Chosen so that, dealt with nothing bounced, month two's general payment pays month
+ * two's designated-credit charge (there is no credit that month) with nothing wrong; and so that a bounced credit
+ * leaves a hole general money fills.
+ */
+// (the rail a literal of its own, and the arrangement built from it with no member access: so a shipped chunk that
+// carries this module, and reads neither, keeps nothing of them)
+export const LEDGER_RAIL: Rail = [[0, 1, 2], [0, 2], [0, 1, 2], [0]];
+export const LEDGER_MIX: LedgerArrangement = { rail: LEDGER_RAIL, general: [2] };
+/** The lanes (plan L1 as built): every tier earmarked, on the rail of yesterday. For comparison only (plan L7, X5). */
+export const LEDGER_LANES: LedgerArrangement = { rail: [[0, 1, 2], [0, 1, 2], [0, 1], [0]], general: [] };
 export const MONTHS = 4;
 export const RANKS = 3;
 
 export interface Payment {
   /** Its place in the true order (0 first). */
   readonly index: number;
-  /** Which rank of cups it pays (0, 1, 2). */
+  /** Which money it is (0, 1, 2): the rank of cups it pays when it is earmarked. */
   readonly tier: number;
   /** The month it was received in (0 .. MONTHS - 1). */
   readonly month: number;
+  /** General money: it pays the oldest unpaid charge of any rank (else earmarked: of its own rank only). */
+  readonly general: boolean;
 }
 
-/** The payments of a rail, in true order. */
-export function payments(rail: readonly (readonly number[])[] = LEDGER_RAIL): Payment[] {
+/** The payments of an arrangement, in true order. */
+export function payments(a: LedgerArrangement = LEDGER_MIX): Payment[] {
   const out: Payment[] = [];
-  rail.forEach((tiers, month) => tiers.forEach((tier) => out.push({ index: out.length, tier, month })));
+  a.rail.forEach((tiers, month) => tiers.forEach((tier) => out.push({ index: out.length, tier, month, general: a.general.includes(tier) })));
   return out;
 }
 
 /**
- * A well-formed rail: MONTHS months, each tier at most once a month, ranks in 0 .. RANKS - 1, every tier's payments in
- * consecutive months from the first (so a payment's month is also its place among its tier: with nothing bounced, each
- * payment's cup is in the month it was received), and fewer payments than cups.
+ * A well-formed arrangement: MONTHS months, each month's tiers in tier order and each at most once, tiers in
+ * 0 .. RANKS - 1, fewer payments than cups; dealt with nothing bounced, every earmarked payment pays a charge of the
+ * month it was received in (so a freshly dealt board reads as the rail); and whatever has bounced, every payment that
+ * has not finds a charge it may pay, never one of a month after the month it was received in (no money pays a charge
+ * before it is due). Checked over every set of bounces (2^9 for nine payments).
  */
-export function validRail(rail: readonly (readonly number[])[]): boolean {
+export function validRail(a: LedgerArrangement): boolean {
+  const rail = a.rail;
   if (rail.length !== MONTHS) return false;
   for (const tiers of rail) {
-    if (new Set(tiers).size !== tiers.length) return false;
     if (tiers.some((t) => !Number.isInteger(t) || t < 0 || t >= RANKS)) return false;
+    if (tiers.some((t, k) => k > 0 && t <= tiers[k - 1]!)) return false;
   }
-  const ps = payments(rail);
-  for (let tier = 0; tier < RANKS; tier++) {
-    const months = ps.filter((p) => p.tier === tier).map((p) => p.month);
-    if (months.some((m, k) => m !== k)) return false;
+  if (a.general.some((t) => !Number.isInteger(t) || t < 0 || t >= RANKS)) return false;
+  const ps = payments(a);
+  if (ps.length >= MONTHS * RANKS || ps.length > 16) return false;
+  const fresh = deal(ps, ps.map(() => false));
+  if (ps.some((p, k) => { const r = fresh[k]; return !p.general && (r === null || r === undefined || r === 'bounced' || r.month !== p.month); })) return false;
+  for (let set = 0; set < 1 << ps.length; set++) {
+    const bounced = ps.map((_, k) => (set & (1 << k)) !== 0);
+    const r = deal(ps, bounced);
+    if (ps.some((p, k) => { const x = r[k]; return !bounced[k] && (x === null || x === undefined || x === 'bounced' || x.month > p.month); })) return false;
   }
-  return ps.length < MONTHS * RANKS;
+  return true;
 }
 
 /** A cup: month `month`, rank `rank`. */
@@ -79,15 +121,54 @@ export type LedgerPlace = { readonly at: 'cup'; readonly month: number; readonly
 export const sameCup = (a: Cup, b: Cup): boolean => a.month === b.month && a.rank === b.rank;
 export const cupKey = (c: Cup): string => `${c.month}-${c.rank}`;
 
-/** Where each payment belongs (plan L2): a cup, or `bounced`. Pure in the rail and which have bounced. */
-export function rightAnswer(ps: readonly Payment[], bounced: readonly boolean[]): (Cup | 'bounced')[] {
-  const next = Array.from({ length: RANKS }, () => 0);
+/** The deal itself: each payment's charge, `bounced`, or null where it finds none it may pay (a malformed arrangement only). */
+function deal(ps: readonly Payment[], bounced: readonly boolean[]): (Cup | 'bounced' | null)[] {
+  const paid = new Set<string>();
   return ps.map((p) => {
     if (bounced[p.index] === true) return 'bounced';
-    const month = next[p.tier]!;
-    next[p.tier] = month + 1;
-    return { month, rank: p.tier };
+    for (let month = 0; month < MONTHS; month++) {
+      for (let rank = 0; rank < RANKS; rank++) {
+        if (!p.general && rank !== p.tier) continue;
+        const c = { month, rank };
+        if (paid.has(cupKey(c))) continue;
+        paid.add(cupKey(c));
+        return c;
+      }
+    }
+    return null;
   });
+}
+
+/**
+ * THE rule (plan L2; plan L7, the mix): where each payment belongs, a cup or `bounced`. Pure in the arrangement (its
+ * payments) and which have bounced: in rail order, each payment that has not bounced pays the oldest charge still unpaid
+ * that it may pay (earmarked: of its own rank; general: of any rank, in one month the lowest rank first).
+ */
+export function rightAnswer(ps: readonly Payment[], bounced: readonly boolean[]): (Cup | 'bounced')[] {
+  return deal(ps, bounced).map((r, k) => {
+    if (r === null) throw new Error(`ledger: payment ${k} finds no charge it may pay (the arrangement is not well formed)`);
+    return r;
+  });
+}
+
+/**
+ * The months a bounce of payment `i` (or its undoing) changes, the others' bounces as they are: from the earliest month
+ * whose right answer it changes (or its own month, if earlier) to the last. In the lanes, its own month on; in the mix a
+ * bounce can change an older month too (general money received after it, paying an older charge, moves). Each has its
+ * flag raised (L4).
+ */
+export function bounceMonths(ps: readonly Payment[], bounced: readonly boolean[], i: number): number[] {
+  const p = ps[i];
+  if (!p) return [];
+  const a = rightAnswer(ps, bounced.map((b, k) => (k === i ? false : b)));
+  const b = rightAnswer(ps, bounced.map((b, k) => (k === i ? true : b)));
+  let first = p.month;
+  ps.forEach((_, k) => {
+    const x = a[k]!, y = b[k]!;
+    if (x === y || (x !== 'bounced' && y !== 'bounced' && sameCup(x, y))) return;
+    for (const r of [x, y]) if (r !== 'bounced') first = Math.min(first, r.month);
+  });
+  return Array.from({ length: MONTHS - first }, (_, k) => first + k);
 }
 
 /**
@@ -154,7 +235,8 @@ export interface Move {
 }
 
 /**
- * The run's next move in `phase` of month `month`, or null when that phase has nothing left to do. `skipCups` (by
+ * The run's next move in `phase` of month `month`, or null when that phase has nothing left to do: wiping, the month's
+ * cups in rank order; dealing, the earmarked payments in rail order, then the general ones. `skipCups` (by
  * `cupKey`) are cups a newer action changed since the run began; `skipTokens` payments the history refused to let it
  * move (a newer action wrote them). Pure: it reads only what it is given.
  */
@@ -169,7 +251,8 @@ export function nextMove(ps: readonly Payment[], bounced: readonly boolean[], bo
     return null;
   }
   const right = rightAnswer(ps, bounced);
-  for (const p of ps) {
+  // (plan L7, X4: the earmarked money settles in its rows first, then the general money goes to the holes left)
+  for (const p of [...ps.filter((q) => !q.general), ...ps.filter((q) => q.general)]) {
     const t = board[p.index];
     if (!t || !t.here || !t.place || skipTokens.has(p.index)) continue;
     const src = t.place;

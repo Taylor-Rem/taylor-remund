@@ -142,12 +142,19 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
   const v0 = await ws(page);
   expect(v0.fixture.payments.filter((p: any) => p.place === 'cup')).toHaveLength(9);
   expect(v0.fixture.payments.filter((p: any) => p.bounced)).toHaveLength(1);
-  // its months read wrong once their checks are done (the bounce moved later payments back a month)
+  // its months read wrong once their checks are done (plan L7, the mix: month two's rent bounced, so month two's general
+  // money and month three's credit must move; month four's rent is still its own)
   await until(page, async () => (await ws(page)).fixture.months.every((m: any) => !m.flagged), 300, 'the checks');
-  expect((await ws(page)).fixture.months.map((m: any) => m.right)).toEqual([true, false, false, false]);
+  expect((await ws(page)).fixture.months.map((m: any) => m.right)).toEqual([true, false, false, true]);
   const d0 = await drawn(page);
   expect(d0.trays).toBe(1);
-  expect(d0.lamps).toEqual(['amber', 'red', 'red', 'red']);
+  expect(d0.lamps).toEqual(['amber', 'red', 'red', 'amber']);
+  // (plan L7) earmarked money drawn with its row's ring (the rent pool 0, credits 1), general money plain, and both
+  // earmarked rows' cups in their colour; month two's general money sits in month two's credit cup
+  expect(d0.coins).toEqual([0, 1, 2, 0, 2, 0, 1, 2, 0]);
+  expect(d0.marks).toEqual([0, 1, null, 0, null, 0, 1, null, 0]);
+  expect(d0.rims).toEqual([0, 1, 2, 3].map(() => [true, true]));
+  expect((await placeOf(page))[4]).toBe('cup11');
 
   // ── one token moved to another cup by a drag: the last month's first cup to its second ──
   await frameMachine(page);
@@ -294,6 +301,24 @@ test('Lifecycle: "Reset the workshop" in the middle of a repair draws what a fre
   // and stays so (nothing left over plays on)
   await frames(page, 30);
   expect(await drawn(page)).toEqual(fresh);
+  expect(errors).toEqual([]);
+});
+
+test('plan L7 X5: &ledger=lanes boots the lanes of yesterday (every tier earmarked, its rail, no rings)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const errors = await open(page, '/dev/bench/?work=1&ledger=lanes');
+  await dock(page);
+  await until(page, async () => { const v = await ws(page); return v.run === null && v.fixture.payments.some((p: any) => p.bounced); }, 900, 'the first deal');
+  const v = await ws(page);
+  expect(v.fixture.payments.map((p: any) => [p.tier, p.month, p.general])).toEqual([[0, 0, false], [1, 0, false], [2, 0, false], [0, 1, false], [1, 1, false], [2, 1, false], [0, 2, false], [1, 2, false], [0, 3, false]]);
+  // (the first deal as yesterday: each payment in its own month and row; the bounced one, 3, left in its cup)
+  expect(await placeOf(page)).toEqual(['cup00', 'cup01', 'cup02', 'cup10', 'cup11', 'cup12', 'cup20', 'cup21', 'cup30']);
+  await until(page, async () => (await ws(page)).fixture.months.every((m: any) => !m.flagged), 300, 'the checks');
+  expect((await ws(page)).fixture.months.map((m: any) => m.right)).toEqual([true, false, false, false]);
+  const d = await drawn(page);
+  expect(d.coins).toEqual([0, 1, 2, 0, 1, 2, 0, 1, 0]);
+  expect(d.marks).toEqual(Array(9).fill(null));
+  expect(d.rims).toEqual([0, 1, 2, 3].map(() => [false, false]));
   expect(errors).toEqual([]);
 });
 

@@ -892,11 +892,13 @@ export interface LedgerFixtureView {
   readonly id: Id;
   /** Each month (0 first): its flag (transient: up for a moment after a change to it, while a run works on it, while a token lifted out of it is in the hand) and whether it reads right now. */
   readonly months: readonly { readonly flagged: boolean; readonly right: boolean }[];
-  /** Each payment in rail order: its token (a loose part), tier, month received, whether it has bounced, and where it is. */
+  /** Each payment in rail order: its token (a loose part), tier, month received, whether it is general money, whether it has bounced, and where it is. */
   readonly payments: readonly {
     readonly part: Id;
     readonly tier: number;
     readonly month: number;
+    /** (Plan L7) General money (pays any charge), else earmarked (pays only its own rank). */
+    readonly general: boolean;
     readonly bounced: boolean;
     /** Exactly one of `cup`, `bounced`, `stock`, `hand`, `loose`, `away`. */
     readonly place: string;
