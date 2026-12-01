@@ -29,9 +29,9 @@ const THREE: SceneDesc = {
 interface Back { crate: Id; from: number; liftAt: number | null; liftWhere: string; top: number; placeAt: number | null; down: number | null; under: Id[]; held: number }
 
 /** The three-high script; `liftMax` (P1 units) overrides his ceiling. */
-async function twoHigh(liftMax?: number): Promise<{ tookTop: boolean; back: Back | null; touches: string[]; end: Vec3 | null; onStack: (id: Id) => boolean; dispose(): void }> {
+async function twoHigh(tuning?: Record<string, number>): Promise<{ tookTop: boolean; back: Back | null; touches: string[]; end: Vec3 | null; onStack: (id: Id) => boolean; dispose(): void }> {
     // (the tuning is a const table: a test's own ceiling goes in as one)
-    const w = await benchWorld('l5-two-high', liftMax === undefined ? { scene: THREE } : { scene: THREE, runner: { liftMax } as unknown as Partial<typeof FETCH_TUNING> });
+    const w = await benchWorld('l5-two-high', tuning === undefined ? { scene: THREE } : { scene: THREE, runner: tuning as unknown as Partial<typeof FETCH_TUNING> });
     const t = tape(w);
     t.run(10);
     startPlay(w);
@@ -108,7 +108,7 @@ describe('plan L5, fix round 1: over a two-high stack', () => {
   }, 300_000);
 
   test('the ceiling: with his ceiling below what the two-high stack needs (liftMax 0.3, 0.45 on the bench), he lifts only for what it clears, holds no turn for the rest, and meets it as before plan L5', async () => {
-    const { back, touches, dispose } = await twoHigh(0.3);
+    const { back, touches, dispose } = await twoHigh({ liftMax: 0.3 });
     process.stderr.write(`\nthe ceiling: lift began ${s(back?.liftAt)} s, at most ${back?.top.toFixed(3)}; the turn held at most ${back?.held} steps; the set-down began ${s(back?.placeAt)} s, let go ${s(back?.down)} s; touches ${JSON.stringify(touches.slice(0, 3))}\n`);
     // up for the large crate (top 0.80: 0.155), never past the ceiling, never for the middle one (it would take 0.755)
     expect(back!.top).toBeLessThanOrEqual(0.3 * K + 1e-6);

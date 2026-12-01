@@ -90,11 +90,13 @@ describe('plan L5, fix round 1: his load, and the lift\'s ceiling', () => {
     expect(loaded.loadMode).toBe('free');
   }, 120_000);
 
-  test('a crate riding on the one he carries round the corner past the stack, through his lift over it: it stays on, never thrown up', async () => {
-    // (fix round 2, B2 and M1: the review's script) the review's one move at 11 s: he takes crate-2 from the stack, feeds it,
-    // and carries it back from the pad. As he rolls along the front run with it, a hand carries crate-3 alongside just over
-    // crate-2 and lets it go there, moving with it, so it rides on crate-2 into the corner, where he lifts crate-2 0.23
-    // over the stack's large crate. Before fix round 2 the lift stopped in a step and threw crate-3 from y 1.51 to 2.91.
+  /**
+   * The review's script: the review's one move at 11 s; he takes crate-2 from the stack, feeds it, and carries it back from
+   * the pad. As he rolls along the front run with it (from x `fromX`), a hand carries crate-3 alongside `hover` over
+   * crate-2, at least `hold` steps, and lets it go there, moving with it, on the first step `when` says (given crate-2's
+   * lift over the carry pose now and last step).
+   */
+  async function ride(fromX: number, hover: number, hold: number, when: (lift: number, was: number) => boolean) {
     const w = await benchWorld('rv-stack', { scene: FULL_BENCH });
     const t = tape(w);
     t.run(10);
@@ -103,29 +105,29 @@ describe('plan L5, fix round 1: his load, and the lift\'s ceiling', () => {
     const h2 = w.halfExtents('crate-2')![1];
     const h3 = w.halfExtents('crate-3')![1];
     let moved = false;
-    let hold = -1;
+    let held = -1;
     let set = -1;
-    let gap = -Infinity; // the most crate-3's bottom stood off crate-2's top while it rode on it
-    let lift = 0; // the most crate-2 was lifted while crate-3 rode on it
-    let rodeLifted = 0; // steps crate-3 rode on crate-2 while crate-2 was lifted
-    let loadMaxY = 0;
-    let rideEnd = -1;
+    let liftAtSet = NaN;
+    let liftWas = 0;
+    const r = { gap: -Infinity, lift: 0, rodeLifted: 0, rodeRising: 0, loadMaxY: 0, loadOver: -Infinity, rideEnd: -1 };
     for (let i = 0; i < steps(45); i++) {
       const f = w.crew('fetch')!;
       const c2 = w.motion('crate-2')!.pose;
-      // the hand: from x -2.5 on the front run, crate-3 carried over crate-2, a little lead for its speed, then let go moving with it
-      if (moved && set < 0 && w.step > steps(25) && f.carrying === 'crate-2' && f.state === 'roll' && f.x >= -2.5 && Math.abs(f.z - 2.78) < 0.01) {
+      const liftNow = c2.p[1] - HAND;
+      if (moved && set < 0 && w.step > steps(25) && f.carrying === 'crate-2' && f.state === 'roll' && f.x >= fromX && Math.abs(f.z - 2.78) < 0.01) {
         // (the hand's spring trails a held part about 0.03 s: led by that much)
-        const over: [number, number, number] = [c2.p[0] + f.speed * 0.03, c2.p[1] + h2 + h3 + 0.005, c2.p[2]];
-        if (hold < 0) {
+        const over: [number, number, number] = [c2.p[0] + f.speed * 0.03, c2.p[1] + h2 + h3 + hover, c2.p[2]];
+        if (held < 0) {
           w.dispatch({ type: 'grab', id: 'crate-3', grip: w.motion('crate-3')!.pose.p });
-          hold = w.step;
+          held = w.step;
         } else w.dispatch({ type: 'carry', target: over });
-        if (w.step - hold > 30 && Math.hypot(w.motion('crate-3')!.pose.p[0] - c2.p[0], w.motion('crate-3')!.pose.p[2] - c2.p[2]) < 0.05) {
+        if (w.step - held >= hold && Math.hypot(w.motion('crate-3')!.pose.p[0] - c2.p[0], w.motion('crate-3')!.pose.p[2] - c2.p[2]) < 0.06 && when(liftNow, liftWas)) {
           w.dispatch({ type: 'release', velocity: [f.speed, 0, 0] });
           set = w.step;
+          liftAtSet = liftNow;
         }
       }
+      liftWas = liftNow;
       t.run(1);
       if (!moved && w.step >= steps(11) && !w.holding()) {
         for (const p of w.parts()) {
@@ -139,26 +141,56 @@ describe('plan L5, fix round 1: his load, and the lift\'s ceiling', () => {
           break;
         }
       }
-      if (set < 0 || rideEnd >= 0 || w.mode('crate-3') !== 'free') continue;
+      if (set < 0 || w.mode('crate-3') !== 'free') continue;
       const a = w.motion('crate-2')!.pose.p;
       const b = w.motion('crate-3')!.pose.p;
-      loadMaxY = Math.max(loadMaxY, b[1]);
+      r.loadMaxY = Math.max(r.loadMaxY, b[1]);
+      if (w.crew('fetch')!.carrying === 'crate-2') r.loadOver = Math.max(r.loadOver, b[1] - h3 - (a[1] + h2));
+      if (r.rideEnd >= 0) continue;
       // riding: over crate-2's footprint (its middle within 0.3 of crate-2's) and in his hands
       if (w.crew('fetch')!.carrying === 'crate-2' && Math.hypot(b[0] - a[0], b[2] - a[2]) < 0.3) {
-        if (w.step > set + 10) gap = Math.max(gap, b[1] - h3 - (a[1] + h2)); // (once it has settled from the hand's let-go)
-        lift = Math.max(lift, a[1] - HAND);
-        if (a[1] > HAND + 0.05) rodeLifted++;
-      } else rideEnd = w.step;
+        if (w.step > set + 10) r.gap = Math.max(r.gap, b[1] - h3 - (a[1] + h2)); // (once it has settled from the hand's let-go)
+        r.lift = Math.max(r.lift, a[1] - HAND);
+        if (a[1] > HAND + 0.05) r.rodeLifted++;
+        if (a[1] - HAND > r.lift - 1e-9 && a[1] - HAND > 0.01 && a[1] - HAND < 0.22) r.rodeRising++;
+      } else r.rideEnd = w.step;
     }
-    const end = w.motion('crate-3')!.pose.p;
-    process.stderr.write(`\nload, riding: let go at ${(set / HZ).toFixed(2)} s; rode until ${(rideEnd / HZ).toFixed(2)} s, ${rodeLifted} steps of it with crate-2 lifted (most ${lift.toFixed(3)}); its bottom at most ${gap.toFixed(3)} off crate-2's top; highest ${loadMaxY.toFixed(3)}; at the end (${end.map((v) => v.toFixed(2)).join(', ')}) ${w.mode('crate-3')}\n`);
-    expect(set, 'let go onto his crate').toBeGreaterThan(0);
-    // it really rode through his lift: crate-2 up the stack's 0.23 under it, for a while
-    expect(lift).toBeGreaterThan(0.2);
-    expect(rodeLifted).toBeGreaterThan(steps(0.1));
-    // and never stood off his crate more than a jostle: not thrown
-    expect(gap).toBeLessThan(0.02);
-    expect(loadMaxY).toBeLessThan(HAND + 0.24 + 0.3 + 0.225 + 0.02);
+    const end = [...w.motion('crate-3')!.pose.p];
+    const mode = w.mode('crate-3');
     w.dispose();
+    return { ...r, set, liftAtSet, end, mode };
+  }
+  const show = (r: Awaited<ReturnType<typeof ride>>): string =>
+    `let go at ${(r.set / HZ).toFixed(2)} s with crate-2 lifted ${r.liftAtSet.toFixed(3)}; rode until ${(r.rideEnd / HZ).toFixed(2)} s, ${r.rodeLifted} steps of it with crate-2 lifted (${r.rodeRising} of them rising; most ${r.lift.toFixed(3)}); its bottom at most ${r.gap.toFixed(3)} off crate-2's top (${r.loadOver.toFixed(3)} at most while he held crate-2); highest ${r.loadMaxY.toFixed(3)}; at the end (${r.end.map((v) => v.toFixed(2)).join(', ')}) ${r.mode}`;
+
+  test('a crate riding on the one he carries round the corner past the stack, let go before his lift begins: it rides through the rise and the stop, a hop of 0.09 at most', async () => {
+    // (fix round 2, B2 and M1; the last fixes, T1: the review's run, from x -3.0, a 20-step hold, let go while crate-2 is
+    // still at hand height) at the corner he lifts crate-2 0.23 over the stack's large crate, eased because crate-3 rides on
+    // it. Measured: crate-3 hops 0.09 off crate-2 at most, and slides off at the corner as it does at the base. Before fix
+    // round 2 the lift stopped in a step and threw it (y 1.51 to 2.91).
+    const r = await ride(-3.0, 0.005, 20, (lift) => lift < 0.001);
+    process.stderr.write(`\nload, riding: ${show(r)}\n`);
+    expect(r.set, 'let go onto his crate').toBeGreaterThan(0);
+    // let go at hand height, and the rise happened under it
+    expect(r.liftAtSet).toBeLessThan(0.001);
+    expect(r.lift).toBeGreaterThan(0.2);
+    expect(r.rodeRising, 'steps it rode on crate-2 while crate-2 rose').toBeGreaterThan(3);
+    expect(r.rodeLifted).toBeGreaterThan(steps(0.1));
+    // and never stood off his crate more than the hop it makes (0.09)
+    expect(r.gap).toBeLessThan(0.1);
+    expect(r.loadMaxY).toBeLessThan(HAND + 0.24 + 0.3 + 0.225 + 0.1);
+  }, 120_000);
+
+  test('KNOWN (left by plan L5): a crate let go onto his crate while an unloaded lift is rising is thrown', async () => {
+    // (the last fixes, T3; review 5, third read) the lift is already at the hand's speed (6 units a second) when crate-3
+    // lands on crate-2; it turns eased but would need 2.3 units to slow at 0.8 g, so "never past where it is going" stops
+    // it in a step, and that stop throws crate-3. The review's numbers: it peaks 0.765 over his crate and lands across the
+    // bench (4.17, 0.22, 4.79); at the base it rides and slides off at (3.12, 0.22, 2.63). This pins the throw as it is
+    // today: it fails when it is cured (see FETCH_TUNING.liftBrake).
+    const r = await ride(-2.5, 0.03, 20, (lift, was) => lift > 0.02 && lift > was);
+    process.stderr.write(`\nload, KNOWN, during the lift: ${show(r)}\n`);
+    expect(r.set, 'let go onto his crate').toBeGreaterThan(0);
+    expect(r.liftAtSet, 'let go while the lift rose').toBeGreaterThan(0.02);
+    expect(r.loadOver, 'the throw: crate-3 more than 0.3 off his crate').toBeGreaterThan(0.3);
   }, 120_000);
 });

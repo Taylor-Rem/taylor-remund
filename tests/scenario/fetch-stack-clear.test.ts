@@ -194,10 +194,7 @@ describe('plan L5: the crate in Fetch\'s hands never touches what stands on the 
         process.stderr.write(`\nplan L5, ${name}, ${how} at ${(at / HZ).toFixed(2)} s: ${JSON.stringify(r)}\n`);
         expect(at, 'he lifted a crate over the stack').toBeGreaterThan(0);
         expect(r.touches).toEqual([]);
-        // (after a reset on the bench as it ships, crate-4 is put back on his tape, his body pushes it into the stack's large
-        // crate (to x 2.72, 0.51 off the stack's middle: before plan L5 too) and the crate he then sets on the stack, untouched
-        // by his hands, lands half on it and tips it off: not the rule's; an UNDO leaves the stack whole)
-        if (how === 'undo' || scene !== FULL_BENCH) expect(r.knocked).toEqual([]);
+        expect(r.knocked).toEqual([]);
         expect(r.after.filter((a) => a.includes(' took ')).length, 'a take after it').toBeGreaterThan(0);
         expect(r.after.filter((a) => a.endsWith(' fed')).length, 'a feed after it').toBeGreaterThan(0);
       }, 300_000);
