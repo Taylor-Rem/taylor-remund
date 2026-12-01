@@ -640,7 +640,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
       idleCarry = onWheels && f.state === 'idle' && f.carrying ? idleCarry + 1 : 0;
       if (idleCarry >= steps(IDLE_CARRY_S)) stalled('idle with a crate', tt() - IDLE_CARRY_S);
       else if (stall?.why === 'idle with a crate') closeStall();
-      lying = mode === 'free' && !held ? lying + 1 : 0;
+      // (not while a rung plays: he waits for its end on purpose, crew/fetch.ts)
+      lying = mode === 'free' && !held && !w.bracketed ? lying + 1 : 0;
       // (his body loose and his unit not waiting on it, `held`, but working without it: the known desync after a throw and
       // the Button, workstation-gap.test.ts KNOWN)
       const why = f.state === 'held' ? 'lying loose' : 'body loose, unit working';

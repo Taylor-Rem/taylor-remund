@@ -139,7 +139,8 @@ function faults(x: Seen, per: readonly { seed: string; feeds: number }[], known:
   for (const [id, c] of Object.entries(x.bodyTape)) if (c < (id === 'platen-plinth' ? 0 : 0.05)) out.push(`on his tape, ${c} from ${id}: ${x.bodyTapeAt[id]}`);
   for (const [id, c] of Object.entries(x.body)) if (c < -0.1) out.push(`after a throw, ${-c} into ${id}: ${x.bodyAt[id]}`);
   for (const st of x.stalls) if (!(st.why === 'still' && st.state === 'return') && st.why !== 'body loose, unit working') out.push(`stalled: ${JSON.stringify(st)}`);
-  for (const o of x.fetchOff) if (!o.includes('still return') && !o.includes('body loose, unit working')) out.push(`at the end: ${o}`);
+  const ghost = new Set(x.stalls.filter((st) => st.why === 'body loose, unit working').map((st) => st.seed));
+  for (const o of x.fetchOff) if (!o.includes('still return') && !ghost.has(o.split(' ')[0]!)) out.push(`at the end: ${o}`);
   for (const k of Object.keys(x.crateOver)) if (!known.includes(k.split(' ')[0]!)) out.push(`the crate in his hands into ${k}: ${x.crateAt[k.split(' ')[0]!]}`);
   for (const p of per) if (p.feeds === 0) out.push(`${p.seed}: no feed`);
   return out;
