@@ -54,6 +54,20 @@ const screenOf = (page: Page, id: string): Promise<XY & { r: number }> => page.e
 /** What the view draws (view/workstation/views.ts `drawn`). */
 const drawn = (page: Page): Promise<any> => page.evaluate(() => (window as any).__bench.ws.stage.scene.getObjectByName('workstation-fixture')?.userData.drawn());
 
+/** The ghost, once the held token has stopped under the hand and the ghost has read the same for 8 frames running (else null after 120 frames). */
+async function steadyGhost(page: Page, token: string): Promise<string | null> {
+  let last: { p: number[]; g: string | null } | null = null;
+  let same = 0;
+  for (let k = 0; k < 60; k++) {
+    await frames(page, 2);
+    const now = await page.evaluate((t) => ({ p: (window as any).__bench.ws.world.motion(t).pose.p as number[], g: (window as any).__bench.ws.stage.scene.getObjectByName('workstation-fixture').userData.drawn().ghost as string | null }), token);
+    const still = last !== null && Math.hypot(now.p[0]! - last.p[0]!, now.p[1]! - last.p[1]!, now.p[2]! - last.p[2]!) < 5e-4 && now.g === last.g;
+    same = still ? same + 1 : 0;
+    last = now;
+    if (same >= 4) return now.g;
+  }
+  return null;
+}
 async function open(page: Page, path = '/dev/bench/?work=1'): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -77,19 +91,38 @@ async function frameMachine(page: Page): Promise<void> {
   });
   await frames(page, 4);
 }
-async function click(page: Page, p: XY): Promise<void> {
-  await page.mouse.move(p.x, p.y);
-  await frames(page, 2);
-  await page.mouse.down();
-  await frames(page, 2);
-  await page.mouse.up();
-  await frames(page, 3);
+/**
+ * A press on `id` where it is drawn, made only once the press would take it: the pointer is over it, and what is under
+ * the pointer at that moment is `id` (a handle riding the carriage as it eases to its stop, a token on its way home,
+ * Fetch passing in front: each moves the target, so the hand waits for it, as a visitor's does).
+ */
+async function clickOn(page: Page, id: string): Promise<void> {
+  for (let k = 0; k < 150; k++) {
+    const p = await screenOf(page, id);
+    await page.mouse.move(p.x, p.y);
+    await frames(page, 2);
+    const over = await page.evaluate(({ id, p }) => {
+      const ws = (window as any).__bench.ws;
+      const held = ws.world.holding()?.id ?? null;
+      const cv: HTMLCanvasElement = document.querySelector('canvas')!;
+      const o = cv.getBoundingClientRect();
+      return ws.surface.at(p.x - o.left, p.y - o.top, 'mouse', held, held ? 'part' : null)?.id === id;
+    }, { id, p });
+    if (over) {
+      await page.mouse.down();
+      await frames(page, 2);
+      await page.mouse.up();
+      await frames(page, 3);
+      return;
+    }
+  }
+  throw new Error(`a press never found ${id} under the pointer`);
 }
 async function dock(page: Page): Promise<void> {
   // tap the crate, then tap the chuck (the collar's top): the ledger's crate is taken in
-  await click(page, await screenOf(page, CRATE));
+  await clickOn(page, CRATE);
   await until(page, () => page.evaluate((c) => (window as any).__bench.ws.world.holding()?.id === c, CRATE), 120, 'the crate in the hand');
-  await click(page, await project(page, [-0.85, 1.7, -0.5]));
+  await clickOn(page, 'ws-chuck');
   await until(page, async () => (await ws(page)).crate === CRATE, 300, 'docked');
 }
 
@@ -130,39 +163,39 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
     await frames(page, 1);
   }
   // a hand carries a token a little above the bed, so it is seen over the cup from a little further up the screen: the
-  // hand looks for the place where the ghost shows it will sit in that cup (as a visitor does, by eye)
-  let at = to;
-  // (each step waited out: the carried token trails the hand by its weight)
-  for (let k = 0; k < 60 && (await drawn(page)).ghost !== 'cup31'; k++) {
-    at = { x: to.x, y: to.y + 30 - 3 * k };
-    await page.mouse.move(at.x, at.y);
-    await frames(page, 10);
+  // hand looks for a place where the ghost shows it will sit in another cup of that tray (as a visitor does, by eye).
+  // Each try waits until the carried token has stopped under the hand (it trails it by its weight) and the ghost has
+  // read the same for several frames running; then the hand lets go, and the catch lands where the ghost pointed then.
+  const another = (g: string | null): boolean => g === 'cup31' || g === 'cup32';
+  let released: string | null = null;
+  for (let k = 0; k < 40 && released === null; k++) {
+    await page.mouse.move(to.x, to.y + 30 - 3 * k);
+    released = await steadyGhost(page, token);
+    if (!another(released)) released = null;
   }
-  // held over the empty cup: the ghost shows where it will sit; the hand still, let go
-  await frames(page, 4);
-  expect((await drawn(page)).ghost).toBe('cup31');
+  expect(released, 'a place over another cup of the tray where the ghost holds still').not.toBeNull();
   await page.mouse.up();
-  await until(page, async () => (await placeOf(page))[8] === 'cup31', 120, 'caught in the other cup');
+  await until(page, async () => (await placeOf(page))[8] === released, 120, `caught where the ghost pointed (${released})`);
   await until(page, async () => (await ws(page)).fixture.months.every((m: any) => !m.flagged), 300, 'the check');
   expect((await ws(page)).fixture.months[3].right).toBe(false);
 
   // ── the handwheel: the carriage to the second month ──
   expect((await ws(page)).carriage).toBe(0);
-  await click(page, await screenOf(page, 'ws-handwheel'));
+  await clickOn(page, 'ws-handwheel');
   await until(page, async () => (await ws(page)).carriage === 1, 60, 'the carriage at the second month');
   // (the carriage is drawn easing there, its lever with it: a hand reaches for the lever where it comes to rest)
   await frames(page, 40);
 
   // ── the lever: the repair from the second month, a token at a time; every month then right ──
   const before = await placeOf(page);
-  await click(page, await screenOf(page, 'ws-lever'));
+  await clickOn(page, 'ws-lever');
   await until(page, async () => (await ws(page)).run !== null, 60, 'the run');
   expect((await ws(page)).run.stop).toBe(1);
   expect((await ws(page)).fixture.months.map((m: any) => m.flagged)).toEqual([false, true, true, true]);
   await until(page, async () => (await ws(page)).run === null, 900, 'the repair');
   await until(page, async () => (await ws(page)).fixture.months.every((m: any) => !m.flagged), 300, 'the checks');
   expect((await ws(page)).fixture.months.map((m: any) => m.right)).toEqual([true, true, true, true]);
-  expect((await placeOf(page))[8]).not.toBe('cup31');
+  expect((await placeOf(page))[8]).not.toBe(released);
 
   // ── UNDO (the U key pulls the lever): the whole repair back in one pull ──
   await page.keyboard.press('u');
@@ -198,13 +231,13 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
     const pl = await placeOf(page);
     const free = [0, 1, 2, 3].flatMap((m) => [0, 1, 2].map((r) => `cup${m}${r}`)).filter((c) => !pl.includes(c));
     const target = free[0]!;
-    await click(page, await screenOf(page, TOKENS[5]!));
+    await clickOn(page, TOKENS[5]!);
     await until(page, () => page.evaluate((t) => (window as any).__bench.ws.world.holding()?.id === t, TOKENS[5]!), 60, 'token 5 taken by a tap');
-    await click(page, await screenOf(page, `ws-cup-${target[3]}-${target[4]}`));
+    await clickOn(page, `ws-cup-${target[3]}-${target[4]}`);
     await until(page, async () => (await placeOf(page))[5] === target, 120, `token 5 tapped into ${target}`);
   }
   // ── eject: the trays fold in, the tokens fly home, the crate is set down in front, shut ──
-  await click(page, await screenOf(page, 'ws-eject'));
+  await clickOn(page, 'ws-eject');
   await until(page, async () => (await ws(page)).crate === null, 60, 'ejected');
   const homes = (await drawn(page)).homes;
   expect(homes).toBeGreaterThan(0);
@@ -332,9 +365,9 @@ test('a phone\'s width (review 3 item 9; plan L3, H4): docking looks at the fixt
   }, { id: TOKENS[8]!, c: r });
   expect(hits, 'presses 21 px off the token\'s middle that take it').toBe(4);
   // tap, then tap: payment 8 from (3, 0) into (3, 1)
-  await click(page, r);
+  await clickOn(page, TOKENS[8]!);
   await until(page, () => page.evaluate((t) => (window as any).__bench.ws.world.holding()?.id === t, TOKENS[8]!), 60, 'taken by a tap');
-  await click(page, await screenOf(page, 'ws-cup-3-1'));
+  await clickOn(page, 'ws-cup-3-1');
   await until(page, async () => (await placeOf(page))[8] === 'cup31', 120, 'tapped into (3, 1)');
   expect(errors).toEqual([]);
 });
