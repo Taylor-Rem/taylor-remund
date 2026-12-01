@@ -140,6 +140,10 @@ describe('Fetch never holds a crate while unable to act', () => {
   test('the belt switched off and the stack\'s seat taken: it sets the crate down beside itself, untouched, and goes back to waiting', async () => {
     const { w, t, crate } = await carryingFromStack('r4-hold-neither');
     w.commit([{ target: 'belt', field: BELT_FIELDS.running, after: false }], 'system');
+    // (plan L5) the stack emptied first, as in the first case: with crate-1 left on it the seat is crate-1's top (0.8) and
+    // crate-2 beside it at 0.3 does not take it, so he set his crate on the stack, and this passed only because the crate
+    // in his hands swept crate-1 off the stack on the turn to it and his crate fell to the bench
+    putOn(w, t, 'crate-1', [-6, 0, -2]);
     putOn(w, t, 'crate-2', [AT.stack[0] + 0.58, 0, AT.stack[1]]); // off the stack, and beside it: the seat taken
     const worst = runWatching(w, t, steps(25), () => !w.crew('fetch')!.carrying);
     t.run(steps(2));
