@@ -70,7 +70,7 @@ export { TOOLWALL, toolId, pegId, toolLook } from './scenes/bench.ts';
 export { WORKSTATION, LEDGER_FIXTURE, LEDGER_FIXTURE_SPEC } from './scenes/bench.ts';
 export { bedGeometry } from './machines/workstation.ts';
 export { ledgerLayout } from './machines/ledger-fixture.ts';
-export { MONTHS as LEDGER_MONTHS, LEDGER_RAIL, destination, boardOfView } from './machines/shared/ledger-rail.ts';
+export { MONTHS as LEDGER_MONTHS, LEDGER_RAIL, LEDGER_MIX, destination, boardOfView } from './machines/shared/ledger-rail.ts';
 export type { Destination } from './machines/shared/ledger-rail.ts';
 export { TOOLWALL_TUNING } from './machines/toolwall.ts';
 export type { Report, PressBeat, PressBeatKind, PressScript } from './machines/shared/report-press.ts';

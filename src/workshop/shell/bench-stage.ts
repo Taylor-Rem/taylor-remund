@@ -30,7 +30,9 @@ import { LOOK } from '../view/stage/index.ts';
 import type { StageOptions } from '../view/stage/index.ts';
 import type { Tier } from '../view/types.ts';
 import type { PhysicsPort, Vec3 } from '../sim/index.ts';
-import { bench as BENCH, OPENING_STAND_ON, STAND_STATION_SIZE, TABLE_SIZE, withOpeningStand, withProjectRow, withStandIn, withWorkstation } from '../sim/scenes/bench.ts';
+import { bench as BENCH, OPENING_STAND_ON, STAND_STATION_SIZE, TABLE_SIZE, withOpeningStand, withProjectRow, withStandIn, withWorkstation, LEDGER_FIXTURE_SPEC } from '../sim/scenes/bench.ts';
+import { ledgerFixture } from '../sim/machines/ledger-fixture.ts';
+import { LEDGER_LANES } from '../sim/machines/shared/ledger-rail.ts';
 import { arriveLate, lateOn, type LateLoader } from './late.ts';
 import { loadBench, homeBox, homeEdge, FRAMING, type Bench } from '../view/bench.ts';
 
@@ -211,8 +213,9 @@ export function benchGlue(o: BenchGlueOptions): BenchGlue {
       // table's size (for comparison, and for the close view's press test there; I2: drawn as the one pedestal, lower)
       const atC = dq?.get('stand') === 'c';
       const scene0s = standOn ? withOpeningStand(scene00, atC ? 'c' : 'centre', dq?.get('things') === 'loose' ? 'loose' : 'fixed', atC ? TABLE_SIZE : STAND_STATION_SIZE) : scene00;
-      // (plan L2, a prototype, development only: `?work=1`) the workstation and the ledger's fixture (plan L1's switch)
-      const scene0 = import.meta.env.DEV && dq?.get('work') === '1' ? withWorkstation(scene0s) : scene0s;
+      // (plan L2, a prototype, development only: `?work=1`) the workstation and the ledger's fixture (plan L1's switch);
+      // (plan L7) the ledger in the mix, its default; `&ledger=lanes` in the lanes of yesterday, for comparison only
+      const scene0 = import.meta.env.DEV && dq?.get('work') === '1' ? (dq.get('ledger') === 'lanes' ? withWorkstation(scene0s, [ledgerFixture({ ...LEDGER_FIXTURE_SPEC, arrangement: LEDGER_LANES })]) : withWorkstation(scene0s)) : scene0s;
       bench = await loadBench({ scene: dq?.get('standin') === '1' ? withStandIn(scene0) : scene0, seed: o.seed, room: withRoom, ...(o.crewScale ? { crewScale: o.crewScale } : {}), ...(o.seat !== undefined ? { seat: o.seat } : {}) });
       return bench;
     },

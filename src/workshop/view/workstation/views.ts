@@ -26,6 +26,10 @@
  *    same trips run backwards, all at once; a token put away into its crate (ejected, gathered off the bench, undone)
  *    is drawn flying home into it;
  *  - a bounced payment's token wears a black rubber ring;
+ *  - (plan L7, the mix) an earmarked payment's token wears an enamel ring in its row's colour, and that row's cups the
+ *    same colour on their rims; general money and the general row are plain. Which payment is which, and whether there
+ *    is general money at all, is the simulation's (each payment's `tier` and `general`, read every frame): the lanes,
+ *    with none, are drawn as before;
  *  - a token held over an empty cup (or the bounced cup) shows where it will sit: a screen-door ghost in that cup, by the
  *    simulation's own catch rule (`LEDGER_FIXTURE_TUNING`).
  *
@@ -38,10 +42,10 @@ import { Box3, Group, Matrix4, Quaternion, Vector3, type Object3D } from 'three'
 import type { Id, LedgerFixtureView, Pose, SimEvent, Vec3, WorkstationView, WorldView } from '../../sim/types.ts';
 import type { Frame, StationView, StationViewFactory, ViewContext } from '../types.ts';
 import type { BenchKit } from '../bench/station.ts';
-import { LEDGER_FIXTURE, LEDGER_FIXTURE_SPEC, LEDGER_MONTHS, LEDGER_RAIL, WORKSTATION, bedGeometry, boardOfView, destination, ledgerLayout, type Destination } from '../../sim/index.ts';
+import { LEDGER_FIXTURE, LEDGER_FIXTURE_SPEC, LEDGER_MIX, LEDGER_MONTHS, LEDGER_RAIL, WORKSTATION, bedGeometry, boardOfView, destination, ledgerLayout, type Destination } from '../../sim/index.ts';
 import { CHUCK, LIFT, PORT, TRAY, WELL, bedFrame, workstation as machinePiece } from '../kit/pieces/workstation/machine.ts';
 const TRAY_T = TRAY.t;
-import { LEDGER_DIMS, TOKEN, ledgerFixture, ledgerToken, ledgerTrays } from '../kit/pieces/workstation/fixture.ts';
+import { EARMARK, LEDGER_DIMS, TOKEN, ledgerFixture, ledgerToken, ledgerTrays } from '../kit/pieces/workstation/fixture.ts';
 import { setTo, slide, turn } from '../kit/pieces/workstation/common.ts';
 import { splitStatic } from '../stations/set.ts';
 import { partsHooks, unhook, type PartsOverlay } from '../stations/parts.ts';
@@ -51,8 +55,33 @@ import { WS_FEEL, WorkstationShow, tripAt } from './show.ts';
 
 const W = WORKSTATION;
 const F = LEDGER_FIXTURE;
-/** Each payment's tier, in rail order (the simulation's rail). */
+/** Each payment's tier, in rail order (the default arrangement's rail): until the fixture's view says (it is out). */
 const TIERS: readonly number[] = LEDGER_RAIL.flat();
+/**
+ * (Plan L7) How a token is drawn: its tier's coin, and its row's ring if it is earmarked money against general money
+ * (null: no ring). Read from the simulation's payment, the arrangement's: `rings` is whether there is general money at
+ * all (the lanes have none, and show no rings).
+ */
+export interface TokenLook {
+  readonly tier: number;
+  readonly mark: number | null;
+}
+export function tokenLooks(payments: readonly { readonly tier: number; readonly general: boolean }[]): TokenLook[] {
+  const rings = payments.some((p) => p.general);
+  return payments.map((p) => ({ tier: p.tier, mark: rings && !p.general && p.tier < EARMARK.length ? p.tier : null }));
+}
+/** (Plan L7) Which rows' cups wear their colour: a row earmarked money pays, while there is general money too. */
+export function ringedRows(payments: readonly { readonly tier: number; readonly general: boolean }[]): boolean[] {
+  const rings = payments.some((p) => p.general);
+  return EARMARK.map((_, r) => rings && payments.some((p) => !p.general && p.tier === r));
+}
+/** Until the fixture's view says (the default arrangement's). */
+const DEFAULT_LOOKS = tokenLooks(TIERS.map((tier) => ({ tier, general: LEDGER_MIX.general.includes(tier) })));
+/** Show a token piece's nodes for `look` (its coin, its ring), on a realised token (`find` its node by name). */
+function lookTo(find: (name: string) => Object3D | null, look: TokenLook): void {
+  for (let t = 0; t < 3; t++) showNode(find(`coin-${t}`), t === look.tier);
+  for (let r = 0; r < EARMARK.length; r++) showNode(find(`mark-${r}`), r === look.mark);
+}
 /** Where the carriage stands at each stop (x): the four month trays, then the fifth place (the bounced tray's). */
 export const STOPS: readonly number[] = [...F.trays, F.bounced.x];
 /** The machine's moving nodes (the rest is merged into the set). */
@@ -110,7 +139,7 @@ interface Shared {
 
 /** The two views (the machine, the fixture) for a bench whose scene has the workstation; the tokens' pieces registered. */
 export function workstationViews(k: BenchKit): StationViewFactory[] {
-  F.tokens.forEach((id, i) => DEV_PART_PIECES.set(id, () => ledgerToken(TIERS[i] ?? 0, { seed: 300 + i })));
+  F.tokens.forEach((id, i) => DEV_PART_PIECES.set(id, () => ledgerToken({ seed: 300 + i })));
   const shared: Shared = { show: new WorkstationShow(LEDGER_MONTHS), draw: new Map(), snap: true, dockedAt: -Infinity, crateWas: null };
   return [machineView(k, shared), fixtureView(k, shared)];
 }
@@ -358,7 +387,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     F.tokens.forEach((id, i) => {
       const g = new Group();
       g.name = `ws-home:${id}`;
-      const o = ctx.realize(ledgerToken(TIERS[i] ?? 0, { seed: 300 + i }));
+      const o = ctx.realize(ledgerToken({ seed: 300 + i }));
       o.position.y = -TOKEN.t / 2;
       g.add(o);
       g.visible = false;
@@ -368,7 +397,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     // the ghost: where a held token will sit if let go now (a screen door, half there)
     const ghost = new Group();
     ghost.name = 'ws-ghost';
-    const go = ctx.realize(ledgerToken(0, { seed: 299 }));
+    const go = ctx.realize(ledgerToken({ seed: 299 }));
     go.position.y = -TOKEN.t / 2;
     ghost.add(go);
     ghost.visible = false;
@@ -377,16 +406,24 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     /** Where the ghost shows (`cup<m><r>`, `bounced`), or null. */
     let ghostAt: string | null = null;
     ctx.materials.fade?.(go, ghostFade);
-    const bandOf = new Map<Id, Object3D | null>();
+    const nodeOf = new Map<string, Object3D | null>();
     const padded = new WeakSet<Object3D>();
-    const band = (id: Id): Object3D | null => {
-      let b = bandOf.get(id);
+    /** A node of a token as the parts view drew it (its `band`, `coin-<t>`, `mark-<r>`). */
+    const tokenNode = (id: Id, name: string): Object3D | null => {
+      const k = `${id}/${name}`;
+      let b = nodeOf.get(k);
       if (b === undefined || (b && !b.parent)) {
-        b = ctx.scene.getObjectByName(`part:${id}`)?.getObjectByName('band') ?? null;
-        if (b) bandOf.set(id, b);
+        b = ctx.scene.getObjectByName(`part:${id}`)?.getObjectByName(name) ?? null;
+        if (b) nodeOf.set(k, b);
       }
       return b ?? null;
     };
+    const band = (id: Id): Object3D | null => tokenNode(id, 'band');
+    // (plan L7) the earmarked rows' coloured rims, a node per cup
+    const rims = Array.from({ length: LEDGER_MONTHS }, (_, m) => EARMARK.map((_, r) => fobj.getObjectByName(`ledger-m${m}-rim-${r}`) ?? null));
+    /** How each token is drawn: as the fixture's view last said (it says while it is out). */
+    let looks: TokenLook[] = DEFAULT_LOOKS;
+    let rows: boolean[] = EARMARK.map(() => false);
     const show = sh.show;
     /** What is drawn (for the tests: a fresh page's and a reset page's must be the same). */
     root.userData['drawn'] = () => ({
@@ -406,6 +443,10 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
       lever: show.leverTurn === null ? null : Math.round(show.leverTurn * 1000) / 1000,
       wheel: Math.round(show.wheel.v * 1000) / 1000,
       cratePose: sh.draw.get(F.crate)?.p.map((x) => Math.round(x * 1000) / 1000) ?? null,
+      // (plan L7) each token's coin and ring as drawn (from its realised nodes), and which rows' cups wear their colour
+      coins: F.tokens.map((id) => [0, 1, 2].findIndex((t) => shown(tokenNode(id, `coin-${t}`)))),
+      marks: F.tokens.map((id) => { const r = EARMARK.findIndex((_, k) => shown(tokenNode(id, `mark-${k}`))); return r < 0 ? null : r; }),
+      rims: rims.map((ms) => ms.map((o) => shown(o))),
     });
 
     const view: StationView = {
@@ -418,6 +459,12 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         if (!v || v.kind !== 'workstation') return;
         const fx = v.fixture?.kind === 'ledger-fixture' ? v.fixture : null;
         const snap = sh.snap;
+        // (plan L7) earmarked and general money, as the simulation says
+        if (fx) {
+          looks = tokenLooks(fx.payments);
+          rows = ringedRows(fx.payments);
+        }
+        for (const ms of rims) ms.forEach((o, r) => showNode(o, !!rows[r]));
 
         // ── the train ──
         const out = fx !== null ? 1 : 0;
@@ -462,6 +509,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
           const pay = fx?.payments[i];
           const b = band(id);
           showNode(b, !!(pay?.bounced ?? (w.setting(id, 'bounced') === true)));
+          lookTo((n) => tokenNode(id, n), looks[i] ?? DEFAULT_LOOKS[i]!);
           // (plan L3, H4) a token is a target a finger can find: its pick box grown past the coin (the parts view made it)
           const pg = ctx.scene.getObjectByName(`part:${id}`);
           if (pg && !padded.has(pg)) {
@@ -490,6 +538,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         const keep: typeof show.homes = [];
         for (const h of show.homes) {
           const g = homes.get(h.id);
+          if (g) lookTo((n) => g.getObjectByName(n) ?? null, looks[F.tokens.indexOf(h.id)] ?? DEFAULT_LOOKS[0]!);
           const at = tripAt({ from: h.from, t0: h.t0, dur: WS_FEEL.home, h: WS_FEEL.homeH }, { p: h.to, q: h.from.q }, now);
           if (g) {
             g.visible = at !== null;
@@ -513,6 +562,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         const c = ti >= 0 && fx && hp ? ghostDestination(fx, held!, hp) : null;
         ghostAt = c === null ? null : c.at === 'cup' ? `cup${c.month}${c.rank}` : c.at;
         ghost.visible = c !== null;
+        if (c) lookTo((n) => go.getObjectByName(n) ?? null, looks[ti] ?? DEFAULT_LOOKS[0]!);
         if (c) {
           const stack = c.at === 'bounced' ? fx!.payments.filter((p) => p.place === 'bounced' && p.part !== held).length : 0;
           const pose = c.at === 'cup' ? onBed(F.trays[c.month]!, F.ranks[c.rank]!, F.out) : c.at === 'bounced' ? onBed(F.bounced.x, F.bounced.s, F.out + stack * 2 * F.tokenHalf[1]) : railPose(ti);

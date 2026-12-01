@@ -20,9 +20,19 @@
  * And THE TOKEN, a payment (a loose part of the scene, drawn by the parts view): a milled coin in its tier's metal
  * (0 brass, 1 copper, 2 steel), lying flat with its origin at its bottom middle; its node `band`, a black rubber ring
  * round its rim, is shown while its payment has bounced.
+ *
+ * Plan L7 (the mix: earmarked money and general money; read by eye, no word): an EARMARKED payment's coin wears an
+ * enamel ring round its face in its row's colour (`EARMARK`: the rent pool's blue, the designated credits' green), and
+ * the cups of that row wear the same colour on their rims; GENERAL money (steel) and the general row's cups are plain
+ * (brass lips). So a plain coin in a coloured cup reads as general money paying an earmarked charge, and a blue coin in
+ * a green cup as wrong. Which tier is which, and whether there is general money at all, is the simulation's (each
+ * payment's tier and `general`, read every frame): so one token piece serves every arrangement (its coin a node per
+ * tier: `coin-<t>`; its ring a node per row: `mark-<r>`), and each cup carries its coloured rim as a node
+ * (`ledger-m<m>-rim-<r>`), shown only while its row is earmarked against general money. The lanes (every tier
+ * earmarked, none general) show none of it: drawn as before.
  */
-import { Matrix4 } from 'three';
-import type { KitPart, Piece } from '../../types.ts';
+import { Matrix4, type BufferGeometry } from 'three';
+import type { KitPart, Piece, Token } from '../../types.ts';
 import { part, piece, place, T, type NodeBuilder } from '../../compose.ts';
 import { lathe } from '../../solids.ts';
 import { profile } from '../../profile.ts';
@@ -72,11 +82,21 @@ function board(n: NodeBuilder, w: number, seed: number): void {
   }
 }
 
+/** (Plan L7) The earmarked rows' colour, by rank (the rent pool, designated credits); the general row has none. */
+export const EARMARK: readonly Token[] = ['paint-blue', 'paint-green'];
+
 /** A cup standing on the board at s: a black turned cup with a brass lip. */
 function cup(n: NodeBuilder, s: number, seed: number): void {
   const D = LEDGER_DIMS;
   n.add(part('steel', transform(cupG(D.cupR, D.cupH, D.cupWall), T(0, TRAY.t, s)), 'ink', { seed, shade: 1.5 }));
   n.add(setFinish(part('brass', transform(lathe(profile(D.cupR - 0.009, D.cupH - 0.004).to(D.cupR + 0.004, D.cupH - 0.004, { sharp: true }).to(D.cupR + 0.004, D.cupH + 0.004, { fillet: 0.003 }).to(D.cupR - 0.009, D.cupH + 0.004).close(), { segs: 20, support: false }), T(0, TRAY.t, s)), 'brass', { seed: seed + 1, warm: 0.02 }), 0.4));
+}
+
+/** (Plan L7) An earmarked row's cup rim: a broad enamel collar in its row's colour over the brass lip (its node shown only while the row is earmarked against general money). */
+function rim(n: NodeBuilder, rank: number, seed: number): void {
+  const D = LEDGER_DIMS;
+  const r0 = D.cupR - 0.012, r1 = D.cupR + 0.008, y0 = D.cupH - 0.008, y1 = D.cupH + 0.007;
+  n.add(setFinish(part('steel', lathe(profile(r0, y0).to(r1, y0, { fillet: 0.003, segs: 1 }).to(r1, y1, { fillet: 0.004, segs: 2 }).to(r0, y1, { fillet: 0.003, segs: 1 }).close(), { segs: 24, support: false }), EARMARK[rank]!, { seed, shade: 1.05 }), 0.55));
 }
 
 /** The ledger's fixture: its five trays, each a node at the origin (the view poses them). */
@@ -97,8 +117,11 @@ export function ledgerFixture(L: LedgerLayout, o: { seed?: number } = {}): Piece
       continue;
     }
     const m = spec.month;
-    // three cups down the slope, one a rank
-    L.ranks.forEach((s, r) => cup(top, s, seed + 20 + r * 2));
+    // three cups down the slope, one a rank; the earmarked rows' coloured rims (plan L7), each a node
+    L.ranks.forEach((s, r) => {
+      cup(top, s, seed + 20 + r * 2);
+      if (r < EARMARK.length) rim(top.node(`${spec.id}-rim-${r}`, T(0, TRAY.t, s)), r, seed + 60 + r);
+    });
     // the flag on its sprung arm at the top edge (turns about Z: 0 up, -1.45 folded along the edge)
     const f = top.node(`${spec.id}-flag`, T(D.flag.x, TRAY.t + 0.012, D.flag.s));
     f.add(...starFlag(seed + 5, D.flag.arm, D.flag.star));
@@ -119,16 +142,30 @@ export function ledgerFixture(L: LedgerLayout, o: { seed?: number } = {}): Piece
 /** The token's coin: radius, thickness (the simulation's half extents, plan L3: 0.058 across, 0.009 up). */
 export const TOKEN = { r: 0.056, t: 0.018 } as const;
 
-/** A payment's token: a milled coin in its tier's metal, its origin at its bottom middle; node `band`, the bounced payment's rubber ring. */
-export function ledgerToken(tier: number, o: { seed?: number } = {}): Piece {
+/**
+ * A payment's token: a milled coin, its origin at its bottom middle. Plan L7: one piece for every tier and arrangement,
+ * the view showing the nodes the simulation's payment calls for: `coin-<t>` the coin in tier t's metal with its tier's
+ * dots; `mark-<r>` the enamel ring of an earmarked payment of row r; `band`, the bounced payment's rubber ring. With
+ * `tier` given, only that tier's coin is built (and no ring): the piece as it was (the catalogue, a still life).
+ */
+export function ledgerToken(o: { seed?: number; tier?: number } = {}): Piece {
   const seed = o.seed ?? 1;
   const r = TOKEN.r, t = TOKEN.t;
-  const b = piece(`workstation-token-${tier}`, { detail: 'high', seed, ao: false });
-  const g = lathe(profile(0, 0).to(r, 0, { fillet: 0.003, segs: 1 }).to(r, t * 0.8, { fillet: 0.003, segs: 1 }).to(r * 0.82, t).to(r * 0.78, t * 0.75).to(0, t * 0.75), { segs: 20, support: false });
-  const coin: KitPart = tier === 0 ? setFinish(part('brass', g, 'brass', { seed, warm: 0.04 }), 0.6) : tier === 1 ? setFinish(part('brass', mixTint(g, 'brass', 'paint-orange', 0.8, 0.95)), 0.6) : setFinish(part('metal', g, 'steel', { seed, shade: 1.1 }), 0.6);
-  b.add(coin);
-  // the tier also as a mark (a colour-blind reader): one, two or three raised dots on its face
-  for (let i = 0; i <= tier; i++) b.add(part(tier === 2 ? 'metal' : 'brass', transform(stud(0.006, 0.003, 6), T((i - tier / 2) * 0.016, t * 0.75, 0)), tier === 2 ? 'steel' : 'brass', { seed: seed + 2 + i, shade: 0.8 }));
+  const b = piece(o.tier === undefined ? 'workstation-token' : `workstation-token-${o.tier}`, { detail: 'high', seed, ao: false });
+  const g = (): BufferGeometry => lathe(profile(0, 0).to(r, 0, { fillet: 0.003, segs: 1 }).to(r, t * 0.8, { fillet: 0.003, segs: 1 }).to(r * 0.82, t).to(r * 0.78, t * 0.75).to(0, t * 0.75), { segs: 20, support: false });
+  for (const tier of o.tier === undefined ? [0, 1, 2] : [o.tier]) {
+    const n = o.tier === undefined ? b.node(`coin-${tier}`) : b;
+    const coin: KitPart = tier === 0 ? setFinish(part('brass', g(), 'brass', { seed, warm: 0.04 }), 0.6) : tier === 1 ? setFinish(part('brass', mixTint(g(), 'brass', 'paint-orange', 0.8, 0.95)), 0.6) : setFinish(part('metal', g(), 'steel', { seed, shade: 1.1 }), 0.6);
+    n.add(coin);
+    // the tier also as a mark (a colour-blind reader): one, two or three raised dots on its face
+    for (let i = 0; i <= tier; i++) n.add(part(tier === 2 ? 'metal' : 'brass', transform(stud(0.006, 0.003, 6), T((i - tier / 2) * 0.016, t * 0.75, 0)), tier === 2 ? 'steel' : 'brass', { seed: seed + 2 + i, shade: 0.8 }));
+  }
+  // (plan L7) the earmark: an enamel ring over the coin's raised lip, broad enough to read on a phone; under the band
+  if (o.tier === undefined) {
+    EARMARK.forEach((colour, row) => {
+      b.node(`mark-${row}`).add(setFinish(part('steel', lathe(profile(r * 0.6, t * 0.72).to(r * 1.02, t * 0.72, { fillet: 0.002, segs: 1 }).to(r * 1.02, t + 0.002, { fillet: 0.003, segs: 2 }).to(r * 0.6, t + 0.002, { fillet: 0.002, segs: 1 }).close(), { segs: 24, support: false }), colour, { seed: seed + 11 + row, shade: 1.05 }), 0.55));
+    });
+  }
   // (a coin sits low in its cup: the ring lies on its face, where it is seen from above, a bounced cheque's rubber band)
   b.node('band').add(part('rubber', lathe(profile(r * 0.52, t * 0.7).to(r * 0.86, t * 0.7, { fillet: 0.002, segs: 1 }).to(r * 0.86, t + 0.006, { fillet: 0.003, segs: 2 }).to(r * 0.52, t + 0.006, { fillet: 0.003, segs: 2 }).close(), { segs: 20, support: false }), 'ink', { seed: seed + 9 }));
   return b.build();
