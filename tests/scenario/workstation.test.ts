@@ -400,10 +400,11 @@ describe('the ledger (L1 to L9)', () => {
     lever(w, t, 0);
     runOut(w, t);
     t.run(CHECK);
-    // (3, 0) is empty after the repair (the bounce moved tier one back a month): payment 8 from (2, 0) to it
-    expect(cupOf(w, 8)).toEqual({ month: 2, rank: 0 });
-    toCup(w, t, 8, 3, 0);
+    // (plan L7, the mix) (2, 1) is empty after the repair (the bounce moved month three's credit back a month): payment 8
+    // from (3, 0) to it
     expect(cupOf(w, 8)).toEqual({ month: 3, rank: 0 });
+    toCup(w, t, 8, 2, 1);
+    expect(cupOf(w, 8)).toEqual({ month: 2, rank: 1 });
     expect(w.mode(TOKENS[8]!)).toBe('machine');
     const placed = top(w)!.id;
     expect(w.writer(TOKENS[8]!, 'location')).toBe(placed);
@@ -415,7 +416,8 @@ describe('the ledger (L1 to L9)', () => {
     toCup(w, t, 0, 1, 1);
     expect(fx(w)!.payments[0]!.place).not.toBe('cup');
     expect(until(t, w, () => fx(w)!.payments[0]!.place === 'stock', steps(3))).toBe(true);
-    expect(cupOf(w, 4)).toEqual({ month: 1, rank: 1 });
+    // (plan L7: payment 4, month two's general money, covers month two's bounced rent)
+    expect(cupOf(w, 4)).toEqual({ month: 1, rank: 0 });
     // the bounced cup: payment 4 bounced, durably, with its place, under the one placing
     toBounced(w, t, 4);
     expect(bounced(w, 4)).toBe(true);
@@ -575,7 +577,10 @@ describe('the ledger (L1 to L9)', () => {
     expect(ws(w).run).toMatchObject({ stop: 0 });
     expect(until(t, w, () => ws(w).run === null, 600)).toBe(true);
     // dealt as if nothing had bounced; then payment F.firstBounce bounced, its token left in its cup
-    TOKENS.forEach((_, i) => expect(cupOf(w, i)).toEqual({ month: PS[i]!.month, rank: PS[i]!.tier }));
+    const fresh = rightAnswer(PS, PS.map(() => false));
+    TOKENS.forEach((_, i) => expect(cupOf(w, i)).toEqual(fresh[i]));
+    // (plan L7, the mix: each earmarked payment in its own month and row; month two's general money in month two's credit cup)
+    expect(cupOf(w, 4)).toEqual({ month: 1, rank: 1 });
     expect(TOKENS.map((_, i) => bounced(w, i))).toEqual(TOKENS.map((_, i) => i === F.firstBounce));
     expect(w.writer(TOKENS[F.firstBounce]!, BOUNCED)).toBe(tx);
     const m = PS[F.firstBounce]!.month;
@@ -583,7 +588,9 @@ describe('the ledger (L1 to L9)', () => {
     for (let k = m; k < 4; k++) expect(flagged(w, k)).toBe(true);
     t.run(CHECK);
     expect(allDown(w)).toBe(true);
-    expect(fx(w)!.months.map((x) => x.right)).toEqual([0, 1, 2, 3].map((k) => k < m));
+    // (plan L7, the mix: month two's rent bounced; months two and three read wrong (general money and month three's credit
+    // must move), month four right: its rent is still its own)
+    expect(fx(w)!.months.map((x) => x.right)).toEqual([true, false, false, true]);
     // a second docking (after an eject) does not deal again: the board is not as it started
     press(w, t, W.eject, 30);
     placeAt(w, t, CRATE, W.chuck, 1);
@@ -732,21 +739,22 @@ describe('the lifecycles (plan Lifecycle)', () => {
     lever(w, t, 0);
     runOut(w, t);
     t.run(CHECK);
-    expect(cupOf(w, 8)).toEqual({ month: 2, rank: 0 });
+    // (plan L7, the mix: payment 8 in (3, 0), carried to (2, 1), empty after the repair)
+    expect(cupOf(w, 8)).toEqual({ month: 3, rank: 0 });
     const was = loc(w, TOKENS[8]!);
     w.dispatch({ type: 'grab', id: TOKENS[8]!, grip: w.motion(TOKENS[8]!)!.pose.p });
     t.run(2);
-    w.dispatch({ type: 'carry', target: cupPoint(3, 0) });
+    w.dispatch({ type: 'carry', target: cupPoint(2, 1) });
     t.run(30);
     expect(w.holding()?.id).toBe(TOKENS[8]);
     w.dispatch({ type: 'release', velocity: [0, 0, 0] });
     w.dispatch({ type: 'press', id: W.lever });
     t.run(2);
     const lv = top(w)!.id;
-    expect(cupOf(w, 8)).toEqual({ month: 3, rank: 0 });
+    expect(cupOf(w, 8)).toEqual({ month: 2, rank: 1 });
     expect(w.writer(TOKENS[8]!, 'location')).toBe(lv);
     expect(runOut(w, t)).toBe(true);
-    expect(cupOf(w, 8)).toEqual({ month: 3, rank: 0 });
+    expect(cupOf(w, 8)).toEqual({ month: 2, rank: 1 });
     w.dispatch({ type: 'undo' });
     t.run(30);
     expect(loc(w, TOKENS[8]!)).toEqual(was);
@@ -853,8 +861,8 @@ describe('the lifecycles (plan Lifecycle)', () => {
     lever(w, t, 0);
     runOut(w, t);
     t.run(CHECK);
-    // payment 7 (month three) to the bench: month three's flag; at once the lever at month three: the run deals it
-    toBench(w, t, 7, 3);
+    // payment 5 (month three's rent) to the bench: month three's flag; at once the lever at month three: the run deals it
+    toBench(w, t, 5, 3);
     expect(until(t, w, () => flagged(w, 2), 60)).toBe(true);
     lever(w, t, 2);
     expect(flagged(w, 2)).toBe(true);
