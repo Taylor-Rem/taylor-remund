@@ -188,6 +188,16 @@ export const FETCH_TUNING = {
   liftClear: 0.04,
   /** ...and on a run it looks this far ahead (seconds of the run at its speed now) for what the crate would meet. */
   liftAhead: 0.3,
+  /**
+   * (Fix round 1) ...but never higher than this over the carry pose (units, at P1 size; 0.93 on the bench). Measured against
+   * the tallest the scenes stand the stack (two high, `stackMax` 2: the large crate and the middle one, top 1.40 on the
+   * bench) with the largest crate in its hands (large, half 0.4): 1.40 + liftClear + 0.4 − the hand's height 0.93 = 0.93.
+   * A part it would take more than this to clear is not lifted for and does not hold a turn: it carries on as it did before
+   * plan L5 (its crate meets it). What rests ON the crate in its hands is its load, never something to lift over.
+   */
+  liftMax: 0.62,
+  /** (Fix round 1) A turn waits for the lift at most this long (seconds; the whole `liftMax` takes 0.16 s on the bench), then turns anyway. */
+  liftWait: 0.25,
 } as const;
 
 export type { FetchState } from '../types.ts';
@@ -221,6 +231,7 @@ function scaled(t: typeof FETCH_TUNING, k: number): typeof FETCH_TUNING {
     cornerSpeed: t.cornerSpeed * k,
     handSpeed: t.handSpeed * k,
     liftClear: t.liftClear * k,
+    liftMax: t.liftMax * k,
   } as typeof FETCH_TUNING;
 }
 
@@ -599,7 +610,13 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       // crate goes up over it (`liftFor`, at the grip), and goes on once it is clear
       swingTo = yaw;
       const y = T.handHeight + carryLift;
-      if (crateMeets(x, z, next, y) && !crateMeets(x, z, heading, y)) return false;
+      if (crateMeets(x, z, next, y) && !crateMeets(x, z, heading, y)) {
+        // (fix round 1) never for ever: past `liftWait` it turns anyway
+        if (turnHeld < steps(T.liftWait)) {
+          turnHeld++;
+          return false;
+        }
+      } else turnHeld = 0;
     }
     heading = next;
     return Math.abs(d) <= max;
@@ -707,6 +724,8 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   /** How far (units) the crate in its hands is lifted above the carry pose now, and the way a turn asked for this step (if any). */
   let carryLift = 0;
   let swingTo: number | null = null;
+  /** (Fix round 1) Steps the turn has waited for the lift. */
+  let turnHeld = 0;
   /** The crate is in its hands in the carry pose: not coming in (the gather has its own way over), not going out to be set down. */
   const inCarry = (): boolean => carrying !== null && gather === null && !placing?.from && (state === 'idle' || state === 'roll' || state === 'skid' || state === 'place' || state === 'pickup' || state === 'shrug' || state === 'salute' || state === 'return');
   /** The parts standing on the bench (loose and free: what the crate in its hands could push), as footings, read once a step. */
@@ -730,9 +749,20 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
     const reach = T.bodyHalfDepth + T.handGap + half[2];
     return { x: px + Math.sin(h) * reach, z: pz + Math.cos(h) * reach, yaw: h, hx: half[0], hz: half[2], lo: y - half[1], hi: y + half[1] };
   }
+  /** The lift (over the carry pose) that takes the crate in its hands over `f`, `liftClear` above its top. */
+  const liftOver = (f: Footing): number => f.hi + T.liftClear + ((carrying && ctx.halfExtents(carrying)?.[1]) || 0.225) - T.handHeight;
+  /**
+   * (Fix round 1) What it lifts over: the parts standing on the bench that a lift of at most `liftMax` clears, less its
+   * load (a part across the crate in its hands as it is now, with its bottom at or above that crate's top, less
+   * `liftClear`: resting on it, it rides up with it, and lifting over it would never end).
+   */
+  function inTheWay(): Footing[] {
+    const c0 = carriedAt(x, z, heading, T.handHeight + carryLift);
+    return standing().filter((f) => liftOver(f) <= T.liftMax && !(gapAcross(c0, f) < 0 && f.lo >= c0.hi - T.liftClear));
+  }
   const crateMeets = (px: number, pz: number, h: number, y: number): boolean => {
     const c = carriedAt(px, pz, h, y);
-    return standing().some((f) => meet(c, f));
+    return inTheWay().some((f) => meet(c, f));
   };
   /**
    * How far the crate in its hands must be lifted (above the carry pose) to pass over every part standing under where it
@@ -746,6 +776,9 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       const d = wrap(swingTo - heading);
       const n = Math.ceil(Math.abs(d) / (Math.PI / 18));
       for (let i = 1; i <= n; i++) at0.push([x, z, heading + (d * i) / n]);
+      // (fix round 1) and the very pose `turnToward` checks: its own step
+      const max = T.turnRate / HZ;
+      at0.push([x, z, Math.abs(d) <= max ? swingTo : heading + Math.sign(d) * max]);
     }
     if (state === 'roll' && Math.abs(v) > 0.01) {
       for (let i = 1; i <= 6; i++) {
@@ -756,12 +789,13 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
     }
     // what stands in its way at the carry band, or under it as it rises (never what floats above it)
     const top = T.handHeight + carryLift + half[1];
+    const way = inTheWay();
     let need = 0;
     for (const [px, pz, h] of at0) {
       const c = carriedAt(px, pz, h, T.handHeight);
-      for (const f of standing()) if (f.lo < top && f.hi + T.liftClear + half[1] > T.handHeight && gapAcross(c, f) < 0) need = Math.max(need, f.hi + T.liftClear + half[1] - T.handHeight);
+      for (const f of way) if (f.lo < top && liftOver(f) > 0 && gapAcross(c, f) < 0) need = Math.max(need, liftOver(f));
     }
-    return need;
+    return Math.min(need, T.liftMax);
   }
 
   /** Let go of the crate in its hands (the visitor took Fetch, or a knock): it falls, its rest charged to `cause`. */
