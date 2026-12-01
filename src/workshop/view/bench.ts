@@ -73,6 +73,15 @@ const spot = (x: number, z: number, w: number, d: number, h: number, o: { y?: nu
 /** A real piece's spot from its origin and its bounds there (min/max x and z, height): the footprint is the bounds'. */
 /** Where a spot's piece stands: its own origin (`at`), or the footprint's centre. */
 export const origin = (sp: Spot): [number, number] => [sp.at?.[0] ?? sp.x, sp.at?.[1] ?? sp.z];
+/**
+ * (Plan L4) The UNDO lever's origin (x, z) where `scene` stands its body: the layout's, moved as far as the scene moves
+ * the body from the default bench's (`AT.undo`: the workstation's scene stands it further back). Development only.
+ */
+export function undoAt(scene: SceneDesc): [number, number] {
+  const [x, z] = origin(LAYOUT.stations.undo);
+  const b = scene.statics.find((s) => s.id === 'undo')?.pose.p;
+  return b ? [x + b[0] - BENCH_LAYOUT.undo.c[0], z + b[2] - BENCH_LAYOUT.undo.c[2]] : [x, z];
+}
 
 const real = (ox: number, oz: number, b: { x: readonly [number, number]; z: readonly [number, number]; h: number }): Spot =>
   spot(ox + (b.x[0] + b.x[1]) / 2, oz + (b.z[0] + b.z[1]) / 2, b.x[1] - b.x[0], b.z[1] - b.z[0], b.h, { fill: 'piece', at: [ox, oz] });
