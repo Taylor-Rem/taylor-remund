@@ -14,7 +14,7 @@ import { HZ, steps } from '../../src/workshop/sim/clock.ts';
 import { FETCH_TUNING } from '../../src/workshop/sim/crew/fetch.ts';
 import { CRATE_EDGE } from '../../src/workshop/sim/parts.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
-import type { Id } from '../../src/workshop/sim/types.ts';
+import type { Id, Vec3 } from '../../src/workshop/sim/types.ts';
 
 const K = FULL_BENCH.crewScale ?? 1;
 const HAND = FETCH_TUNING.handHeight * K;
@@ -29,8 +29,9 @@ const THREE: SceneDesc = {
 interface Back { crate: Id; from: number; liftAt: number | null; liftWhere: string; top: number; placeAt: number | null; down: number | null; under: Id[]; held: number }
 
 /** The three-high script; `liftMax` (P1 units) overrides his ceiling. */
-async function twoHigh(liftMax?: number): Promise<{ tookTop: boolean; back: Back | null; touches: string[]; end: number[] | null; onStack: (id: Id) => boolean; dispose(): void }> {
-    const w = await benchWorld('l5-two-high', { scene: THREE, ...(liftMax === undefined ? {} : { runner: { liftMax } }) });
+async function twoHigh(liftMax?: number): Promise<{ tookTop: boolean; back: Back | null; touches: string[]; end: Vec3 | null; onStack: (id: Id) => boolean; dispose(): void }> {
+    // (the tuning is a const table: a test's own ceiling goes in as one)
+    const w = await benchWorld('l5-two-high', liftMax === undefined ? { scene: THREE } : { scene: THREE, runner: { liftMax } as unknown as Partial<typeof FETCH_TUNING> });
     const t = tape(w);
     t.run(10);
     startPlay(w);
@@ -83,7 +84,7 @@ async function twoHigh(liftMax?: number): Promise<{ tookTop: boolean; back: Back
         }
       }
     }
-    const end = back ? [...w.motion(back.crate)!.pose.p] : null;
+    const end: Vec3 | null = back ? [...w.motion(back.crate)!.pose.p] : null;
     return { tookTop, back, touches, end, onStack, dispose: () => w.dispose() };
 }
 
