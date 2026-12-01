@@ -1,0 +1,2111 @@
+{
+ "id": "bench",
+ "gravity": -16,
+ "bench": {
+  "minX": -9,
+  "maxX": 9,
+  "minZ": -5,
+  "maxZ": 5,
+  "top": 0,
+  "ceiling": 8
+ },
+ "fallY": -1.2,
+ "statics": [
+  {
+   "id": "bench",
+   "shape": {
+    "type": "box",
+    "half": [
+     9,
+     0.5,
+     5
+    ],
+    "radius": 0
+   },
+   "pose": {
+    "p": [
+     0,
+     -0.5,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "friction": 0.75,
+   "restitution": 0.12
+  },
+  {
+   "id": "back-wall",
+   "shape": {
+    "type": "box",
+    "half": [
+     10.5,
+     4.5,
+     0.15
+    ],
+    "radius": 0
+   },
+   "pose": {
+    "p": [
+     0,
+     4.5,
+     -5.15
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "console",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.8925,
+     0.442,
+     0.646
+    ]
+   },
+   "pose": {
+    "p": [
+     -7.6,
+     0.442,
+     -1.65
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "board",
+   "shape": {
+    "type": "box",
+    "half": [
+     2.6,
+     0.445,
+     0.545
+    ]
+   },
+   "pose": {
+    "p": [
+     -0.1,
+     0.445,
+     -4.445
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "board-panel",
+   "shape": {
+    "type": "box",
+    "half": [
+     2.6,
+     1.16,
+     0.32
+    ]
+   },
+   "pose": {
+    "p": [
+     -0.1,
+     2.05,
+     -4.67
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "board-runner",
+   "shape": {
+    "type": "box",
+    "half": [
+     3.025,
+     0.026,
+     0.35
+    ]
+   },
+   "pose": {
+    "p": [
+     0.425,
+     0.026,
+     -3.46
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "stool",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.316,
+     0.317,
+     0.32
+    ]
+   },
+   "pose": {
+    "p": [
+     3.02,
+     0.369,
+     -3.46
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "phone",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.21,
+     0.36,
+     0.15
+    ]
+   },
+   "pose": {
+    "p": [
+     0.2,
+     0.36,
+     1.9
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "belt-bed",
+   "shape": {
+    "type": "box",
+    "half": [
+     5,
+     0.25,
+     0.52
+    ]
+   },
+   "pose": {
+    "p": [
+     -0.9,
+     0.25,
+     4
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "belt-motor",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.69,
+     0.63,
+     0.79
+    ]
+   },
+   "pose": {
+    "p": [
+     -6.65,
+     0.63,
+     4.1
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "undo",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.79,
+     0.983,
+     0.462
+    ]
+   },
+   "pose": {
+    "p": [
+     -2.5,
+     0.983,
+     0.352
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "platen",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.86,
+     0.31,
+     0.81
+    ]
+   },
+   "pose": {
+    "p": [
+     4.4,
+     0.31,
+     0.41
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "platen-plinth",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.59,
+     0.31,
+     0.59
+    ]
+   },
+   "pose": {
+    "p": [
+     3.19,
+     0.31,
+     0.7
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "platen-column",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.12,
+     1.5,
+     0.12
+    ]
+   },
+   "pose": {
+    "p": [
+     4.09,
+     1.5,
+     0.7
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "platen-tank",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.26,
+     0.75,
+     0.26
+    ]
+   },
+   "pose": {
+    "p": [
+     4.58,
+     0.75,
+     -0.06
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "storefront",
+   "shape": {
+    "type": "box",
+    "half": [
+     1.74,
+     1.415,
+     0.535
+    ]
+   },
+   "pose": {
+    "p": [
+     7.07,
+     1.415,
+     -3.535
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "striker",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.4,
+     0.55,
+     0.13
+    ]
+   },
+   "pose": {
+    "p": [
+     3.175,
+     0.55,
+     3.072
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "dock",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.94,
+     1.04,
+     0.4498832845548013
+    ]
+   },
+   "pose": {
+    "p": [
+     6.264542742452144,
+     1.04,
+     3.2607159060314768
+    ],
+    "q": [
+     0,
+     -0.42261826174069944,
+     0,
+     0.9063077870366499
+    ]
+   }
+  },
+  {
+   "id": "pallet-a",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.5,
+     0.075,
+     0.5
+    ]
+   },
+   "pose": {
+    "p": [
+     7.4,
+     0.075,
+     -2.05
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-a-stack",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.4975,
+     0.525,
+     0.3
+    ]
+   },
+   "pose": {
+    "p": [
+     7.3975,
+     0.675,
+     -1.85
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-b",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.5,
+     0.075,
+     0.5
+    ]
+   },
+   "pose": {
+    "p": [
+     8.45,
+     0.075,
+     -2.05
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-b-stack",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.4975,
+     0.525,
+     0.3
+    ]
+   },
+   "pose": {
+    "p": [
+     8.4525,
+     0.675,
+     -1.85
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-c",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.5,
+     0.075,
+     0.5
+    ]
+   },
+   "pose": {
+    "p": [
+     7.48,
+     0.075,
+     -0.5
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-c-stack",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.475,
+     0.225,
+     0.225
+    ]
+   },
+   "pose": {
+    "p": [
+     7.48,
+     0.375,
+     -0.225
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-d",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.5,
+     0.075,
+     0.5
+    ]
+   },
+   "pose": {
+    "p": [
+     8.5,
+     0.075,
+     -0.5
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "pallet-d-stack",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.475,
+     0.225,
+     0.225
+    ]
+   },
+   "pose": {
+    "p": [
+     8.5,
+     0.375,
+     -0.225
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "mailbox",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.21,
+     0.65,
+     0.16
+    ]
+   },
+   "pose": {
+    "p": [
+     8.25,
+     0.65,
+     4.2
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "dock-ramp-0",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.1,
+     0.25,
+     0.46
+    ]
+   },
+   "pose": {
+    "p": [
+     4.159999999999999,
+     0.25,
+     4
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "dock-ramp-1",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.1995934772336969,
+     0.2444,
+     0.46
+    ]
+   },
+   "pose": {
+    "p": [
+     4.379593477233697,
+     0.2444,
+     4
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "dock-ramp-2",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.1995934772336969,
+     0.20679999999999998,
+     0.46
+    ]
+   },
+   "pose": {
+    "p": [
+     4.69878043170109,
+     0.20679999999999998,
+     4
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "dock-ramp-3",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.1995934772336969,
+     0.15,
+     0.46
+    ]
+   },
+   "pose": {
+    "p": [
+     5.017967386168484,
+     0.15,
+     4
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "dock-ramp-4",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.1995934772336969,
+     0.0932,
+     0.46
+    ]
+   },
+   "pose": {
+    "p": [
+     5.332350423562716,
+     0.0932,
+     3.954274472653448
+    ],
+    "q": [
+     0,
+     0.15642619566494242,
+     0,
+     0.9876896503000288
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "dock-ramp-5",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.1995934772336969,
+     0.05559999999999998,
+     0.46
+    ]
+   },
+   "pose": {
+    "p": [
+     5.613363563154347,
+     0.05559999999999998,
+     3.8062035854591256
+    ],
+    "q": [
+     0,
+     0.3220349374884673,
+     0,
+     0.9467277850769982
+    ]
+   },
+   "friction": 0.9
+  },
+  {
+   "id": "toolwall-board",
+   "shape": {
+    "type": "box",
+    "half": [
+     2.76,
+     2.305,
+     0.05
+    ]
+   },
+   "pose": {
+    "p": [
+     -7.35,
+     3.705,
+     -4.938
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "opening-stand",
+   "shape": {
+    "type": "box",
+    "half": [
+     0.78,
+     0.25,
+     0.72
+    ]
+   },
+   "pose": {
+    "p": [
+     -0.6,
+     0.25,
+     0.5
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  }
+ ],
+ "parts": [
+  {
+   "id": "crate-1",
+   "kind": "crate",
+   "size": "L",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.project.ledger",
+   "pose": {
+    "p": [
+     2.21,
+     0.4,
+     1.75
+    ],
+    "q": [
+     0,
+     0.01999866669333308,
+     0,
+     0.9998000066665778
+    ]
+   }
+  },
+  {
+   "id": "crate-2",
+   "kind": "crate",
+   "size": "M",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.project.reports",
+   "pose": {
+    "p": [
+     2.25,
+     1.1,
+     1.72
+    ],
+    "q": [
+     0,
+     -0.044984814037660234,
+     0,
+     0.9989876708478425
+    ]
+   }
+  },
+  {
+   "id": "crate-3",
+   "kind": "crate",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.project.t-components",
+   "pose": {
+    "p": [
+     -1,
+     0.225,
+     1.85
+    ],
+    "q": [
+     0,
+     0.0649542388347826,
+     0,
+     0.9978882436713011
+    ]
+   }
+  },
+  {
+   "id": "crate-4",
+   "kind": "crate",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "button",
+   "name": "name.project.artificer",
+   "pose": {
+    "p": [
+     0,
+     0.225,
+     2.2
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "id": "fetch",
+   "kind": "robot",
+   "size": "M",
+   "material": "metal",
+   "colour": "tape-yellow",
+   "label": "",
+   "station": "line",
+   "name": "name.fetch",
+   "pose": {
+    "p": [
+     -1.8207539967061512,
+     0.75,
+     2.78
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.44999999999999996,
+    0.75,
+    0.39
+   ],
+   "mass": 0.9
+  },
+  {
+   "id": "crate-spare-1",
+   "kind": "crate",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.project.support-desk",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "shipped": true
+  },
+  {
+   "id": "crate-spare-2",
+   "kind": "crate",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.project.clean-green",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "shipped": true
+  },
+  {
+   "id": "revert",
+   "kind": "robot",
+   "size": "L",
+   "material": "metal",
+   "colour": "steel",
+   "label": "",
+   "station": "button",
+   "name": "name.revert",
+   "pose": {
+    "p": [
+     -4.832,
+     0.672,
+     0.372
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    1.026,
+    0.672,
+    0.768
+   ],
+   "mass": 3
+  },
+  {
+   "id": "patch-body",
+   "kind": "robot",
+   "size": "S",
+   "material": "paper",
+   "colour": "bare",
+   "label": "",
+   "station": "patchlamp",
+   "name": "name.patch",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "crewBody": true,
+   "half": [
+    0.26,
+    0.34,
+    0.24
+   ],
+   "round": 0.12,
+   "mass": 0.08,
+   "feel": {
+    "friction": 0.6,
+    "restitution": 0.05,
+    "linearDamping": 0,
+    "angularDamping": 1.2
+   }
+  },
+  {
+   "id": "ledger-board",
+   "kind": "tool",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.ledger.board",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.38,
+    0.04,
+    0.215
+   ],
+   "mass": 0.1,
+   "stowedIn": "crate-1"
+  },
+  {
+   "id": "paint-dial",
+   "kind": "tool",
+   "size": "S",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.paint.dial",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.155,
+    0.036,
+    0.1
+   ],
+   "mass": 0.02,
+   "stowedIn": "crate-3"
+  },
+  {
+   "id": "report-press",
+   "kind": "tool",
+   "size": "S",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.press.body",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.2625,
+    0.0875,
+    0.2
+   ],
+   "mass": 0.22,
+   "stowedIn": "crate-2"
+  },
+  {
+   "id": "report-envelope",
+   "kind": "tool",
+   "size": "S",
+   "material": "paper",
+   "colour": "bare",
+   "label": "",
+   "station": "line",
+   "name": "name.press.envelope",
+   "pose": {
+    "p": [
+     0,
+     -4,
+     0
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.14,
+    0.008,
+    0.09
+   ],
+   "mass": 0.02,
+   "stowedIn": "report-press"
+  },
+  {
+   "id": "tool-laravel",
+   "kind": "tool",
+   "size": "M",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.laravel",
+   "pose": {
+    "p": [
+     -8.6436,
+     3.6235,
+     -4.813
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.1696,
+    0.5645,
+    0.05
+   ],
+   "mass": 0.12,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-vue",
+   "kind": "tool",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.vue",
+   "pose": {
+    "p": [
+     -6.95,
+     3.703,
+     -4.768
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.0893,
+    0.575,
+    0.0948
+   ],
+   "mass": 0.06,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-php",
+   "kind": "tool",
+   "size": "L",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.php",
+   "pose": {
+    "p": [
+     -5.5805,
+     3.698,
+     -4.788
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.3515,
+    0.583,
+    0.0819
+   ],
+   "mass": 0.2,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-python",
+   "kind": "tool",
+   "size": "M",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.python",
+   "pose": {
+    "p": [
+     -8.6475,
+     1.7661,
+     -4.803
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.1815,
+    0.5211,
+    0.0703
+   ],
+   "mass": 0.1,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-rust",
+   "kind": "tool",
+   "size": "S",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.rust",
+   "pose": {
+    "p": [
+     -7.01,
+     1.878,
+     -4.788
+    ],
+    "q": [
+     0,
+     0,
+     -0.7071067811865476,
+     0.7071067811865476
+    ]
+   },
+   "half": [
+    0.078,
+    0.6,
+    0.078
+   ],
+   "mass": 0.08,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-sql",
+   "kind": "tool",
+   "size": "M",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.sql",
+   "pose": {
+    "p": [
+     -5.472,
+     1.774,
+     -4.809
+    ],
+    "q": [
+     0,
+     0,
+     0,
+     1
+    ]
+   },
+   "half": [
+    0.28,
+    0.49,
+    0.054
+   ],
+   "mass": 0.08,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-flutter",
+   "kind": "tool",
+   "size": "S",
+   "material": "wood",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.flutter",
+   "pose": {
+    "p": [
+     -8.7305,
+     5.068,
+     -4.81
+    ],
+    "q": [
+     0,
+     0,
+     -0.7071067811865476,
+     0.7071067811865476
+    ]
+   },
+   "half": [
+    0.145,
+    0.5395,
+    0.058
+   ],
+   "mass": 0.05,
+   "stowedIn": "toolwall"
+  },
+  {
+   "id": "tool-claude-code",
+   "kind": "tool",
+   "size": "L",
+   "material": "metal",
+   "colour": "bare",
+   "label": "",
+   "station": "tools",
+   "name": "name.tool.claude-code",
+   "pose": {
+    "p": [
+     -6.866,
+     5.4136,
+     -4.7268
+    ],
+    "q": [
+     0,
+     0,
+     0.7071067811865476,
+     0.7071067811865476
+    ]
+   },
+   "half": [
+    0.2136,
+    0.586,
+    0.1158
+   ],
+   "mass": 0.18,
+   "stowedIn": "toolwall"
+  }
+ ],
+ "fixtures": [],
+ "chute": {
+  "pose": {
+   "p": [
+    -7.031,
+    1.23,
+    2.932
+   ],
+   "q": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  "linvel": [
+   1.7,
+   0.6,
+   -0.36
+  ],
+  "delay": 1.4
+ },
+ "button": {
+  "id": "button",
+  "name": "name.button",
+  "at": [
+   -7.327999999999999,
+   1.0625,
+   -1.8199999999999998
+  ],
+  "stack": [
+   "crate-1",
+   "crate-2"
+  ],
+  "flinch": [
+   "lamp",
+   "belt"
+  ],
+  "shove": [
+   0.6,
+   0,
+   1.6
+  ],
+  "cardBy": "revert",
+  "tellsFrom": [
+   -0.6,
+   1,
+   0.5
+  ],
+  "ladder": {
+   "stations": [
+    {
+     "id": "undo-lever",
+     "at": [
+      -2.5,
+      0.983,
+      0.352
+     ]
+    },
+    {
+     "id": "striker",
+     "at": [
+      3.175,
+      0.55,
+      3.072
+     ]
+    },
+    {
+     "id": "cord",
+     "at": [
+      -1.3,
+      1.46,
+      -4.264
+     ]
+    },
+    {
+     "id": "belt",
+     "at": [
+      -0.9,
+      0.25,
+      4
+     ]
+    },
+    {
+     "id": "dock",
+     "at": [
+      6.207,
+      1.04,
+      3.309
+     ]
+    },
+    {
+     "id": "chute",
+     "at": [
+      -7.031,
+      1.23,
+      2.932
+     ]
+    },
+    {
+     "id": "lamp",
+     "at": [
+      1.62,
+      1.46,
+      -4.264
+     ]
+    },
+    {
+     "id": "line",
+     "at": [
+      0.2,
+      0.36,
+      1.9
+     ]
+    },
+    {
+     "id": "platen",
+     "at": [
+      3.19,
+      0.62,
+      0.7
+     ]
+    },
+    {
+     "id": "storefront",
+     "at": [
+      7.07,
+      1.415,
+      -3.535
+     ]
+    }
+   ],
+   "lamp": "lamp",
+   "lever": "undo-lever",
+   "cord": "cord",
+   "stackAt": [
+    2.21,
+    1.75
+   ],
+   "stackRadius": 0.6,
+   "cover": "button-cover",
+   "coverName": "name.button.cover",
+   "line": "line"
+  }
+ },
+ "cord": {
+  "id": "cord",
+  "name": "name.cord",
+  "jacks": [
+   {
+    "id": "jack-reserved-1",
+    "name": "name.jack.reserved",
+    "at": [
+     -2.15,
+     1.46,
+     -4.264
+    ]
+   },
+   {
+    "id": "jack-reserved-2",
+    "name": "name.jack.reserved",
+    "at": [
+     -1.79,
+     1.46,
+     -4.264
+    ]
+   },
+   {
+    "id": "jack-storefront",
+    "name": "name.jack.storefront",
+    "at": [
+     -1.3,
+     1.46,
+     -4.264
+    ]
+   },
+   {
+    "id": "jack-platen",
+    "name": "name.jack.platen",
+    "at": [
+     -0.28,
+     1.46,
+     -4.264
+    ]
+   },
+   {
+    "id": "jack-belt",
+    "name": "name.jack.belt",
+    "at": [
+     0.72,
+     1.46,
+     -4.264
+    ]
+   },
+   {
+    "id": "jack-lamp",
+    "name": "name.jack.lamp",
+    "at": [
+     1.62,
+     1.46,
+     -4.264
+    ]
+   }
+  ],
+  "start": "jack-storefront"
+ },
+ "runner": {
+  "id": "fetch",
+  "lane": {
+   "points": [
+    [
+     -2.9,
+     2.78
+    ],
+    [
+     1.16,
+     2.78
+    ],
+    [
+     1.16,
+     0.7
+    ],
+    [
+     2.2,
+     0.7
+    ]
+   ],
+   "endInset": [
+    0.6,
+    0.3
+   ]
+  },
+  "reach": 1.1,
+  "stands": {
+   "feed": [
+    -2.2,
+    2.78
+   ],
+   "phone": [
+    1.16,
+    1.9
+   ],
+   "stack": [
+    1.16,
+    1.75
+   ],
+   "tray": [
+    2.2,
+    0.7
+   ],
+   "pad": [
+    -2.9,
+    2.78
+   ]
+  },
+  "start": 0.15885943613584474,
+  "carrying": "crate-4",
+  "fumbleAt": 0.1913532840022658,
+  "fumbleHeading": -1.5707963267948966,
+  "offerHeading": 0,
+  "toss": {
+   "linvel": [
+    0.08,
+    1.8,
+    -2.5
+   ],
+   "angvel": [
+    -5,
+    0,
+    0
+   ]
+  },
+  "outward": [
+   0,
+   1.6,
+   14
+  ],
+  "rounds": {
+   "stack": [
+    2.21,
+    1.75
+   ],
+   "stackRadius": 0.55,
+   "pad": [
+    -3.91,
+    2.68
+   ],
+   "padRadius": 0.45,
+   "mouth": "belt",
+   "inPlay": [
+    "belt",
+    "dock"
+   ],
+   "cap": 3,
+   "every": 5,
+   "feedWhen": [
+    {
+     "target": "belt",
+     "field": "running",
+     "is": true
+    },
+    {
+     "target": "belt",
+     "field": "direction",
+     "is": "forward"
+    }
+   ]
+  },
+  "attract": {
+   "tray": "platen",
+   "phone": [
+    0.2,
+    0.36,
+    1.9
+   ],
+   "jack": "jack-platen",
+   "say": "attract.text.make-it-blue",
+   "words": "blue"
+  }
+ },
+ "crewScale": 1.5,
+ "projects": [
+  {
+   "crate": "crate-1",
+   "project": "ledger",
+   "lid": "crate-1-lid",
+   "plate": "crate-1-plate",
+   "card": "crate-1-card",
+   "holds": "ledger-board"
+  },
+  {
+   "crate": "crate-2",
+   "project": "reports",
+   "lid": "crate-2-lid",
+   "plate": "crate-2-plate",
+   "card": "crate-2-card",
+   "holds": "report-press",
+   "thing": {
+    "height": 0.68,
+    "depth": 0.5
+   }
+  },
+  {
+   "crate": "crate-3",
+   "project": "t-components",
+   "lid": "crate-3-lid",
+   "plate": "crate-3-plate",
+   "card": "crate-3-card",
+   "holds": "paint-dial"
+  },
+  {
+   "crate": "crate-4",
+   "project": "artificer",
+   "lid": "crate-4-lid",
+   "plate": "crate-4-plate",
+   "card": "crate-4-card"
+  },
+  {
+   "crate": "crate-spare-1",
+   "project": "support-desk",
+   "lid": "crate-spare-1-lid",
+   "plate": "crate-spare-1-plate",
+   "card": "crate-spare-1-card"
+  },
+  {
+   "crate": "crate-spare-2",
+   "project": "clean-green",
+   "lid": "crate-spare-2-lid",
+   "plate": "crate-spare-2-plate",
+   "card": "crate-spare-2-card"
+  }
+ ],
+ "keep": [
+  {
+   "target": "report-press",
+   "field": "report"
+  },
+  {
+   "target": "report-press",
+   "field": "drawer"
+  }
+ ],
+ "mouths": [
+  {
+   "id": "belt",
+   "machine": "belt",
+   "station": "line",
+   "c": [
+    -0.9000000000000004,
+    2,
+    4
+   ],
+   "half": [
+    5,
+    1.5,
+    0.52
+   ],
+   "drop": [
+    -2.2,
+    0.5,
+    3.78
+   ]
+  },
+  {
+   "id": "dock",
+   "machine": "dock",
+   "station": "line",
+   "c": [
+    5.033074666825723,
+    1.3,
+    3.852134513162385
+   ],
+   "half": [
+    0.933074666825723,
+    1.3,
+    0.6078654868376152
+   ],
+   "drop": [
+    4.42,
+    0.48272882749502577,
+    4
+   ]
+  },
+  {
+   "id": "platen",
+   "machine": "platen",
+   "station": "patchlamp",
+   "c": [
+    3.19,
+    1.62,
+    0.7
+   ],
+   "half": [
+    0.55,
+    1,
+    0.55
+   ],
+   "drop": [
+    3.19,
+    0.62,
+    0.7
+   ]
+  },
+  {
+   "id": "peg-laravel",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -8.6436,
+    3.6235,
+    -4.563
+   ],
+   "half": [
+    0.2496,
+    0.6445,
+    0.3
+   ],
+   "drop": [
+    -8.6436,
+    3.0490000000000004,
+    -4.813
+   ]
+  },
+  {
+   "id": "peg-vue",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -6.95,
+    3.703,
+    -4.518
+   ],
+   "half": [
+    0.1693,
+    0.6549999999999999,
+    0.3
+   ],
+   "drop": [
+    -6.95,
+    3.1180000000000003,
+    -4.768
+   ]
+  },
+  {
+   "id": "peg-php",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -5.5805,
+    3.698,
+    -4.538
+   ],
+   "half": [
+    0.4315,
+    0.6629999999999999,
+    0.3
+   ],
+   "drop": [
+    -5.5805,
+    3.1050000000000004,
+    -4.788
+   ]
+  },
+  {
+   "id": "peg-python",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -8.6475,
+    1.7661,
+    -4.553
+   ],
+   "half": [
+    0.2615,
+    0.6011,
+    0.3
+   ],
+   "drop": [
+    -8.6475,
+    1.235,
+    -4.803
+   ]
+  },
+  {
+   "id": "peg-rust",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -7.01,
+    1.878,
+    -4.538
+   ],
+   "half": [
+    0.6799999999999999,
+    0.15800000000000003,
+    0.3
+   ],
+   "drop": [
+    -7.01,
+    1.268,
+    -4.788
+   ]
+  },
+  {
+   "id": "peg-sql",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -5.472,
+    1.774,
+    -4.559
+   ],
+   "half": [
+    0.36000000000000004,
+    0.57,
+    0.3
+   ],
+   "drop": [
+    -5.472,
+    1.274,
+    -4.809
+   ]
+  },
+  {
+   "id": "peg-flutter",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -8.7305,
+    5.068,
+    -4.56
+   ],
+   "half": [
+    0.6194999999999999,
+    0.22500000000000003,
+    0.3
+   ],
+   "drop": [
+    -8.7305,
+    4.5184999999999995,
+    -4.81
+   ]
+  },
+  {
+   "id": "peg-claude-code",
+   "machine": "toolwall",
+   "station": "tools",
+   "c": [
+    -6.866,
+    5.4136,
+    -4.4768
+   ],
+   "half": [
+    0.6659999999999999,
+    0.2936,
+    0.3
+   ],
+   "drop": [
+    -6.866,
+    4.8176,
+    -4.7268
+   ]
+  },
+  {
+   "id": "opening-stand",
+   "machine": "opening-stand",
+   "station": "line",
+   "c": [
+    -0.6,
+    1.1,
+    0.5
+   ],
+   "half": [
+    0.78,
+    0.55,
+    0.72
+   ],
+   "drop": [
+    -0.6,
+    0.5,
+    0.5
+   ]
+  }
+ ],
+ "units": [
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]",
+  "[function/1]"
+ ],
+ "openingStand": {
+  "unit": "opening-stand",
+  "mouth": "opening-stand",
+  "things": "fixed"
+ }
+}
