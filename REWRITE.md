@@ -3243,6 +3243,36 @@ merged).**
   side of the gap, and on the default bench through the phone. It is seen
   only.
 
+**17. Room in the loading budget (2026-12-01; plan B1, merged).**
+
+- **Why.** The page may fetch 2,200,000 bytes on the wire before the bench
+  takes input (§ E7; Taylor's number). After the day's merges it stood at
+  2,198,670. He keeps the limit: "exhaust optimizations that preserve the
+  visual and interactive experience before considering relaxing".
+- **The account.** `node scripts/budget.ts --list`, after a build, prints
+  the row file by file at wire size and by group, and with
+  `WORKSHOP_SOURCEMAPS=1` what is carried twice. On 2026-12-01: the physics
+  engine's wasm 1,175,669 (over half); the workshop's own code 584,740 in
+  54 chunks; the 3D library 149,017; the bake table 130,071; fonts 78,616.
+- **Found, with nothing a visitor sees or does changed: 21,116 bytes.**
+  The engine's wasm is linked without a second list of its 902 exports
+  (`integrations/wasm-glue.ts`, client builds only; the wasm, its imports,
+  the helper that starts it and the moment it starts are the same; it
+  steps aside to Vite's own glue when it does not know the shape). The
+  catalogue's fallbacks from before the kit's registry, which never ran
+  and still made 29 stub chunks, are gone. The row is 2,177,554.
+- **Not free, so not done** (bytes on the wire): the `source` and `note`
+  fields of the content shipped to the browser, about 11,200; the whole
+  résumé in the stage bundle where only project titles are read, 6,767;
+  the label painter's worker repeating the painter's code, 6,848; comments
+  in shader strings, about 4,500; smaller ones.
+- **For Taylor, a question about counting, not a saving.** The check counts
+  64,744 bytes the page does not fetch before the bench is usable: the IBM
+  Plex fonts (44,036; fetched only when the reading view opens), the
+  sound's code (15,644; fetched in idle time), two debugging chunks (5,064;
+  behind query flags). The row is his; whether it counts conservatively, as
+  now, or what is fetched, is his to say.
+
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
 workstation and the larger workshop vision." Then: he chooses a

@@ -71,6 +71,13 @@ npm run test:browser   # playwright
 npm run perf           # frame-time session on the reference laptop (gates G1, G2, G5)
 ```
 
+`node scripts/budget.ts --list` (after a build) prints what the page's loading
+budget is made of, file by file at wire size. After any upgrade of Vite,
+Astro or the physics engine, run `tests/browser/home.spec.ts` and
+`smoke.spec.ts` on a build: `integrations/wasm-glue.ts` links the engine's
+wasm with one of Vite's own helpers, and steps aside when it does not know
+the shape.
+
 `npm run verify` before every commit that claims a milestone. It runs
 everything that needs no graphics card (`--only a,b`, `--skip a,b`,
 `--keep-going`).
@@ -145,7 +152,7 @@ src/workshop/
   shell/            boot, tiers, picture-to-stage handoff, fallback, saved state
 tests/              unit/, scenario/ (headless simulation), browser/ (Playwright)
 scripts/            verify and the checks it runs; capture and perf tools
-integrations/       local Astro integrations: CNAME into the output, dev-only pages, legacy passthrough (temporary)
+integrations/       local Astro integrations: CNAME into the output, dev-only pages, legacy passthrough (temporary), the bake table, the physics engine's wasm glue
 legal-reference/    the approved text of record for the four compliance pages (byte-exact)
 reference/          the pictures Taylor has approved: g1/ is the standard for the look, p2-room/ the room round the bench (never regenerated)
 legacy/             the old plain-HTML site, kept for migration; /resume/ and /ai/ are served from it until P3
