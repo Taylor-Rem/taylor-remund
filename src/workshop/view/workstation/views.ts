@@ -75,8 +75,10 @@ export function ringedRows(payments: readonly { readonly tier: number; readonly 
   const rings = payments.some((p) => p.general);
   return EARMARK.map((_, r) => rings && payments.some((p) => !p.general && p.tier === r));
 }
-/** Until the fixture's view says (the default arrangement's). */
-const DEFAULT_LOOKS = tokenLooks(TIERS.map((tier) => ({ tier, general: LEDGER_MIX.general.includes(tier) })));
+/** Until the fixture's view says (the default arrangement's; again after a reset, so a reset page draws what a fresh one does). */
+const DEFAULT_PAYMENTS = TIERS.map((tier) => ({ tier, general: LEDGER_MIX.general.includes(tier) }));
+const DEFAULT_LOOKS = tokenLooks(DEFAULT_PAYMENTS);
+const DEFAULT_ROWS = ringedRows(DEFAULT_PAYMENTS);
 /** Show a token piece's nodes for `look` (its coin, its ring), on a realised token (`find` its node by name). */
 function lookTo(find: (name: string) => Object3D | null, look: TokenLook): void {
   for (let t = 0; t < 3; t++) showNode(find(`coin-${t}`), t === look.tier);
@@ -423,7 +425,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
     const rims = Array.from({ length: LEDGER_MONTHS }, (_, m) => EARMARK.map((_, r) => fobj.getObjectByName(`ledger-m${m}-rim-${r}`) ?? null));
     /** How each token is drawn: as the fixture's view last said (it says while it is out). */
     let looks: TokenLook[] = DEFAULT_LOOKS;
-    let rows: boolean[] = EARMARK.map(() => false);
+    let rows: boolean[] = DEFAULT_ROWS;
     const show = sh.show;
     /** What is drawn (for the tests: a fresh page's and a reset page's must be the same). */
     root.userData['drawn'] = () => ({
@@ -460,6 +462,10 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         const fx = v.fixture?.kind === 'ledger-fixture' ? v.fixture : null;
         const snap = sh.snap;
         // (plan L7) earmarked and general money, as the simulation says
+        if (frame.events.some((e) => e.type === 'reset')) {
+          looks = DEFAULT_LOOKS;
+          rows = DEFAULT_ROWS;
+        }
         if (fx) {
           looks = tokenLooks(fx.payments);
           rows = ringedRows(fx.payments);
