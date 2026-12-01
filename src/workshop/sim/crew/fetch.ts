@@ -186,8 +186,11 @@ export const FETCH_TUNING = {
    * No faster than its hand goes (`handSpeed`), and it holds the turn until the crate is up. Clear again, it comes down.
    */
   liftClear: 0.04,
-  /** ...and on a run it looks this far ahead (seconds of the run at its speed now) for what the crate would meet. */
-  liftAhead: 0.3,
+  /**
+   * ...and on a run it looks this far ahead (seconds of the run at its speed now) for what the crate would meet: (fix round
+   * 2) more than the eased lift takes to bring a crate clear over a part at the ceiling (0.45 s; over the stack's large crate 0.17 s).
+   */
+  liftAhead: 0.5,
   /**
    * (Fix round 1) ...but never higher than this over the carry pose (units, at P1 size; 0.93 on the bench). Measured against
    * the tallest the scenes stand the stack (two high, `stackMax` 2: the large crate and the middle one, top 1.40 on the
@@ -197,17 +200,20 @@ export const FETCH_TUNING = {
    */
   liftMax: 0.62,
   /**
-   * (Fix round 2) The lift slows to a stop at no more than this part of the bench's gravity (0.8 × 9.81 = 7.85 units/s²),
-   * so what rides on the crate in its hands stays on it (a stop harder than gravity throws it up). It may start as fast as
-   * its hand goes (`handSpeed`): measured on the bench, 0.23 (a middle crate over the stack's large one) takes 0.24 s,
-   * the whole `liftMax` 0.49 s. Going down it eases the same way.
+   * (Fix round 2) With a load riding on the crate in its hands, the lift slows to a stop at no more than this part of the
+   * bench's gravity (0.8 × 9.81 = 7.85 units/s²), so the load stays on it (a stop harder than gravity throws it up); never faster than its hand goes (`handSpeed`). With `liftRise`, on the fixed step: 0.23 (a middle
+   * crate over the stack's large one) takes 0.28 s, clear of that crate's top after 0.17 s; the whole `liftMax` 0.57 s,
+   * clear of what it is for after 0.45 s. With nothing riding on its crate it lifts as fast as its hand goes (0.23 in
+   * 0.04 s, `liftMax` in 0.16 s), starting and stopping in a step: there is nothing there to throw.
    */
   liftBrake: 0.8,
+  /** (Fix round 2) ...and gathers speed at no more than this part of gravity (a kick from under bounces what rides on it). */
+  liftRise: 2,
   /**
    * (Fix round 1, 2) A turn waits for the lift at most this long (seconds), then turns anyway: more than the whole
-   * `liftMax` takes (0.49 s on the bench), so a lift within the ceiling is always up before the wait runs out.
+   * `liftMax` takes eased (0.57 s on the bench), so a lift within the ceiling is always up before the wait runs out.
    */
-  liftWait: 0.55,
+  liftWait: 0.6,
 } as const;
 
 export type { FetchState } from '../types.ts';
@@ -618,11 +624,15 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
     if (inCarry()) {
       // plan L5: the crate in its hands never swings into a part standing on the bench: the turn waits while the
       // crate goes up over it (`liftFor`, at the grip), and goes on once it is clear
-      // (fix round 2) a new turn, or a new crate, starts its own wait
-      if (yaw !== turnFor || carrying !== turnWith) [turnHeld, turnFor, turnWith] = [0, yaw, carrying];
+      // (fix round 2) a new turn (asked for another way, by more than a few degrees: a corner's way creeps every step and
+      // is the same turn), or a new crate, starts its own wait
+      if (!(Math.abs(wrap(yaw - turnFor)) < 0.1) || carrying !== turnWith) [turnHeld, turnFor, turnWith] = [0, yaw, carrying];
+      else turnFor = yaw;
       swingTo = yaw;
       const y = T.handHeight + carryLift;
-      if (crateMeets(x, z, next, y) && !crateMeets(x, z, heading, y)) {
+      // (fix round 2: whether or not it reads as touching already where it is; the eased lift is slower to come up, and
+      // the wait is bounded by `liftWait` and by `liftMax`, so nothing stalls it for long)
+      if (crateMeets(x, z, next, y)) {
         // (fix round 1) never for ever: past `liftWait` it turns anyway
         if (turnHeld < steps(T.liftWait)) {
           turnHeld++;
@@ -777,6 +787,14 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
     const c0 = carriedAt(x, z, heading, T.handHeight + carryLift);
     return standing().filter((f) => liftOver(f) <= T.liftMax && !(gapAcross(c0, f) < 0 && f.lo >= c0.hi - T.liftClear));
   }
+  /**
+   * (Fix round 2) Is anything riding on the crate in its hands (a free part across it with its bottom within `liftClear`
+   * of its top: its load)? Then its lift eases (`liftBrake`, `liftRise`), so the load is not thrown.
+   */
+  function touchingCrate(): boolean {
+    const c = carriedAt(x, z, heading, T.handHeight + carryLift);
+    return standing().some((f) => gapAcross(c, f) < 0 && Math.abs(f.lo - c.hi) < T.liftClear);
+  }
   const crateMeets = (px: number, pz: number, h: number, y: number): boolean => {
     const c = carriedAt(px, pz, h, y);
     return inTheWay().some((f) => meet(c, f));
@@ -798,14 +816,14 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       at0.push([x, z, Math.abs(d) <= max ? swingTo : heading + Math.sign(d) * max]);
     }
     if (state === 'roll' && Math.abs(v) > 0.01) {
-      for (let i = 1; i <= 6; i++) {
-        const sv = onPath(s + v * (T.liftAhead * i) / 6);
+      for (let i = 1; i <= 10; i++) {
+        const sv = onPath(s + v * (T.liftAhead * i) / 10);
         const [px, pz] = at(sv);
         at0.push([px, pz, v > 0 ? pathYaw(sv) : pathYaw(sv) + Math.PI]);
       }
     }
     // (fix round 2) rolling or skidding up to a set-down within `liftAhead`: the turn it will make there to the seat, so the
-    // eased lift is up when it turns (it takes 0.49 s to the ceiling; the set-down's turn is 0.3 s)
+    // eased lift is up when it turns (it takes 0.57 s to the ceiling; the set-down's turn is 0.3 s)
     const seat = placeAt ?? drop();
     if (state === 'place' && seat) {
       // (and in the set-down's own turn, before it reaches out: from the step it arrives, before the turn is asked for)
@@ -2322,16 +2340,25 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       // plan L5: in the carry pose, the crate goes up over what it would meet (no faster than the hand), and back down
       if (!carrying) [carryLift, liftV] = [0, 0];
       else if (!grip && inCarry()) {
-        // (fix round 2) eased: as fast as the hand to start, slowing to a stop at no more than `liftBrake` of gravity
+        // (fix round 2) with a load on its crate, eased: gathering speed at no more than `liftRise` of gravity and slowing
+        // to a stop at no more than `liftBrake`; with nothing riding on it, as fast as the hand goes (it starts and stops
+        // in a step: nothing there to throw)
         const want = liftFor();
-        const brake = T.liftBrake * Math.abs(ctx.scene.gravity);
+        const g = Math.abs(ctx.scene.gravity);
+        const handFast = (T.handSpeed / 1.5) * HZ;
+        const eased = touchingCrate();
+        const brake = eased ? T.liftBrake * g : handFast;
         const dh = want - carryLift;
         // (the speed from which one more step and then `brake` stops it exactly at `want`, on the fixed step)
         const ad = brake / HZ;
         const vWant = Math.sign(dh) * Math.min(T.handSpeed / 1.5, Math.sqrt(2 * brake * Math.abs(dh) + (ad * ad) / 4) - ad / 2);
-        // up as fast as it likes (a push from under is harmless to what rides on it); every change downward (slowing a rise,
-        // starting or quickening a fall) no faster than `brake`, so nothing on the crate is ever left behind by it
-        liftV = vWant >= liftV ? vWant : liftV - Math.min(ad, liftV - vWant);
+        // every change upward (starting a rise, slowing a fall) at most `liftRise` of gravity, so it does not kick what rides
+        // on it into a bounce; every change downward (slowing a rise, starting or quickening a fall) at most `liftBrake`, so
+        // nothing on it is ever left behind
+        const au = (eased ? T.liftRise * g : handFast) / HZ;
+        liftV = vWant >= liftV ? liftV + Math.min(au, vWant - liftV) : liftV - Math.min(ad, liftV - vWant);
+        // (never past where it is going in a step: unloaded it stops there in the step; loaded, its speed there is a hair)
+        if (Math.sign(liftV) === Math.sign(dh) && Math.abs(liftV) / HZ > Math.abs(dh)) liftV = dh * HZ;
         carryLift += liftV / HZ;
         if (Math.abs(want - carryLift) < 1e-4 && Math.abs(liftV) <= brake / HZ) [carryLift, liftV] = [want, 0];
         carryLift = Math.min(T.liftMax, Math.max(0, carryLift));

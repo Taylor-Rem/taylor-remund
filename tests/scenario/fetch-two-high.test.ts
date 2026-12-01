@@ -48,7 +48,6 @@ async function twoHigh(liftMax?: number): Promise<{ tookTop: boolean; back: Back
       t.run(1);
       const f = w.crew('fetch')!;
       for (const id of carriedMeets(w)) touches.push(`${(w.step / HZ).toFixed(2)} ${f.carrying} in ${id}`);
-      if (process.env.TH_TRACE && w.step > 1925 && w.step < 2015 && f.carrying) process.stderr.write(`T ${w.step} ${f.state} st=${f.stateTime.toFixed(2)} s=${f.x.toFixed(2)},${f.z.toFixed(2)} hd=${((f.heading * 180) / Math.PI).toFixed(0)} cy=${w.motion(f.carrying)!.pose.p.map((v) => v.toFixed(2))} meets=${carriedMeets(w).join(',')}\n`);
       if (f.carrying && f.carrying !== was) {
         const l = w.part(f.carrying)!.location;
         const fromStack = l.at === 'rest' && Math.hypot(l.pose.p[0] - SX, l.pose.p[2] - SZ) <= 0.6;
