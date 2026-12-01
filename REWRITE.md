@@ -3010,14 +3010,68 @@ evening; plans L2 and L3, merged).**
   against the catch over hundreds of points; about 1,500 releases each
   followed in the same step by an undo, the lever, eject, reset or the
   Button, with no token lost and no cup holding two.
-- **Open.** Fetch stands in front of the trays (plan L4 moves the machine
-  against the belt; the pictures go to Taylor first). The words: the eleven
+- **Open.** Fetch stood in front of the trays (answered by plan L4: part
+  12). The words: the eleven
   provisional names and slips, and fifteen destinations the keyboard list
   calls "Workstation 1" to "Workstation 15". The tiers question (§ F3). A
   slip pops at the Button's card stick, far from the machine. A wrong cup
   is not marked, only its month. Docked, the bench drew 194 calls a frame
   against a figure of 180 when last counted. In a browser, the Button's
   rung in the middle of a deal and "undo that" by text are not tested.
+
+**12. The workstation against the belt, built (2026-12-01; plan L4,
+merged; development only).**
+
+- **His word.** "I agree with the proposed workstation placement against
+  the conveyor, with Fetch passing behind it. Feel free to experiment with
+  the phone's placement and show me how everything fits in the updated
+  opening view." (2026-11-30.)
+- **What `withWorkstation(scene)` now gives** (still off; `?work=1` on a
+  development server). The machine 3.13 toward the visitor, its base's
+  front 0.02 behind the belt's far rail. Fetch's tape from the pad back
+  along the machine's left end, along behind it at z 1.23, and round to the
+  platen's tray: he never passes between the machine and the visitor. No
+  opening stand: a crate opens by docking. The phone behind his tape by the
+  platen's left foot, at (1.95, -0.15): seen whole over the machine, and in
+  the close view it stands behind the trays reading its line. The stack
+  behind the bed at (0.3, 0.18).
+- **The bench is built from one value of places** (`BenchPlaces`): the
+  default bench's is `AT` and comes out value for value as before (a test
+  holds it to a recording taken from `main`); the workstation's is
+  `workPlaces()`. Every unit that reads a place reads that value.
+- **Eject hands the crate back.** The machine's front is the belt, so
+  nothing is set down there. An ejected crate comes up the well and stands
+  on the collar, where it waits for the hand. A crate docks only by a
+  visitor's placing of that crate: never by the eject's own rest, an undo's
+  or a reset's restore, the crew or the system. A crate the chuck does not
+  take stays where it was put, with its slip. A second crate let go on an
+  occupied chuck, and what the funnel does not take, are set down on the
+  open bench right of the machine, at (3.15, 2.0).
+- **Three values are still his** and are each one line: the UNDO lever
+  0.28 back in this scene only (`UNDO_BACK`; without it Fetch cannot pass:
+  the gap is 1.11 and he needs 1.38; the other way is a machine at most
+  1.17 deep), the phone's place (`PHONE`; not the place on sheet 21, which
+  is beyond his reach from the tape as built), the stack's place (`STACK`).
+- **Known, and held by tests so a fix is seen.** (1) Made to take from the
+  stack, Fetch drags the ledger's crate off it with the crate in his hands;
+  on the default bench the same sweep happens when he carries a crate back
+  to the stack, after a visitor has moved the pad's spare crate once. It is
+  in how he turns about with a crate in his hands (`crew/fetch.ts`), in the
+  shipped bench too, and is a plan of its own. Six stack places were tried
+  on this tape and none is clean. (2) A crate let go over the collar while
+  the visitor's next action begins before it rests is not docked: it waits,
+  silently, and a hand docks it by setting it there again (§ E5 D2 hands
+  the rest to the newer action). (3) With the pad emptied by a visitor and
+  Fetch dry, Revert's heal sends a crate waiting on the collar home by the
+  chute after about 77 seconds still; with the pad untouched nobody moves
+  it. Whether a waiting crate should be tidied away is Taylor's to say.
+- **Seen in the pictures and not yet right.** At phone width the opening
+  view cuts the headstock at the frame's left edge. Fetch at the belt's
+  feed stands in front of part of the UNDO plate, and he hides the phone
+  while he taps it. The ledger's crate is the lower one of the stack, and
+  taking it tosses the upper one to the back. Crates riding the belt pass
+  in front of the apron's handwheel and lever. A second crate set aside
+  jumps to its place with no flight drawn.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the

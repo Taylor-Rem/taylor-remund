@@ -103,8 +103,15 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
   build shows it, and its views (`view/workstation/`) come by a
   development-only import, so nothing of it ships. Its names and slips in
   `src/content/world.json` are provisional (`REWRITE.md` § G, the
-  direction, parts 7, 10 and 11). A second fixture is a new file against
+  direction, parts 7, 10, 11 and 12). A second fixture is a new file against
   `sim/machines/shared/fixture.ts`.
+- With the workstation the bench has another layout: the machine stands
+  against the belt, Fetch's tape runs behind it, there is no opening stand,
+  and an ejected crate waits on the machine's collar. The bench is built
+  from one value of places (`BenchPlaces`, `sim/scenes/bench.ts`): the
+  default's is `AT`, the workstation's is `workPlaces()`. The default scene
+  is held value for value by `tests/unit/sim/bench-scene-unchanged.test.ts`;
+  if it fails, the shipped bench has changed.
 - A crew member can arrive after the bench is usable (`shell/late.ts`,
   `view/late/`, `World.join`; `REWRITE.md` § E6 step 5). Pitch is the only
   one and is off (`PITCH_ON` false): `?pitch=1` switches him on in
