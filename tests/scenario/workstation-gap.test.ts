@@ -271,7 +271,7 @@ describe('Fetch set down right of the machine', () => {
     expect(r.back).toBeLessThan(8);
     expect(r.moved, 'he left the spot').toBeGreaterThan(1);
   }, 120_000);
-  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, he is back at work within 12 s from every spot (but where he rides the line)', async () => {
+  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, he is back at work within 12 s from every spot (20 s where he rides the line)', async () => {
     const worst: string[] = [];
     const rides: string[] = [];
     for (const scene of [WS, FULL_BENCH]) {
@@ -285,15 +285,17 @@ describe('Fetch set down right of the machine', () => {
           // line out and was thrown home by the chute (on the belt: R2, by design; the time of the ride)
           row += r.rode ? 'b' : r.back >= 0 ? (r.back < 6 ? '.' : r.back < 12 ? 'o' : 's') : r.state === 'return' ? 'X' : '?';
           const said = `${scene.id} (${x.toFixed(1)}, ${z.toFixed(1)}): ${JSON.stringify(r)}`;
+          // (a ride is left out of the 12 s bound, not out of coming back: within 20 s, the slowest 15.2 s by the belt, the
+          // dock and the chute)
           if (r.rode) rides.push(said);
-          else if (r.back < 0 || r.back >= 12) worst.push(said);
+          if (r.rode ? r.back < 0 || r.back >= 20 : r.back < 0 || r.back >= 12) worst.push(said);
           if (!r.rode) slow = Math.max(slow, r.back);
         }
         rows.push(row);
       }
       process.stderr.write(`\n${scene.id}, Fetch set down at x -3.6 to 5.4 by 0.3 (left to right), z 3.3 to 0.9 (front to back), the slowest back ${slow.toFixed(2)} s:\n${rows.join('\n')}\n`);
     }
-    process.stderr.write(`\nrode the line (not counted): ${JSON.stringify(rides)}\n`);
+    process.stderr.write(`\nrode the line (back within 20 s, not 12): ${JSON.stringify(rides)}\n`);
     expect(worst).toEqual([]);
   }, 30 * 60_000);
 });

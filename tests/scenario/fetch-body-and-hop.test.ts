@@ -4,7 +4,8 @@
 // every state of his unit but `held` his body is his own (mode `crew`) and only then, whatever the hand, the Button's
 // rungs, UNDO or "Reset the workshop" do while he is thrown, held, lying or getting up. The Lifecycle checks: a rung
 // that begins in each of his states after a throw; a rung, an UNDO and a reset while he is in the air; the hop
-// interrupted by a grab, a rung and a reset; the hop asked for twice.
+// interrupted by a grab, a rung and a reset; the hop asked for twice. (Review 7: with `takeBody`'s refusal during a rung
+// taken out, the seven tests of the Button after a throw here and in workstation-gap.test.ts fail: it is the one guard.)
 import { describe, expect, test } from 'vitest';
 import { FULL_BENCH } from './line-helpers.ts';
 import { wsWorld } from './workstation-helpers.ts';

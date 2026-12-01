@@ -892,7 +892,8 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
    * grab) and takes it back only here: at its put-down, its hop and its jets (`held` to `shrug`, `return` or `jetpack`).
    * Never while a Button rung plays: the rung's end puts back every body's mode as it was at the press, so a body taken
    * during the rung is loose again while its unit works on (found by plan L4's soak, `gap-31`). During a rung it waits
-   * in `held`; the rung's end hands it its body where it was at the press, and it comes down again.
+   * in `held`; the rung's end hands it its body where it was at the press, and it comes down again. Every caller acts on
+   * the answer (refused, it stays `held`), so this refusal is the guard (fetch-body-and-hop.test.ts fails without it).
    */
   const takeBody = (): boolean => !ctx.bracketed && ctx.attach(spec.id, spec.id);
 
@@ -1638,7 +1639,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
    * it, and this step already moves it on along the plan (no step standing still at the handover).
    */
   function startJet(p: Pose, v0: Vec3, w0: Vec3): void {
-    takeBody(); // out of physics: a scripted path from here (never carried by physics while it flies)
+    if (!takeBody()) return; // out of physics: a scripted path from here (never carried by physics while it flies)
     letGo([0, 0, 0], [0, 0, 0], null); // (a crate in its hands falls by itself, and comes back by the edge's ordinary law)
     const landS = freeLanding(p.p[0], p.p[2]);
     const [lx, lz] = at(landS);
@@ -1785,7 +1786,10 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       heldLastQ = null;
       edgeStill = 0;
       if (on) {
-        if (state === 'held') return; // cannot happen: the Button refuses presses while anything is held
+        // thrown (not in the hand: the Button refuses presses while the hand holds anything), it is `held` with its body
+        // loose: it is not frozen; it waits in `held` (`takeBody` refuses its body during the rung), and the rung's end puts
+        // its body back where it was at the press, to come down again (plan L8)
+        if (state === 'held') return;
         if (stilled) {
           // (cannot happen either: the world wakes a still bench before it hands it the press)
           stilled = false;
@@ -1955,8 +1959,9 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
         heldLast = mode === 'free' && pNow ? pNow.p : null;
         heldLastQ = mode === 'free' && pNow ? pNow.q : null;
         if (ctx.part(spec.id)?.location.at === 'shipped') shipped = true;
-        // put down: once it has come to rest, it rights itself and hurries back to its lane (plan L8: not while a rung plays)
-        if (mode === 'free' && !ctx.bracketed && (ctx.settled(spec.id) || slowFor >= steps(T.stuckAfter))) {
+        // put down: once it has come to rest, it rights itself and hurries back to its lane (plan L8: not while a rung plays:
+        // `takeBody` refuses, here and in `startHop`, and it waits in `held`)
+        if (mode === 'free' && (ctx.settled(spec.id) || slowFor >= steps(T.stuckAfter))) {
           slowFor = 0;
           const p = ctx.pose(spec.id);
           // R4: where it came down it cannot stand (up on a crate, the stack or the tray; against a body): it hops
@@ -1965,13 +1970,13 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
             startHop(p);
             return;
           }
+          if (!takeBody()) return;
           const tipped = !!p && upOf(p.q) < 0.9;
           if (p) {
             x = p.p[0];
             z = p.p[2];
             heading = yawOf(p.q);
           }
-          takeBody();
           ctx.drive(spec.id, bodyPose(), true);
           s = nearest(x, z);
           // shipped and thrown home, on its back or side, or thrown hard: it shakes itself off first (R2, R4)
