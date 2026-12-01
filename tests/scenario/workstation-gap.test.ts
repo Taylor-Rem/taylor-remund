@@ -238,19 +238,22 @@ describe('the crate in his hands at the corners either side of the gap', () => {
  * Plan L8 cured it: shut in, he shows the visitor his hands up for `shutInFor` (1.5 s) and hops back on his jets to the
  * nearest free point of his tape (crew/fetch.ts, `return`); asserted below, and by the map on every spot of both benches.
  */
-async function setDownAt(scene: SceneDesc, at: Vec3, seconds: number): Promise<{ state: string; moved: number; back: number }> {
+async function setDownAt(scene: SceneDesc, at: Vec3, seconds: number): Promise<{ state: string; moved: number; back: number; rode: boolean }> {
   const { w, t } = await wsWorld('gap-shut', scene);
   startPlay(w);
   setDown(w, (n) => void t.run(n), 'fetch', at);
   const p0 = w.motion('fetch')!.pose.p;
   let back = -1;
+  // (set down on the belt, he rides the line out through the dock and the chute throws him home: R2, by design)
+  let rode = false;
   for (let i = 0; i < steps(seconds); i++) {
     t.run(1);
+    if (w.mode('fetch') === 'machine' || w.mode('fetch') === 'gone') rode = true;
     const f = w.crew('fetch')!;
     if (back < 0 && w.mode('fetch') === 'crew' && !['return', 'shrug', 'jetpack', 'held'].includes(f.state)) back = i / HZ;
   }
   const f = w.crew('fetch')!;
-  const r = { state: f.state, moved: Math.hypot(f.x - p0[0], f.z - p0[2]), back };
+  const r = { state: f.state, moved: Math.hypot(f.x - p0[0], f.z - p0[2]), back, rode };
   w.dispose();
   return r;
 }
@@ -268,8 +271,9 @@ describe('Fetch set down right of the machine', () => {
     expect(r.back).toBeLessThan(8);
     expect(r.moved, 'he left the spot').toBeGreaterThan(1);
   }, 120_000);
-  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, he is back at work within 12 s from every spot', async () => {
+  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, he is back at work within 12 s from every spot (but where he rides the line)', async () => {
     const worst: string[] = [];
+    const rides: string[] = [];
     for (const scene of [WS, FULL_BENCH]) {
       const rows: string[] = [];
       let slow = 0;
@@ -277,15 +281,19 @@ describe('Fetch set down right of the machine', () => {
         let row = `z ${z.toFixed(1)} `;
         for (let x = -3.6; x <= 5.4 + 1e-9; x += 0.3) {
           const r = await setDownAt(scene, [x, 0, z], 20);
-          // . back at work within 6 s, o within 12 s, s within 20 s, X still in return (shut in), ? anything else
-          row += r.back >= 0 ? (r.back < 6 ? '.' : r.back < 12 ? 'o' : 's') : r.state === 'return' ? 'X' : '?';
-          if (r.back < 0 || r.back >= 12) worst.push(`${scene.id} (${x.toFixed(1)}, ${z.toFixed(1)}): ${JSON.stringify(r)}`);
-          slow = Math.max(slow, r.back);
+          // . back at work within 6 s, o within 12 s, s within 20 s, X still in return (shut in), ? anything else; b rode the
+          // line out and was thrown home by the chute (on the belt: R2, by design; the time of the ride)
+          row += r.rode ? 'b' : r.back >= 0 ? (r.back < 6 ? '.' : r.back < 12 ? 'o' : 's') : r.state === 'return' ? 'X' : '?';
+          const said = `${scene.id} (${x.toFixed(1)}, ${z.toFixed(1)}): ${JSON.stringify(r)}`;
+          if (r.rode) rides.push(said);
+          else if (r.back < 0 || r.back >= 12) worst.push(said);
+          if (!r.rode) slow = Math.max(slow, r.back);
         }
         rows.push(row);
       }
       process.stderr.write(`\n${scene.id}, Fetch set down at x -3.6 to 5.4 by 0.3 (left to right), z 3.3 to 0.9 (front to back), the slowest back ${slow.toFixed(2)} s:\n${rows.join('\n')}\n`);
     }
+    process.stderr.write(`\nrode the line (not counted): ${JSON.stringify(rides)}\n`);
     expect(worst).toEqual([]);
   }, 30 * 60_000);
 });
