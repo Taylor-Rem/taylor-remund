@@ -36,6 +36,10 @@ export default defineConfig({
     // ~55 requests fewer, with no measurable change in time to usable (shots/k2 in the K1 worktree).
     // Only these trees are grouped: the conventional pages' scripts are untouched.
     build: {
+      // `WORKSHOP_SOURCEMAPS=1`: source maps beside the scripts, unreferenced ('hidden': no comment is added, so the
+      // scripts are the same bytes), for `node scripts/budget.ts --list` to say which modules each chunk carries and
+      // which are carried more than once. Never in a build to deploy.
+      sourcemap: process.env['WORKSHOP_SOURCEMAPS'] === '1' ? 'hidden' : false,
       rolldownOptions: {
         output: {
           codeSplitting: {
