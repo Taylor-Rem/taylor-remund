@@ -13,6 +13,7 @@ import { describe, expect, test } from 'vitest';
 import { wsWorld, ws, fx, loc, placeOf, until, placeAt, cupPoint, bouncedPoint, toCup, toBounced, toFunnel, toBench, press, lever, runOut, allDown, W, CRATE, TOKENS, BOUNCED, CARRIAGE, WS_SCENE } from './workstation-helpers.ts';
 import { CRATE_EDGE } from '../../src/workshop/sim/parts.ts';
 import { FULL_BENCH } from './line-helpers.ts';
+import { onBelt } from './workstation-belt-helpers.ts';
 import { withWorkstation } from '../../src/workshop/sim/scenes/bench.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
 import { rng } from '../../src/workshop/sim/rng.ts';
@@ -106,15 +107,26 @@ async function soak(label: string, scene: SceneDesc, sessions: number, from: num
       const r = rng(`ws-soak-${s}`);
       const start = read(w);
       const lingering = new Map<string, number>();
+      // (plan L4, acceptance 8) crates the machine set down (an eject's on the collar, the funnel's rejects) and no hand has
+      // taken since: none of them is ever on the belt (only a visitor or Fetch puts a crate there)
+      const setByMachine = new Set<string>();
       const run = (n: number): void => {
         for (let i = 0; i < n; i++) {
           // (review 3 item 7) every repair that runs to its end, and (plan L3) every token that came home, counted
           for (const e of t.run(1)) {
             if (e.type === 'workstation.run' && e.phase === 'finished') SEEN.repairsFinished++;
             else if (e.type === 'ledger.homed') SEEN.homed++;
+            else if (e.type === 'workstation.undocked' && e.how === 'eject') setByMachine.add(e.crate);
+            else if (e.type === 'workstation.aside' && w.part(e.part)?.kind === 'crate') setByMachine.add(e.part);
+            else if (e.type === 'part.grabbed') setByMachine.delete(e.id);
+            else if (e.type === 'reset') setByMachine.clear();
           }
           SEEN.steps++;
           try {
+            for (const id of setByMachine) {
+              const p = w.motion(id)?.pose.p;
+              if (p && w.mode(id) === 'free' && onBelt(p[0], p[2]) && p[1] < 1.2) throw new Error(`session ${s} step ${w.step}: ${id}, set down by the machine, is on the belt at ${p.map((x) => x.toFixed(2))}`);
+            }
             invariants(w, s, lingering);
           } catch (e) {
             // WORK_SOAK_WHY=1: the tokens' and the dock's recent history, to read the failure

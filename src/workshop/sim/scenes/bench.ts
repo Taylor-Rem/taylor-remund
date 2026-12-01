@@ -1167,10 +1167,11 @@ export const WORKSTATION = {
   rail: { from: wsAt([-0.06, 1.27, -0.88]), to: wsAt([1.78, 1.27, -0.88]) },
   /**
    * The funnel over the screw's head: its catching volume (middle, radius, height); what it does not take is set down at
-   * `out` (plan L4, M7: never on the belt, never in Fetch's lane: on the open bench behind the machine's bed, between
-   * Fetch's tape and Revert's track, left of the stack, seen over the bed, where a hand picks it up).
+   * `out` (plan L4, M7: never on the belt, never in Fetch's lane: on the open bench right of the machine, in front of
+   * the platen, between the phone and t-components' crate, seen whole from the opening view at both widths, where a
+   * hand picks it up. Behind the bed, nearer, it would be half hidden and in the stack's way).
    */
-  funnel: { c: wsAt([0.02, 1.62, -0.9]), r: 0.19, h: 0.6, out: [0.55, 0, 0.05] as Vec3 },
+  funnel: { c: wsAt([0.02, 1.62, -0.9]), r: 0.19, h: 0.6, out: [3.2, 0, 1.85] as Vec3 },
   /** The carriage's stops: the bed's five tray places, headstock to tailstock (the sketch's ledger train is five trays: four months and the bounced cup's). */
   stops: 5,
   /** (Plan L3, H3) The ledger's cups and its bounced cup as mouths, so a hand can tap a held token into one (and the keys choose one): `ws-cup-<month>-<rank>`, `ws-bounced`. */
@@ -1185,38 +1186,55 @@ export const WORKSTATION = {
  *   Behind the machine Fetch needs 1.38 (his footprint, 0.69, either side of his tape); the lever's front (0.81) to the
  *   machine's back (1.92) is 1.11. Moved 0.28, the gap is 1.39; Revert's track still clears the lever's back by 0.64.
  *   (The other way out: a machine at most 1.17 deep, front to back; today 1.44 at the base, 1.28 at the headstock.)
- * - `PHONE`: where the phone stands (stage 1's b: at the right, by the platen, with Patchlamp's things), and the point
- *   of Fetch's tape he taps it from (1.02 from it; his reach 1.10).
- * - `STACK`: the crate stack, behind the machine's bed, and where he takes from it (0.88 away).
+ * - `PHONE`: where the phone stands (stage 1's b, by the platen, with Patchlamp's things), and the point of Fetch's tape
+ *   he taps it from (the top of his jog: 1.02 from it; his reach 1.10).
+ * - `STACK`: the crate stack, behind the machine's bed, and where he takes from it (1.05 away, as on the default bench).
+ * Stage 2 moved two of the lead's picks, measured with Fetch running (tests/scenario/workstation-belt-rounds.test.ts):
+ * - with his jog at x 1.91 (stage 1's) his body swept the stack at (1.4, 0.35) off its place on his way to the tray (the
+ *   ledger's crate pushed 0.5, to (0.95, 0.09)); and his last run, 0.29, was too short for him to come out of the corner
+ *   before the path's end (he turns no nearer an end than 0.23): he stood at the tray turned 43 degrees, his corner 0.19
+ *   into the platen's plinth. The jog is at 1.6: his last run is 0.6 and he arrives side-on.
+ * - the stack 1.1 left and 0.17 back, (0.3, 0.18): 1.05 off his back run and 1.3 off his jog, as the default bench keeps
+ *   it 1.05 off each of his runs. Nearer (0.35 to 0.7 from the left end of the bed, 0.88 off the run), the crate in his
+ *   hands swung over its top crate as he turned up the jog, and nudged it 0.17 a lap; at (0.7, 0.35) it knocked the stack
+ *   over. Here six attract laps and 400 seconds leave it where it is.
+ * - the phone 0.32 left and 0.05 back, (2.5, 1.5): from the jog at 1.6 stage 1's (2.82, 1.45) is out of his reach
+ *   (1.21); here his body clears it by 0.69 and he taps it from the top of the jog, where the run to the tray after the
+ *   tap is long enough for him to arrive side-on (from a stand lower on the jog he arrived turned, 0.17 into the plinth).
  */
 export const UNDO_BACK = 0.28;
-export const PHONE = { at: [2.82, 1.45] as const, stand: [1.91, 0.98] as const };
-export const STACK = { at: [1.4, 0.35] as const, stand: [1.4, 1.23] as const };
+export const PHONE = { at: [2.5, 1.5] as const, stand: [1.6, 1.15] as const };
+export const STACK = { at: [0.3, 0.18] as const, stand: [0.3, 1.23] as const };
 
 /**
  * Plan L4 (M1 to M3, M8): the workstation's places (`BenchPlaces`). Fetch's tape runs from the pad's stand right to a
  * corner left of the machine (its base's left end at -1.55: 0.70 off), back along x -2.25 to z 1.23, right along BEHIND
- * the machine (0.69 off its base, 0.70 off the lever) to x 1.91, back again to z 0.7 and right to the tray's stand at
- * the platen's left foot (the jog 0.69 off the plinth; its last 0.29 closer, as on the default bench). He feeds the belt
- * from the first corner's curve, so the feed is 0.25 left of the default's, at x -2.45 (1.02 from him); he starts there,
- * the point of his tape nearest the visitor, crate-4 in his hands. Nothing starts or comes home inside the machine or on
- * the belt: crate-4's start and t-components' crate (the first thing to pick up) are on the open bench right of the
- * machine, in front of the platen; the dock throws him back onto his tape.
+ * the machine (0.69 off its base, 0.70 off the lever) to x 1.6, back again to z 0.7 and right to the tray's stand at
+ * the platen's left foot (0.6: he arrives side-on, as on the default bench). He feeds the belt from the first corner's
+ * curve, so the feed is 0.25 left of the default's, at x -2.45 (1.02 from him); he starts there, the point of his tape
+ * nearest the visitor, crate-4 in his hands. Nothing starts or comes home inside the machine or on the belt: crate-4's
+ * start and t-components' crate (the first thing to pick up) are on the open bench right of the machine, in front of
+ * the platen; the dock throws him back onto his tape.
  */
 const WORK_FEED: readonly [number, number] = [-2.62, 2.77];
 export const WORK_PLACES: BenchPlaces = {
   undo: { c: [AT.undo.c[0], AT.undo.c[1], AT.undo.c[2] - UNDO_BACK], half: AT.undo.half },
   phone: { c: [PHONE.at[0], AT.phone.c[1], PHONE.at[1]], half: AT.phone.half },
   stack: STACK.at,
-  lane: { points: [[-2.9, 2.78], [-2.25, 2.78], [-2.25, 1.23], [1.91, 1.23], [1.91, 0.7], [2.2, 0.7]], endInset: AT.lane.endInset },
+  lane: { points: [[-2.9, 2.78], [-2.25, 2.78], [-2.25, 1.23], [1.6, 1.23], [1.6, 0.7], [2.2, 0.7]], endInset: AT.lane.endInset },
   stands: { feed: WORK_FEED, phone: PHONE.stand, stack: STACK.stand, tray: AT.stands.tray, pad: AT.stands.pad },
   home: [[-2.9, 2.78], [-2.25, 2.2], [-2.25, 1.65], [-1.6, 1.23]],
   beltFeed: -2.45,
   fetchStart: WORK_FEED,
-  fumbleAt: WORK_FEED,
-  fumble: AT.fumble,
+  // (attract mode's fumble: on the run back beside the machine, facing left as on the default bench, the toss less back
+  // and more up the bench: it rests at about (-3.15, 1.92), in front of the lever, 0.68 off his tape (clear of his
+  // footprint) and 0.90 from it (in his reach), 1.06 from the corner's curve. Measured: thrown as the default bench
+  // throws it, it rests at (-3.45, 0.82), out of his reach, and the lap stalls with OUT OF MY LANE.)
+  fumbleAt: [-2.25, 1.75],
+  fumble: { heading: AT.fumble.heading, linvel: [0.9, 1.8, -0.9], angvel: AT.fumble.angvel, offerHeading: AT.fumble.offerHeading },
   firstCrate: [3.75, 0.225, 2.3],
-  looseCrate: [3.25, 0.225, 1.9],
+  // (right of t-components' crate, clear of the platen's console; the funnel's rejects come out left of it, by the phone)
+  looseCrate: [4.3, 0.225, 1.75],
   // (Patch crosses the belt only left of the machine: where it gets off on the far side is clear of the machine's base)
   crossTo: WORKSTATION.base.c[0] - WORKSTATION.base.half[0] - 0.4,
 };
