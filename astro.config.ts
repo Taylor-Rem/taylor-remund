@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import bakeTable from './integrations/bake-table.ts';
+import wasmGlue from './integrations/wasm-glue.ts';
 import cname from './integrations/cname.ts';
 import devPages from './integrations/dev-pages.ts';
 
@@ -17,7 +18,7 @@ export default defineConfig({
   // byte (§ E8), so no HTML compression anywhere.
   compressHTML: false,
   devToolbar: { enabled: false },
-  integrations: [cname(), devPages(), bakeTable()],
+  integrations: [cname(), devPages(), bakeTable(), wasmGlue()],
   // Agent worktrees live under .claude/worktrees/ (git-ignored copies of the
   // project); the dev server must not watch or serve them.
   vite: {
