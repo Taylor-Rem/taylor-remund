@@ -96,11 +96,14 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
   centre (`sim/machines/opening-stand.ts`), not by a click or its latch.
   The stand is a placeholder for the project workstation
   (`REWRITE.md` § G, the direction).
-- The workstation exists in the simulation only, with the ledger as its
-  first fixture, behind `withWorkstation(scene)` (`sim/scenes/bench.ts`),
-  which is off: it is not drawn, and its names and slips in
+- The workstation, with the ledger as its first fixture, is behind
+  `withWorkstation(scene)` (`sim/scenes/bench.ts`), which is off. On a
+  development server `/dev/bench/?work=1` (and `/?work=1`) draws it and
+  lets it be played; the switch is inside `import.meta.env.DEV`, so no
+  build shows it, and its views (`view/workstation/`) come by a
+  development-only import, so nothing of it ships. Its names and slips in
   `src/content/world.json` are provisional (`REWRITE.md` § G, the
-  direction, part 7). A second fixture is a new file against
+  direction, parts 7, 10 and 11). A second fixture is a new file against
   `sim/machines/shared/fixture.ts`.
 - A crew member can arrive after the bench is usable (`shell/late.ts`,
   `view/late/`, `World.join`; `REWRITE.md` § E6 step 5). Pitch is the only

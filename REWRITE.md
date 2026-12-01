@@ -54,6 +54,10 @@ stand the workstation against the belt with Fetch passing behind it; and
 he settled the canyon's shape: the trough, with the lake brought nearer
 (§ G, the direction, part 10).
 
+**That evening:** the workstation and the ledger are drawn and can be
+played on a development server (`/dev/bench/?work=1`), merged behind that
+switch; the shipped bench is unchanged (§ G, the direction, part 11).
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -2955,6 +2959,65 @@ shelf of one wall, the river winding along the floor to a lake about three
 kilometres down it, the far ranges beyond, the town across the canyon and
 lower, the gondola spanning it, a stream falling past the building. What
 is left is the painting of it.
+
+**11. The workstation drawn and playable in development (2026-11-30,
+evening; plans L2 and L3, merged).**
+
+- **Where.** On a development server, `/dev/bench/?work=1` (and `/?work=1`,
+  which has the controls list). The switch is inside `import.meta.env.DEV`:
+  a build, even one with the development pages on, shows the plain bench,
+  so the prototype cannot be reached through the public funnel. The views
+  are in `view/workstation/` and the kit pieces in
+  `view/kit/pieces/workstation/`, fetched by a development-only import, so
+  none of it is in the shipped page; one station registration of 126 bytes
+  is, and it makes nothing on the shipped scene.
+- **What can be done.** A crate with a fixture set into the chuck is
+  docked and stands proud of it, its stencil in sight; its trays are drawn
+  out along the bed and its tokens come out; the first deal plays a token
+  at a time and one payment bounces. The handwheel moves the carriage, the
+  lever repairs from that month a token at a time, UNDO takes each action
+  back in sight, eject folds it all away. Docking asks the page to look at
+  the trays, and ejecting to look back.
+- **No token can be lost** (his first note after playing). While the crate
+  is docked, a token that comes to rest anywhere that is not a cup, the
+  bounced cup or the rail flies home to its place on the rail a moment
+  later; with the crate away it goes into the crate. One writer does both
+  (`goHome` in `ledger-fixture.ts`), charged to whatever wrote the token's
+  place while that is on the stack, else the system. So L8 is narrowed:
+  only a token in a hand is "not on the machine".
+- **Every let-go has a destination, shown first.** One pure rule
+  (`destination` in `shared/ledger-rail.ts`) says where a held token would
+  go: over a tray, that tray's nearest empty cup; over the bounced tray,
+  the bounced cup; otherwise home. The catch uses it at the moment of
+  release and the ghost coin draws it, and tests hold the two together from
+  both sides. A token let go over a full tray goes home.
+- **Tap, then tap.** Each cup is a mouth of the scene that takes only its
+  own fixture's tokens (`only` on a mouth: the keyboard offers it to nothing
+  else, and it is no obstacle to Fetch).
+- **The machine is smaller** (his second note): the headstock 1.24 by 1.28
+  and 1.35 tall, the wheel's radius 0.5. From the opening view it covers
+  none of the switchboard's jacks, cords or labels.
+- **A guard removed, on purpose.** The catch once refused all but the
+  visitor's newest action, after a soak put two tokens in one cup. The
+  catch now runs only in the step after a hand lets go, inside the
+  release's window, which is the newest action's (§ E5 D2), and a token
+  lying still is never caught; nothing could reach that half or prove it,
+  so it is gone, with a comment saying what would bring it back. The note
+  of part 7 still stands: the chuck needs its own such guard when a second
+  crate gets a fixture.
+- **How it was checked.** Two independent reviews, each "pass with fixes",
+  the fixes done: the shipped build compared byte for byte; the ghost
+  against the catch over hundreds of points; about 1,500 releases each
+  followed in the same step by an undo, the lever, eject, reset or the
+  Button, with no token lost and no cup holding two.
+- **Open.** Fetch stands in front of the trays (plan L4 moves the machine
+  against the belt; the pictures go to Taylor first). The words: the eleven
+  provisional names and slips, and fifteen destinations the keyboard list
+  calls "Workstation 1" to "Workstation 15". The tiers question (§ F3). A
+  slip pops at the Button's card stick, far from the machine. A wrong cup
+  is not marked, only its month. Docked, the bench drew 194 calls a frame
+  against a figure of 180 when last counted. In a browser, the Button's
+  rung in the middle of a deal and "undo that" by text are not tested.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
