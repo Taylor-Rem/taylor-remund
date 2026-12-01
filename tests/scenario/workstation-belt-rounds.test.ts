@@ -11,6 +11,8 @@ import { startPlay } from './fetch-helpers.ts';
 import { betweenMachineAndVisitor, onBelt, overlaps } from './workstation-belt-helpers.ts';
 import { withWorkstation } from '../../src/workshop/sim/scenes/bench.ts';
 import { HZ, steps } from '../../src/workshop/sim/clock.ts';
+import { lanePath } from '../../src/workshop/sim/path.ts';
+import { FETCH_TUNING } from '../../src/workshop/sim/crew/fetch.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
 import type { World } from '../../src/workshop/sim/world.ts';
 import type { Id, SimEvent } from '../../src/workshop/sim/types.ts';
@@ -111,4 +113,91 @@ describe('plan L4: Fetch\'s rounds behind the machine', () => {
     expect(plinth).toBeLessThanOrEqual(Math.max(before.deepest['platen-plinth'] ?? 0, 0.005) + 1e-6);
     expect(now.strayOnBelt).toEqual([]);
   }, 900_000);
+});
+
+/**
+ * Fix round 1, R1 (review 4 item 1): play mode where Fetch MUST take from the stack: the hand takes every crate that lands
+ * on the chute's pad and sets it on the open bench far right, never touching the stack. Wanted: he takes from the stack,
+ * the stack's untaken crates do not move, no crate comes to rest on his tape. On the workstation's bench it fails (the
+ * report: no layout found that is clean without changing how he turns, `crew/`), so it is pinned as a known failure:
+ * `test.fails` passes while the defect is there, and fails, asking to be made a plain test, the day it is gone.
+ */
+async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStack: number; moved: Record<string, number>; onTape: string[]; carried: Id[] }> {
+  const { w, t } = await wsWorld(seed, scene);
+  startPlay(w);
+  const rounds = scene.runner.rounds!;
+  const [sx, sz] = rounds.stack;
+  const pad = rounds.pad!;
+  const stack = [...w.parts()].filter((p) => p.kind === 'crate' && w.mode(p.id) === 'free' && Math.hypot(w.motion(p.id)!.pose.p[0] - sx, w.motion(p.id)!.pose.p[2] - sz) < 0.6).map((p) => [p.id, w.motion(p.id)!.pose.p] as const);
+  const carried = new Set<Id>();
+  let fromStack = 0;
+  let was: Id | null = null;
+  let k = 0;
+  const half = scene.parts.find((p) => p.id === 'fetch')!.half!;
+  const onTape = new Set<string>();
+  const lying = new Map<string, number>();
+  const moved: Record<string, number> = {};
+  const path = lanePath(scene.runner.lane.points, FETCH_TUNING.cornerRadius * (scene.crewScale ?? 1));
+  for (let i = 0; i < steps(120); i++) {
+    t.run(1);
+    const f = w.crew('fetch');
+    if (f?.carrying && f.carrying !== was) {
+      carried.add(f.carrying);
+      const l = w.part(f.carrying)?.location;
+      if (l?.at === 'rest' && Math.hypot(l.pose.p[0] - sx, l.pose.p[2] - sz) <= rounds.stackRadius + 0.05) fromStack++;
+    }
+    was = f?.carrying ?? null;
+    // a stack crate he is not carrying (yet, or any more) never moves more than 0.02 from where it started (the take of the
+    // one above it must not drag it): the most it ever moved while not in his hands
+    for (const [id, p0] of stack) {
+      if (f?.carrying === id || carried.has(id) || w.mode(id) !== 'free') continue;
+      const p = w.motion(id)!.pose.p;
+      moved[id] = Math.max(moved[id] ?? 0, Math.round(Math.hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) * 1000) / 1000);
+    }
+    // the hand: whatever rests on the pad goes to the open bench far right (never the stack's)
+    if (!w.holding()) {
+      for (const p of w.parts()) {
+        const m = w.motion(p.id)!;
+        if (p.kind !== 'crate' || m.mode !== 'free' || m.awake || stack.some(([id]) => id === p.id)) continue;
+        if (Math.hypot(m.pose.p[0] - pad[0], m.pose.p[2] - pad[1]) > 0.6) continue;
+        w.dispatch({ type: 'grab', id: p.id, grip: m.pose.p });
+        t.run(1);
+        w.dispatch({ type: 'place', at: [5.2 - 0.6 * (k % 3), 0, 2.0 + 0.6 * Math.floor(k / 3) % 2] });
+        k++;
+        t.run(2);
+        break;
+      }
+    }
+    // a crate lying still on his tape (its middle inside his footprint of it, at rest there a second)
+    for (const p of w.parts()) {
+      const m = w.motion(p.id)!;
+      const still = p.kind === 'crate' && m.mode === 'free' && !m.awake && p.location.at === 'rest';
+      const [px, pz] = path.at(path.nearest(m.pose.p[0], m.pose.p[2]));
+      const there = still && Math.hypot(m.pose.p[0] - px, m.pose.p[2] - pz) < Math.hypot(half[0], half[2]);
+      lying.set(p.id, there ? (lying.get(p.id) ?? 0) + 1 : 0);
+      if ((lying.get(p.id) ?? 0) > steps(1)) onTape.add(`${p.id} (${m.pose.p.map((v) => v.toFixed(2)).join(', ')})`);
+    }
+  }
+  w.dispose();
+  return { fromStack, moved, onTape: [...onTape], carried: [...carried] };
+}
+
+describe('fix round 1, R1: Fetch made to take from the stack in play', () => {
+  // (measured: on the default bench too, under this script, a crate he carries back to the stack drags its bottom crate off
+  // it onto his tape (crate-1 from (2.21, 1.75) to (1.95, 0.41)), and Revert sweeps it away; so it is pinned the same way)
+  test.fails('the default bench, the same script (KNOWN, found in this round): he takes from the stack cleanly', async () => {
+    const r = await takeFromStack(FULL_BENCH, 'rv-stack');
+    process.stderr.write(`\nR1 the default bench: ${JSON.stringify(r)}\n`);
+    expect(r.fromStack).toBeGreaterThan(0);
+    for (const [id, d] of Object.entries(r.moved)) expect(d, id).toBeLessThan(0.02);
+    expect(r.onTape).toEqual([]);
+  }, 300_000);
+
+  test.fails('the workstation\'s bench (KNOWN, the owner decides): he takes from the stack and nothing of it is dragged off, nothing rests on his tape', async () => {
+    const r = await takeFromStack(CREW, 'rv-stack');
+    process.stderr.write(`R1 the workstation's bench: ${JSON.stringify(r)}\n`);
+    expect(r.fromStack).toBeGreaterThan(0);
+    for (const [id, d] of Object.entries(r.moved)) expect(d, id).toBeLessThan(0.02);
+    expect(r.onTape).toEqual([]);
+  }, 300_000);
 });

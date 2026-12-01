@@ -1136,7 +1136,7 @@ export const WORKSTATION = {
   /** (Plan L3, H4) What the page looks at when the crate docks: the fixture on the bed (a pick target the view registers, never pressed). */
   look: 'ws-look',
   /** (Plan L4) Where the machine's own frame (the drawing's) stands on the bench, (x, 0, z): everything below is on the bench. */
-  at: [WS_AT[0], 0, WS_AT[1]] as Vec3,
+  at: /* @__PURE__ */ wsAt([0, 0, 0]),
   /**
    * The collar's top (where a crate is set down to dock, and where an ejected one waits for the hand: plan L4, M6) and
    * the well's floor under it (where a docked crate sits). (Plan L3, H5: the headstock 0.25 lower and 0.1 narrower each
@@ -1158,7 +1158,7 @@ export const WORKSTATION = {
    * the platen, between the phone and t-components' crate, seen whole from the opening view at both widths, where a
    * hand picks it up. Behind the bed, nearer, it would be half hidden and in the stack's way).
    */
-  funnel: { c: /* @__PURE__ */ wsAt([0.02, 1.62, -0.9]), r: 0.19, h: 0.6, out: [3.2, 0, 1.85] as Vec3 },
+  funnel: { c: /* @__PURE__ */ wsAt([0.02, 1.62, -0.9]), r: 0.19, h: 0.6, out: [3.15, 0, 2.0] as Vec3 },
   /** The carriage's stops: the bed's five tray places, headstock to tailstock (the sketch's ledger train is five trays: four months and the bounced cup's). */
   stops: 5,
   /** (Plan L3, H3) The ledger's cups and its bounced cup as mouths, so a hand can tap a held token into one (and the keys choose one): `ws-cup-<month>-<rank>`, `ws-bounced`. */
@@ -1190,7 +1190,7 @@ export const WORKSTATION = {
  *   tap is long enough for him to arrive side-on (from a stand lower on the jog he arrived turned, 0.17 into the plinth).
  */
 export const UNDO_BACK = 0.28;
-export const PHONE = { at: [2.5, 1.5] as const, stand: [1.6, 1.15] as const };
+export const PHONE = { at: [1.95, -0.15] as const, stand: [1.6, 0.8] as const };
 export const STACK = { at: [0.3, 0.18] as const, stand: [0.3, 1.23] as const };
 
 /**
@@ -1223,7 +1223,7 @@ export const workPlaces = (): BenchPlaces => ({
   fumbleX: -2.25,
   fumbleZ: 1.75,
   fumble: { heading: AT.fumble.heading, linvel: [0.9, 1.8, -0.9], angvel: AT.fumble.angvel, offerHeading: AT.fumble.offerHeading },
-  firstCrate: [3.75, 0.225, 2.3],
+  firstCrate: [3.95, 0.225, 2.3],
   // (right of t-components' crate, clear of the platen's console; the funnel's rejects come out left of it, by the phone)
   looseCrate: [4.3, 0.225, 1.75],
   // (Patch crosses the belt only left of the machine: where it gets off on the far side is clear of the machine's base)

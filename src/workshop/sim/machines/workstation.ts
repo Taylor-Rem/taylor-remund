@@ -11,7 +11,12 @@
  *   does not take stays standing where it was put, on the collar, and is not thrown aside: a crate with no fixture, a
  *   second crate while one is docked or one already waits on the collar (both under the visitor's placing, with a slip
  *   naming why), and a crate whose rest there was not a visitor's placing of it (an eject's, an undo's or a reset's
- *   restore, the crew's, a knock). Anything that is not a crate rests where it is.
+ *   restore, the crew's, a knock). Anything that is not a crate rests where it is. (Fix round R5: a second crate let go
+ *   there while one is docked or waits is lifted out and set down at the reject place, `funnel.out`, with its slip.)
+ *   THE HAND-OVER (§ E5 D2), kept on purpose: a crate let go over the collar while the visitor's next action begins
+ *   before it rests (another control worked in the next step) comes to rest under that newer action's transaction, not
+ *   its own let-go's, so it is not docked: it waits on the collar, says nothing, and a hand docks it by setting it there
+ *   again. Docking it under the newer action would put the docking under the wrong action for UNDO.
  * - W2 *The carriage*: a durable setting (`CARRIAGE`, a stop 0..), turned by the handwheel (`turn`: a value 0..1 over
  *   the docked fixture's stops; `press`: the next stop). One gesture, one transaction.
  * - W3 *The lever* (`press`): the docked fixture runs for real at the carriage's stop, as work under the press's
@@ -169,6 +174,8 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
   let resetting = false;
   /** Parts that were free at the end of the last step (the funnel takes nothing in the step it is let go: `place`). */
   const freeBefore = new Set<Id>();
+  /** (Fix round R5) Parts let go in the last step (free for the first time at its end). */
+  const fresh = new Set<Id>();
 
   const fixtures: Fixture[] = [];
   for (const make of spec.fixtures) {
@@ -233,6 +240,11 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
       const p = ctx.pose(id)?.p;
       return !!p && inMouth(p);
     }) ?? null;
+  /** (Plan L4 fix round, R5) Is the chuck taken by another crate: one docked, or another free one in its mouth (waiting)? */
+  const occupied = (part: Id): boolean => {
+    const d = dockedFixture();
+    return d ? d.crate !== part : waiting(part) !== null;
+  };
   /**
    * (Plan L4, the Lifecycle's new guard) Was `cause` a visitor's placing of `part`: the transaction of a let-go or a
    * set-down of that very part, still on the stack? An eject's press, an undo's or a reset's restore, the crew and the
@@ -330,8 +342,11 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     ctx.emit({ type: 'workstation.undocked', id: spec.id, crate: f.crate, how });
   }
 
-  /** Not taken by the funnel: lifted out and set down at `at` (taken, put there, let go: its fall and rest are `cause`'s). */
-  function setAside(id: Id, cause: Cause, wanted: string | null, at: Vec3): void {
+  /**
+   * Not taken (by the funnel; or, plan L4 fix round R5, a second crate by an occupied chuck): lifted out and set down at
+   * `at` (taken, put there, let go: its fall and rest are `cause`'s).
+   */
+  function setAside(id: Id, cause: Cause, where: 'chuck' | 'funnel', wanted: string | null, at: Vec3): void {
     const op = ctx.pose(id);
     if (!op || !ctx.take(id, spec.id)) return;
     const to: Pose = { p: standing(id, at).p, q: qyaw(yawOf(op.q)) };
@@ -341,7 +356,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     if (admits(ctx, [{ target: id, field: 'location', after: l }], cause)) ctx.commit([{ target: id, field: 'location', after: l }], cause);
     ctx.drive(id, to, true);
     ctx.release(id, [0, -0.3, 0], [0, 0, 0], cause);
-    ctx.emit({ type: 'workstation.aside', id: spec.id, part: id, where: 'funnel', wanted });
+    ctx.emit({ type: 'workstation.aside', id: spec.id, part: id, where, wanted });
   }
 
   /** W1: a part came to rest in the chuck. */
@@ -363,9 +378,13 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     // action has not written its place since; with ONE crate that has a fixture no harm can come of it. WHEN A SECOND
     // CRATE GETS A FIXTURE, bring back the newest-placing guard, with a test that uses the stand-in second fixture.)
     if (!placing(cause, part.id)) return { ok: true };
-    // one at a time: a second crate while one is docked, or while one already waits on the collar, stays where it was
-    // put (on top of it), under its placing, and the slip says why
-    if (dockState() === 'docked' || waiting(part.id) !== null) return { ok: false, wanted: S.oneAtATime };
+    // one at a time: a second crate while one is docked, or while one already waits on the collar, is lifted out and set
+    // down at the reject place, under its placing, and the slip says why (plan L4 fix round, R5; `pre` catches one let
+    // go there at once, before the engine parts the two; this is the one that came to rest there some other way)
+    if (occupied(part.id)) {
+      setAside(part.id, cause, 'chuck', S.oneAtATime, spec.funnel.out);
+      return { ok: false, wanted: S.oneAtATime };
+    }
     if (!f) return { ok: false, wanted: S.noFixture };
     // (refused by § E5 rule 7, a newer action having written its place: it rests where it lies, as the world records)
     if (!writeDock('docked', f, cause).ok) return { ok: true };
@@ -382,7 +401,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
       ctx.emit({ type: 'workstation.fed', id: spec.id, part: id, fixture: f.id });
       return;
     }
-    setAside(id, cause, S.notWanted, spec.funnel.out);
+    setAside(id, cause, 'funnel', S.notWanted, spec.funnel.out);
     if (isTxn(cause)) slip(S.notWanted);
   }
   const inFunnel = (p: Vec3): boolean => {
@@ -502,6 +521,31 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
         unseat('restore');
       }
       for (const f of fixtures) f.pre();
+      // (plan L4 fix round, R5) a second crate let go in the chuck's mouth while one is docked or waits there: set down at
+      // the reject place at once, in the step after it was let go and before the engine has moved it (a crate set there
+      // by tap-then-tap or the keys is put at the collar's drop point, inside the first: left there, the engine would
+      // part the two and throw the first about)
+      // (the crate is one let go a step ago: the world reads where a part is after the engine's step, so this is the first
+      // step it is seen there. The engine has had one step to part the two: the waiting crate, pushed, is stood back
+      // where its place says, still: it is not moved, and its place is not written)
+      const lastFresh = [...fresh];
+      fresh.clear();
+      for (const id of lastFresh) {
+        if (ctx.mode(id) !== 'free' || ctx.part(id)?.kind !== 'crate') continue;
+        const p = ctx.pose(id);
+        const v = ctx.velocity(id);
+        if (!p || !v || !inMouth(p.p) || Math.hypot(...v.linvel) > T.funnelSpeed || !occupied(id)) continue;
+        let cause: Cause = ctx.history.chargeMachine(id);
+        if (cause === 'crew') cause = 'system';
+        const w = dockedFixture() ? null : waiting(id);
+        setAside(id, cause, 'chuck', S.oneAtATime, spec.funnel.out);
+        if (isTxn(cause)) slip(S.oneAtATime);
+        const l = w ? loc(w) : undefined;
+        if (w && l?.at === 'rest' && ctx.take(w, spec.id)) {
+          ctx.drive(w, l.pose, true);
+          ctx.release(w, [0, 0, 0], [0, 0, 0], null);
+        }
+      }
       // W5: the funnel (a part free for a step at least, slow, its middle in the funnel)
       for (const id of ctx.parts()) {
         if (ctx.mode(id) !== 'free') {
@@ -510,6 +554,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
         }
         if (!freeBefore.has(id)) {
           freeBefore.add(id);
+          fresh.add(id);
           continue;
         }
         const p = ctx.pose(id);
@@ -563,6 +608,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
         current = null;
       }
       freeBefore.clear();
+      fresh.clear();
       for (const f of fixtures) f.reset();
       beat.reset();
       lamp.reset();

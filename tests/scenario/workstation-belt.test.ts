@@ -203,32 +203,91 @@ describe('plan L4, M6: eject hands the crate back on the collar', () => {
     w.dispose();
   }, 90_000);
 
-  // (set down by tap-then-tap, the world puts the second crate at the collar's drop point, inside the waiting one: the
-  // engine parts them, the waiting crate lifted onto the new one's top. Let down by a drag it lands on the waiting crate.)
-  test('a second crate set on a waiting crate\'s place is refused by name, and neither docks; both stay on the machine, off the belt', async () => {
+  // (fix round 1, R5: by tap-then-tap the world puts the second crate at the collar's drop point, inside the first; the
+  // machine lifts it out to the reject place in the next step, and stands the waiting one back where its place says)
+  test('R5: a second crate set by tap-then-tap on a waiting crate is refused by name and set down at the reject place; the waiting one does not move; nothing on the belt or his tape', async () => {
     const { w, t } = await wsWorld('ws-l4-second');
     dockAndEject(w, t);
+    t.run(steps(2));
+    const waited = loc(w, CRATE);
     for (const id of ['crate-3', 'crate-4']) {
       const n = t.events.length;
       placeAt(w, t, id, W.chuck, 1);
       t.run(steps(3));
       const ev = t.events.slice(n).map((x) => x.e);
       expect(slips(ev), id).toContain(S.oneAtATime);
+      expect(ev).toContainEqual(expect.objectContaining({ type: 'workstation.aside', part: id, where: 'chuck', wanted: S.oneAtATime }));
       expect(ws(w).crate).toBeNull();
       const p = w.motion(id)!.pose.p;
-      expect(onBelt(p[0], p[2], 0.225) && p[1] < 1, `${id} on the belt at ${p.map((x) => x.toFixed(2))}`).toBe(false);
-      expect(w.mode(id)).toBe('free');
-      const q = w.motion(CRATE)!.pose.p;
-      expect(w.mode(CRATE)).toBe('free');
-      expect(q[1], 'the waiting crate is on the machine still').toBeGreaterThan(W.collar[1]);
+      expect(Math.hypot(p[0] - W.funnel.out[0], p[2] - W.funnel.out[2]), `${id} at the reject place`).toBeLessThan(0.3);
+      expect(clearPlace(WS_SCENE, w, id)).toBeNull();
+      expect(w.writer(id, 'location')).toBe(top(w)!.id);
+      // the waiting one: where it was, not moved, its place not written
+      expect(onCollar(w)).toBe(true);
+      expect(loc(w, CRATE)).toEqual(waited);
+      // and one pull takes the placing back: the crate where it was before
       w.dispatch({ type: 'undo' });
       t.run(30);
     }
-    // the waiting crate is still waiting, back on the collar's top (where the engine let it down again)
-    expect(onCollar(w, CRATE, 0.3)).toBe(true);
+    expect(onCollar(w)).toBe(true);
     expect(ws(w).crate).toBeNull();
     w.dispose();
   }, 90_000);
+
+  test('R5: a second crate set by tap-then-tap while one is docked goes to the reject place too; a crate the chuck does not take, set on an EMPTY chuck, stays where it was put', async () => {
+    const { w, t } = await wsWorld('ws-l4-second-docked');
+    dockLedger(w, t);
+    const n = t.events.length;
+    placeAt(w, t, 'crate-3', W.chuck, 1);
+    t.run(steps(3));
+    const ev = t.events.slice(n).map((x) => x.e);
+    expect(slips(ev)).toContain(S.oneAtATime);
+    const p = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(p[0] - W.funnel.out[0], p[2] - W.funnel.out[2])).toBeLessThan(0.3);
+    expect(ws(w).crate).toBe(CRATE);
+    expect(w.mode(CRATE)).toBe('machine');
+    // eject, take the ledger's crate off, and set crate-4 (no fixture) on the empty chuck: it stays there, with its slip
+    press(w, t, W.eject, 1);
+    expect(until(t, w, () => onCollar(w), 120)).toBe(true);
+    placeAt(w, t, CRATE, [-4.2, 0, 1.4], steps(2));
+    const m = t.events.length;
+    placeAt(w, t, 'crate-4', W.chuck, steps(2));
+    const ev2 = t.events.slice(m).map((x) => x.e);
+    expect(slips(ev2)).toContain(S.noFixture);
+    expect(ev2.some((e) => e.type === 'workstation.aside')).toBe(false);
+    const q = w.motion('crate-4')!.pose.p;
+    expect(Math.hypot(q[0] - W.collar[0], q[2] - W.collar[2])).toBeLessThan(0.05);
+    w.dispose();
+  }, 90_000);
+
+  test('R3, the hand-over (kept on purpose): a crate let go over the collar with another action begun before it rests is not docked; it waits there, silently; the hand takes it, and setting it down again docks it', async () => {
+    const { w, t } = await wsWorld('ws-l4-handover');
+    w.dispatch({ type: 'grab', id: CRATE, grip: w.motion(CRATE)!.pose.p });
+    t.run(1);
+    const over: [number, number, number] = [W.collar[0], W.collar[1] + 0.4 + 0.25, W.collar[2]];
+    for (let i = 0; i < 90; i++) {
+      w.dispatch({ type: 'carry', target: over });
+      t.run(1);
+    }
+    w.dispatch({ type: 'release', velocity: [0, 0, 0] });
+    t.run(1);
+    // the next action, before the crate rests: the handwheel
+    const n = t.events.length;
+    w.dispatch({ type: 'press', id: W.handwheel });
+    t.run(steps(3));
+    const ev = t.events.slice(n).map((x) => x.e);
+    expect(ws(w).crate).toBeNull();
+    expect(onCollar(w, CRATE, 0.15)).toBe(true);
+    expect(top(w)!.subject).toBe(W.handwheel);
+    expect(w.writer(CRATE, 'location')).toBe(top(w)!.id);
+    expect(slips(ev)).toEqual([]);
+    expect(t.run(steps(5)).some((e) => e.type === 'workstation.docked')).toBe(false);
+    // the hand takes it, and sets it down there again: it docks, under that placing
+    placeAt(w, t, CRATE, W.chuck, 1);
+    expect(until(t, w, () => ws(w).crate === CRATE, 120)).toBe(true);
+    expect(top(w)!.subject).toBe(CRATE);
+    w.dispose();
+  }, 60_000);
 
   test('reset with a crate waiting: everything as the visit began (the ledger\'s crate on the stack), nothing docked', async () => {
     const { w, t } = await wsWorld('ws-l4-reset');
@@ -269,19 +328,31 @@ describe('plan L4, M6: eject hands the crate back on the collar', () => {
 });
 
 describe('plan L4, M7: what the funnel does not take', () => {
-  test('is set down at its place: seen, clear of every body, off the belt, out of Fetch\'s lane, and a hand picks it up', async () => {
+  test('is set down at its place: seen, clear of every body, off the belt, out of Fetch\'s lane, and a hand picks it up (fix round R4: a LARGE crate, which overlaps no crate\'s start there)', async () => {
+    // on paper: the large crate's footprint at the reject place against every crate's start
+    const L = 0.4;
+    for (const p of WS_SCENE.parts) {
+      if (p.kind !== 'crate' || p.pose.p[1] < 0 || p.id === CRATE) continue;
+      const h = 0.225 * 1.15; // (a small crate's half, turned a little)
+      expect(Math.abs(p.pose.p[0] - W.funnel.out[0]) >= L + h || Math.abs(p.pose.p[2] - W.funnel.out[2]) >= L + h, `${p.id} at ${p.pose.p}`).toBe(true);
+    }
+    expect(inABody(WS_SCENE, [W.funnel.out[0], L + 0.01, W.funnel.out[2]], [L, L, L]), 'a body at the reject place').toBeNull();
     const { w, t } = await wsWorld('ws-l4-funnel');
+    const start3 = w.motion('crate-3')!.pose.p;
     const n = t.events.length;
-    placeAt(w, t, 'crate-3', W.funnelMouth, 60);
+    placeAt(w, t, CRATE, W.funnelMouth, 60);
     const ev = t.events.slice(n).map((x) => x.e);
     expect(slips(ev)).toContain(S.notWanted);
-    expect(ev).toContainEqual(expect.objectContaining({ type: 'workstation.aside', part: 'crate-3', where: 'funnel' }));
-    const p = w.motion('crate-3')!.pose.p;
+    expect(ev).toContainEqual(expect.objectContaining({ type: 'workstation.aside', part: CRATE, where: 'funnel' }));
+    const p = w.motion(CRATE)!.pose.p;
     expect(Math.hypot(p[0] - W.funnel.out[0], p[2] - W.funnel.out[2])).toBeLessThan(0.3);
-    expect(clearPlace(WS_SCENE, w, 'crate-3')).toBeNull();
-    w.dispatch({ type: 'grab', id: 'crate-3', grip: p });
+    expect(clearPlace(WS_SCENE, w, CRATE)).toBeNull();
+    // t-components' crate, at its start beside it, is not moved
+    const q3 = w.motion('crate-3')!.pose.p;
+    expect(Math.hypot(q3[0] - start3[0], q3[2] - start3[2])).toBeLessThan(0.01);
+    w.dispatch({ type: 'grab', id: CRATE, grip: p });
     t.run(2);
-    expect(w.holding()?.id).toBe('crate-3');
+    expect(w.holding()?.id).toBe(CRATE);
     w.dispose();
   }, 60_000);
 });
@@ -386,6 +457,41 @@ describe('plan L4, the Lifecycle: the dock\'s one writer and its new guard', () 
     expect(JSON.stringify(w.saved())).not.toMatch(/ledger|workstation|carriage|flagged|bounced|ws-/);
     w.dispose();
   }, 60_000);
+});
+
+describe('fix round 1, R7: a crate left waiting on the collar, the crew running', () => {
+  test('90 s in play mode: where it ends, who moved it; never lost, never on the belt unless the crew put it there', async () => {
+    const { w, t } = await wsWorld('ws-l4-r7', CREW);
+    dockAndEject(w, t);
+    const from = loc(w, CRATE);
+    const movers: string[] = [];
+    let lost = 0;
+    let onBeltBy: string | null = null;
+    let lastCause = '';
+    for (let i = 0; i < steps(90); i++) {
+      for (const e of t.run(1)) {
+        if (e.type === 'effect' && e.effect.target === CRATE && e.effect.field === 'location') {
+          lastCause = String(e.effect.cause);
+          movers.push(`${(w.step / 60).toFixed(1)} s: location by ${e.effect.cause} -> ${(e.effect.after as Location).at}`);
+        }
+        if (e.type === 'revert.sweep' && e.part === CRATE) movers.push(`${(w.step / 60).toFixed(1)} s: Revert sweeps it`);
+        if (e.type === 'crew.state' && e.id === 'fetch' && w.crew('fetch')?.carrying === CRATE) movers.push(`${(w.step / 60).toFixed(1)} s: Fetch ${e.state} with it`);
+      }
+      const m = w.motion(CRATE);
+      if (!m || (w.mode(CRATE) === 'gone' && loc(w, CRATE).at !== 'shipped')) lost++;
+      if (m && w.mode(CRATE) === 'free' && onBelt(m.pose.p[0], m.pose.p[2]) && m.pose.p[1] < 1.2 && onBeltBy === null) onBeltBy = lastCause;
+    }
+    const end = loc(w, CRATE);
+    const p = w.motion(CRATE)?.pose.p;
+    process.stderr.write(`\nR7 a crate waiting 90 s with the crew: from ${JSON.stringify(from.at === 'rest' ? from.pose.p : from)}; end ${end.at} ${p?.map((v) => v.toFixed(2)).join(', ')} mode ${w.mode(CRATE)}, docked ${ws(w).crate}; movers ${JSON.stringify(movers.slice(0, 12))}; on the belt by ${onBeltBy}\n`);
+    expect(lost, 'steps it was out of the world without being shipped').toBe(0);
+    // (measured: with Fetch fed from the pad he is never dry, so Revert's heal never starts; nobody comes for it in 90 s)
+    expect(onCollar(w), 'still waiting on the collar').toBe(true);
+    expect(movers.some((x) => x.includes('Revert') || x.includes('Fetch'))).toBe(false);
+    expect(onBeltBy === null || onBeltBy === 'crew' || onBeltBy === 'system', `on the belt by ${onBeltBy}`).toBe(true);
+    expect(ws(w).crate).toBeNull();
+    w.dispose();
+  }, 300_000);
 });
 
 describe('plan L4, M8: durable places come home clear (the crew on their rounds)', () => {
