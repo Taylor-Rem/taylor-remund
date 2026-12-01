@@ -46,7 +46,9 @@ describe('the switch', () => {
     expect((bench.mouths ?? []).some((m) => m.machine === W.unit)).toBe(false);
     expect(bench.statics.some((s) => s.id.startsWith('ws-'))).toBe(false);
     expect(WS_SCENE.id).not.toBe(BENCH.id);
-    expect(withWorkstation(bench).id).toMatch(/^bench\+stand-c-.*\+workstation$/);
+    // (plan L4: no opening stand in the workstation's scene: a crate with a fixture opens by docking)
+    expect(withWorkstation(bench).id).toBe('bench+workstation');
+    expect(withWorkstation(bench).openingStand).toBeUndefined();
     const w = await benchWorld('ws-off');
     expect(w.machine(W.unit)).toBeUndefined();
     expect(w.interactable(W.lever)).toBeUndefined();
@@ -89,18 +91,23 @@ describe('the machine (W1 to W6)', () => {
   test('W1 one at a time; a crate with no fixture; anything not a crate; a crate placed by nobody: none docks', async () => {
     const c = captured();
     const { w, t } = await wsWorld('ws-w1b', c.scene);
-    // a crate with no fixture: set down beside the machine, under the placing, with a slip
+    // a crate with no fixture: it stays standing on the collar where it was put (plan L4, M6: never thrown aside), under
+    // the placing, with a slip
+    const was3 = loc(w, 'crate-3');
     placeAt(w, t, 'crate-3', W.chuck, 1);
     let ev = t.run(60);
     expect(ws(w).crate).toBeNull();
     expect(slips(ev)).toContain(S.noFixture);
-    expect(ev).toContainEqual(expect.objectContaining({ type: 'workstation.aside', part: 'crate-3', where: 'chuck', wanted: S.noFixture }));
+    expect(ev.some((e) => e.type === 'workstation.aside')).toBe(false);
     const p3 = w.motion('crate-3')!.pose.p;
-    expect(Math.hypot(p3[0] - W.aside[0], p3[2] - W.aside[2])).toBeLessThan(0.6);
+    expect(Math.hypot(p3[0] - W.collar[0], p3[2] - W.collar[2])).toBeLessThan(0.05);
+    expect(p3[1]).toBeCloseTo(W.collar[1] + 0.225, 1);
+    expect(w.mode('crate-3')).toBe('free');
+    expect(w.writer('crate-3', 'location')).toBe(top(w)!.id);
     w.dispatch({ type: 'undo' });
     t.run(30);
-    expect(loc(w, 'crate-3').at).toBe('rest');
-    // a second crate while the ledger is docked: one at a time
+    expect(loc(w, 'crate-3')).toEqual(was3);
+    // a second crate while the ledger is docked: one at a time (it stays where it was put, on the docked crate's top)
     dockLedger(w, t);
     placeAt(w, t, 'crate-4', W.chuck, 1);
     ev = t.run(60);
@@ -112,18 +119,21 @@ describe('the machine (W1 to W6)', () => {
     ev = t.run(60);
     expect(ev.some((e) => e.type === 'workstation.aside' && e.part === 'tool-sql')).toBe(false);
     expect(ws(w).crate).toBe(CRATE);
-    // a crate brought by nobody's placing (the crew's, a knock: the world tells the chuck `system`) is set aside as the system
+    // a crate brought by nobody's placing (the crew's, a knock: the world tells the chuck `system`) does not dock, is not
+    // moved, and nothing is said (plan L4: it rests where it is)
     t.run(30);
     w.dispatch({ type: 'undo' });
     w.dispatch({ type: 'undo' });
     w.dispatch({ type: 'undo' });
     t.run(40);
     expect(ws(w).crate).toBeNull();
-    const r = c.unit().accept(w.part('crate-4')!, 'system', W.chuck);
+    const p4 = w.motion(CRATE)!.pose.p;
+    const r = c.unit().accept(w.part(CRATE)!, 'system', W.chuck);
     expect(r.ok).toBe(true);
     ev = t.run(60);
     expect(ws(w).crate).toBeNull();
-    expect(ev).toContainEqual(expect.objectContaining({ type: 'workstation.aside', part: 'crate-4', wanted: null }));
+    const q4 = w.motion(CRATE)!.pose.p;
+    expect(Math.hypot(q4[0] - p4[0], q4[1] - p4[1], q4[2] - p4[2])).toBeLessThan(0.01);
     expect(slips(ev)).toEqual([]);
     w.dispose();
   }, 90_000);
@@ -196,7 +206,7 @@ describe('the machine (W1 to W6)', () => {
     w.dispose();
   }, 60_000);
 
-  test('W4 eject: the run is cancelled, loose tokens gathered, the fixture back in the crate, the crate set down in front, shut; UNDO docks it again as it was', async () => {
+  test('W4 eject: the run is cancelled, loose tokens gathered, the fixture back in the crate, the crate up on the collar, shut, waiting (plan L4); UNDO docks it again as it was', async () => {
     const { w, t } = await wsWorld('ws-w4');
     dockLedger(w, t);
     lever(w, t, 0);
@@ -221,8 +231,12 @@ describe('the machine (W1 to W6)', () => {
     expect(placeOf(loc(w, TOKENS[7]!))).toEqual({ at: 'stock' });
     TOKENS.forEach((id, i) => { if (i !== 7) expect(loc(w, id)).toEqual(before[i]); });
     t.run(40);
+    // (plan L4, M6) it stands on the collar's top, waiting for the hand, not docked
     const p = w.motion(CRATE)!.pose.p;
-    expect(Math.hypot(p[0] - W.front[0], p[2] - W.front[2])).toBeLessThan(0.2);
+    expect(Math.hypot(p[0] - W.collar[0], p[2] - W.collar[2])).toBeLessThan(0.02);
+    expect(p[1]).toBeCloseTo(W.collar[1] + 0.4, 1);
+    expect(w.mode(CRATE)).toBe('free');
+    expect(ws(w).crate).toBeNull();
     expect(w.writer(CRATE, 'location')).toBe(tx.id);
     // UNDO: docked again as it was (the run stays cancelled: its own transaction is next on the stack)
     w.dispatch({ type: 'undo' });

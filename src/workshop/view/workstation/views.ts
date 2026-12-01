@@ -62,8 +62,15 @@ const LEVER = { rest: 0.45, pulled: -0.55 } as const;
 const EJECT_OUT = 0.06;
 /** How far the train is drawn back into the headstock when it is in (from the bounced tray's place to inside the port). */
 const TRAIN = F.bounced.x + LEDGER_DIMS.bounceW / 2 - PORT.x + 0.02;
-/** A point inside the docked crate (L3: it stands proud of the collar; out of sight in its body): where a token comes from and goes home to while the crate is in. */
-const IN_WELL: Vec3 = [WELL.x, 1.25, WELL.z];
+/**
+ * (Plan L4) Where the machine's own frame stands on the bench (`WORKSTATION.at`): the kit's numbers (`WELL`, `CHUCK`,
+ * `LIFT`, `bedFrame`) are in that frame, the simulation's (`W`'s, every pose) on the bench. Both roots stand at it.
+ */
+const O: Vec3 = W.at;
+const toBench = (p: readonly number[]): Vec3 => [p[0]! + O[0], p[1]! + O[1], p[2]! + O[2]];
+const toMachine = (p: readonly number[]): Vec3 => [p[0]! - O[0], p[1]! - O[1], p[2]! - O[2]];
+/** A point inside the docked crate (L3: it stands proud of the collar; out of sight in its body), on the bench: where a token comes from and goes home to while the crate is in. */
+const IN_WELL: Vec3 = toBench([WELL.x, 1.25, WELL.z]);
 /** (Plan L3, H4) A token's pick box reaches this far past its coin (units): 44 px across on a phone in the fixture's look. */
 const TOKEN_PAD = 0.065;
 /** The bed's face, both ways: the simulation's own (`bedGeometry`). */
@@ -135,9 +142,10 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
   return (ctx: ViewContext): StationView => {
     const root = new Group();
     root.name = 'workstation';
+    root.position.set(O[0], O[1], O[2]);
     ctx.scene.add(root);
     const whole = machinePiece({ seed: 21 });
-    const live = splitStatic(whole, new Matrix4(), (n) => MOVING.test(n), k.pool);
+    const live = splitStatic(whole, new Matrix4().makeTranslation(O[0], O[1], O[2]), (n) => MOVING.test(n), k.pool);
     const obj = unculled(ctx.realize(live));
     root.add(obj);
     const node = (n: string): Object3D | null => obj.getObjectByName(n) ?? null;
@@ -162,7 +170,7 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
       ctx.pickable(id, g, { box, pad: 0.02 });
     };
     mouthAt(W.chuck, [WELL.x, CHUCK.top, WELL.z], new Box3(new Vector3(-CHUCK.out, -0.12, -CHUCK.out), new Vector3(CHUCK.out, 0.08, CHUCK.out)));
-    mouthAt(W.funnelMouth, W.funnel.c, new Box3(new Vector3(-W.funnel.r, -0.12, -W.funnel.r), new Vector3(W.funnel.r, 0.22, W.funnel.r)));
+    mouthAt(W.funnelMouth, toMachine(W.funnel.c), new Box3(new Vector3(-W.funnel.r, -0.12, -W.funnel.r), new Vector3(W.funnel.r, 0.22, W.funnel.r)));
     // (L3, H4) what the page looks at when the crate docks: the fixture's trays and the rail behind them (never pressed)
     {
       const g = new Group();
@@ -196,10 +204,12 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
           if (from) show.crate = { id: crateId, trip: e.how === 'dock' ? { from, t0: now, dur: WS_FEEL.sink, h: 0, straight: true } : { from, t0: now, dur: WS_FEEL.crateOut, h: 2.2 } };
           show.traysTo(1, now, e.how === 'dock' ? WS_FEEL.traysAfter : WS_FEEL.sink * 0.6, WS_FEEL.trays);
         } else if (e.type === 'workstation.undocked' && e.crate === crateId) {
-          // the train folds back in; the crate waits in the well for its tokens, then rises out to where it now is
+          // the train folds back in; the crate waits in the well for its tokens, then rises out to where it now is: ejected,
+          // straight up the well onto the lift at the collar's top, where it waits for the hand (plan L4, M6); undone, over
+          // the collar to where it was before
           show.traysTo(0, now, 0, WS_FEEL.traysIn);
           const from: Pose = { p: [W.well[0], W.well[1] + (w.halfExtents(crateId)?.[1] ?? 0.4), W.well[2]], q: [0, 0, 0, 1] };
-          show.crate = { id: crateId, trip: { from, t0: now + WS_FEEL.crateOutAfter, dur: WS_FEEL.crateOut, h: 2.2 } };
+          show.crate = { id: crateId, trip: e.how === 'eject' ? { from, t0: now + WS_FEEL.crateOutAfter, dur: WS_FEEL.crateOut, h: 0, straight: true } : { from, t0: now + WS_FEEL.crateOutAfter, dur: WS_FEEL.crateOut, h: 2.2 } };
         }
       }
     };
@@ -245,14 +255,17 @@ function machineView(k: BenchKit, sh: Shared): StationViewFactory {
         // ── the iris and the lift ──
         const docked = v.crate !== null;
         const held = w.holding()?.id ?? null;
-        const near = (p: readonly number[] | null | undefined): boolean => !!p && Math.hypot(p[0]! - WELL.x, p[2]! - WELL.z) < 0.9 && p[1]! < CHUCK.top + 1.6;
+        // (plan L4: the kit's numbers are the machine's own frame; a pose is on the bench)
+        const near = (p: readonly number[] | null | undefined): boolean => !!p && Math.hypot(p[0]! - O[0] - WELL.x, p[2]! - O[2] - WELL.z) < 0.9 && p[1]! < CHUCK.top + 1.6;
         const heldCrate = held !== null && w.part(held)?.kind === 'crate' && near(w.motion(held)?.pose.p);
-        const inWell = crateP !== null && Math.hypot(crateP[0] - WELL.x, crateP[2] - WELL.z) < 0.3 && crateP[1] - crateHalf < LIFT.up + 0.05;
-        // open for a crate brought over it or on its way in or out; clamped on it as it goes down; nearly shut over it in
-        // the well (a crate is in there: the trays on the bed say whose); shut on an empty well
+        const inWell = crateP !== null && Math.hypot(crateP[0] - O[0] - WELL.x, crateP[2] - O[2] - WELL.z) < 0.3 && crateP[1] - crateHalf < LIFT.up + 0.05;
+        // (plan L4, M6) an ejected crate standing on the lift at the collar's top, waiting for the hand (not docked)
+        const waiting = inWell && !docked && show.crate === null && crateP !== null && crateP[1] - crateHalf > LIFT.up - 0.05;
+        // open for a crate brought over it or on its way in or out, or waiting on the lift for the hand; clamped on it as it
+        // goes down; nearly shut over it in the well (a crate is in there: the trays on the bed say whose); shut on an empty well
         const sinking = show.crate !== null && inWell;
         // (L3: a docked crate stands proud of the collar: the iris stays clamped round it)
-        const irisGoal = heldCrate || (show.crate !== null && !inWell) ? CHUCK.open : sinking || docked || inWell ? CHUCK.clampL : CHUCK.shut;
+        const irisGoal = heldCrate || waiting || (show.crate !== null && !inWell) ? CHUCK.open : sinking || docked || inWell ? CHUCK.clampL : CHUCK.shut;
         show.iris = show.iris === null || sh.snap ? irisGoal : show.iris + (irisGoal - show.iris) * (1 - Math.exp(-WS_FEEL.irisRate * dt));
         for (const b of blades) if (b) turn(b, 'y', show.iris);
         if (lift) {
@@ -317,6 +330,7 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
   return (ctx: ViewContext): StationView => {
     const root = new Group();
     root.name = 'workstation-fixture';
+    root.position.set(O[0], O[1], O[2]);
     ctx.scene.add(root);
     const L = { trays: F.trays, ranks: F.ranks, bounced: F.bounced };
     const fobj = unculled(ctx.realize(ledgerFixture(L, { seed: 51 })));
@@ -480,7 +494,8 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
           if (g) {
             g.visible = at !== null;
             if (at) {
-              g.position.set(at.p[0], at.p[1], at.p[2]);
+              const m = toMachine(at.p);
+              g.position.set(m[0], m[1], m[2]);
               g.quaternion.set(at.q[0], at.q[1], at.q[2], at.q[3]);
             }
           }
@@ -501,7 +516,8 @@ function fixtureView(_k: BenchKit, sh: Shared): StationViewFactory {
         if (c) {
           const stack = c.at === 'bounced' ? fx!.payments.filter((p) => p.place === 'bounced' && p.part !== held).length : 0;
           const pose = c.at === 'cup' ? onBed(F.trays[c.month]!, F.ranks[c.rank]!, F.out) : c.at === 'bounced' ? onBed(F.bounced.x, F.bounced.s, F.out + stack * 2 * F.tokenHalf[1]) : railPose(ti);
-          ghost.position.set(pose.p[0], pose.p[1], pose.p[2]);
+          const gm = toMachine(pose.p);
+          ghost.position.set(gm[0], gm[1], gm[2]);
           ghost.quaternion.set(pose.q[0], pose.q[1], pose.q[2], pose.q[3]);
         }
 

@@ -3,7 +3,7 @@
  * where each used station would spark (view/stations/works.ts). The anchors come from the layout:
  * the striker's hammer, the belt's motor, the dock's door motor, the lever's hub, the lamp's shade.
  */
-import { CONSOLE_SCALE, LAYOUT, origin } from '../../bench.ts';
+import { CONSOLE_SCALE, LAYOUT, origin, undoAt } from '../../bench.ts';
 import { createWorksView } from '../../stations/works.ts';
 import { timed } from '../../stations/timing.ts';
 import { ORDER, type BenchStation } from '../station.ts';
@@ -14,7 +14,8 @@ export const station: BenchStation = {
   order: ORDER.crew + 5,
   make(k) {
     const S = LAYOUT.stations;
-    const [ux, uz] = origin(S.undo);
+    // (plan L4, development only: the lever where the scene stands it, as its drawing: bench/stations/undo.ts)
+    const [ux, uz] = import.meta.env.DEV ? undoAt(k.scene) : origin(S.undo);
     const [sx, sz] = origin(S.striker);
     const [dx, dz] = origin(S.dock);
     const belt = S.belt;

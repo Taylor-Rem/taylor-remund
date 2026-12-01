@@ -31,7 +31,11 @@ const TOKENS = Array.from({ length: 9 }, (_, i) => `ledger-pay-${i}`);
 const TILT = Math.atan2(1.18 - 0.88, -0.28 - -0.8);
 const TRAYS = [0.28, 0.61, 0.94, 1.27];
 const RANKS = [0.2, 0.365, 0.53];
-const cupPoint = (m: number, r: number, out = 0.04): number[] => [TRAYS[m]!, 1.18 + out * Math.cos(TILT) - RANKS[r]! * Math.sin(TILT), -0.8 + out * Math.sin(TILT) + RANKS[r]! * Math.cos(TILT)];
+/** (Plan L4) Where the machine's own frame stands on the bench: against the belt (WORKSTATION.at). */
+const AT_Z = 3.13;
+const cupPoint = (m: number, r: number, out = 0.04): number[] => [TRAYS[m]!, 1.18 + out * Math.cos(TILT) - RANKS[r]! * Math.sin(TILT), AT_Z - 0.8 + out * Math.sin(TILT) + RANKS[r]! * Math.cos(TILT)];
+/** (Plan L4, M6) The collar's top, where an ejected crate waits (WORKSTATION.collar). */
+const COLLAR = [-0.85, 1.42, AT_Z - 0.5];
 
 const frameNo = (page: Page): Promise<number> => page.evaluate(() => (window as any).__bench.ws.driver.frames as number);
 async function frames(page: Page, n = 6): Promise<void> {
@@ -87,7 +91,7 @@ async function open(page: Page, path = '/dev/bench/?work=1'): Promise<string[]> 
 async function frameMachine(page: Page): Promise<void> {
   await page.evaluate(() => {
     const c = (window as any).__bench.ws.stage.camera;
-    c.cutTo({ focus: [0.55, 1.0, -0.35], zoom: 0.8 });
+    c.cutTo({ focus: [0.55, 1.0, 3.13 - 0.35], zoom: 0.8 });
   });
   await frames(page, 4);
 }
@@ -210,7 +214,9 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
     const t5 = TOKENS[5]!;
     await frameMachine(page);
     const f5 = await screenOf(page, t5);
-    const off = await project(page, [0.9, 0.0, 0.9]);
+    // (plan L4: off the machine onto the open bench right of it, in front of the platen: its front is the belt. The point
+    // is at about the height a hand carries a token, so it is let go over the open bench, not over the belt nearer the eye)
+    const off = await project(page, [3.1, 1.0, 2.3]);
     await page.mouse.move(f5.x, f5.y);
     await frames(page, 2);
     await page.mouse.down();
@@ -236,16 +242,27 @@ test('the acceptance run: dock, the first deal, a token moved by pointer, the ha
     await clickOn(page, `ws-cup-${target[3]}-${target[4]}`);
     await until(page, async () => (await placeOf(page))[5] === target, 120, `token 5 tapped into ${target}`);
   }
-  // ── eject: the trays fold in, the tokens fly home, the crate is set down in front, shut ──
+  // ── eject: the trays fold in, the tokens fly home, the crate comes up the well onto the collar, shut, and waits ──
   await clickOn(page, 'ws-eject');
   await until(page, async () => (await ws(page)).crate === null, 60, 'ejected');
   const homes = (await drawn(page)).homes;
   expect(homes).toBeGreaterThan(0);
   await until(page, async () => (await drawn(page)).homes === 0 && (await drawn(page)).trays === 0, 300, 'the show over');
+  await until(page, async () => (await drawn(page)).crate === false, 120, 'the crate up');
   const p = await page.evaluate((c) => (window as any).__bench.ws.world.motion(c).pose.p as number[], CRATE);
-  expect(Math.hypot(p[0]! - -0.85, p[2]! - 0.8)).toBeLessThan(0.3);
+  expect(Math.hypot(p[0]! - COLLAR[0]!, p[2]! - COLLAR[2]!)).toBeLessThan(0.05);
+  expect(p[1]!).toBeCloseTo(COLLAR[1]! + 0.4, 1);
   expect(await page.evaluate((c) => (window as any).__bench.ws.world.setting(c, 'open'), CRATE)).not.toBe(true);
   for (const t of TOKENS) expect(await page.evaluate((t) => (window as any).__bench.ws.world.mode(t), t)).toBe('gone');
+  // (plan L4, M6) it waits there, not docked; the iris stands open under it
+  await frames(page, 60);
+  expect((await ws(page)).crate).toBeNull();
+  expect((await drawn(page)).iris).toBeGreaterThan(1);
+  // taken by a tap and set back on the collar by a tap, it docks again
+  await clickOn(page, CRATE);
+  await until(page, () => page.evaluate((c) => (window as any).__bench.ws.world.holding()?.id === c, CRATE), 120, 'the crate in the hand');
+  await clickOn(page, 'ws-chuck');
+  await until(page, async () => (await ws(page)).crate === CRATE, 300, 'docked again');
   expect(errors).toEqual([]);
 });
 

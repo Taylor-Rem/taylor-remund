@@ -7,24 +7,35 @@
  * Its rules (plan W1 to W6), each a test in tests/scenario/workstation.test.ts:
  * - W1 *Dock*: a project crate that has a fixture, set down by the visitor in the chuck's mouth, is taken into the
  *   machine's custody under that placing (its location `in` the chuck); one pull of UNDO puts it back where it was.
- *   One crate at a time. Not docked, and set down beside the machine instead (the opening stand's way): a crate with
- *   no fixture, and a second crate (both under the visitor's placing, with a slip naming why), and a crate that came to
- *   rest there by nobody's placing (the crew's, a knock: as the system). Anything that is not a crate rests where it is.
+ *   One crate at a time. Plan L4 (M6: the machine's front is the belt, so nothing is set down there): a crate the chuck
+ *   does not take stays standing where it was put, on the collar, and is not thrown aside: a crate with no fixture, a
+ *   second crate while one is docked or one already waits on the collar (both under the visitor's placing, with a slip
+ *   naming why), and a crate whose rest there was not a visitor's placing of it (an eject's, an undo's or a reset's
+ *   restore, the crew's, a knock). Anything that is not a crate rests where it is. (Fix round R5: a second crate let go
+ *   there while one is docked or waits is lifted out and set down at the reject place, `funnel.out`, with its slip.)
+ *   THE HAND-OVER (§ E5 D2), kept on purpose: a crate let go over the collar while the visitor's next action begins
+ *   before it rests (another control worked in the next step) comes to rest under that newer action's transaction, not
+ *   its own let-go's, so it is not docked: it waits on the collar, says nothing, and a hand docks it by setting it there
+ *   again. Docking it under the newer action would put the docking under the wrong action for UNDO.
  * - W2 *The carriage*: a durable setting (`CARRIAGE`, a stop 0..), turned by the handwheel (`turn`: a value 0..1 over
  *   the docked fixture's stops; `press`: the next stop). One gesture, one transaction.
  * - W3 *The lever* (`press`): the docked fixture runs for real at the carriage's stop, as work under the press's
  *   transaction, a beat at a time. A press while a run is going is refused (a slip), as is a press with nothing
  *   docked or with the carriage past the fixture's trays.
  * - W4 *Eject* (`press`): any run is cancelled, the fixture's loose parts are gathered back, the fixture goes back into
- *   the crate, the crate is set down in front of the machine, shut. All under the press; UNDO docks it again as it was.
+ *   the crate, the crate comes up the well to stand on the collar's top, shut, where it waits for the hand (plan L4,
+ *   M6); it docks again only when a visitor sets it down there again. All under the press; UNDO docks it again as it was.
  * - W5 *The funnel*: a part let go in it (or set there: its mouth's drop point) is offered to the docked fixture; what
- *   it does not want (or anything, with nothing docked) comes back out, set down in front of the funnel.
+ *   it does not want (or anything, with nothing docked) comes back out, set down at the funnel's `out` (plan L4, M7).
  * - W6 *The seam*: everything particular to a crate is a `Fixture` (shared/fixture.ts); this file names none.
  *
  * The lifecycles it keeps (the plan's Lifecycle section):
  * - Dock: `empty → docked → empty` (`DOCK_NEXT`), read from the crates' durable locations (one crate's is `in` the
  *   chuck, or none is): one source of truth. Its one writer is `writeDock`, which refuses a dock when docked and an eject
- *   when empty by name; the dock (a visitor's placing) and eject call it; UNDO and reset restore what it wrote.
+ *   when empty by name; the dock (a visitor's placing) and eject call it; UNDO and reset restore what it wrote. Plan L4:
+ *   eject writes the crate at rest on the collar, in its own transaction; a crate at rest in the chuck's mouth docks only
+ *   when its rest was a visitor's placing of it (`placing`): never by the eject's own rest, an undo's or a reset's
+ *   restore, or the system's.
  * - Run: `idle → running → idle` (`RUN_NEXT`), transient; its one writer `setRun`. It ends by finishing, an UNDO of its
  *   transaction (rule 10: its job's abort), an eject, a reset. Never resumed after a reload (nothing of it is saved).
  *   The Button's bracket freezes it (no beat while a rung plays).
@@ -77,11 +88,11 @@ export interface WorkstationSpec {
   readonly station: StationId;
   /** Its name, a content id. */
   readonly name: string;
-  /** The chuck: its mouth (the scene's `mouths`); where a docked crate's bottom middle sits (sunk in the well). */
+  /**
+   * The chuck: its mouth (the scene's `mouths`: its drop point is the collar's top, where a crate is set down to dock and
+   * where an ejected one waits for the hand, plan L4 M6); where a docked crate's bottom middle sits (sunk in the well).
+   */
   readonly chuck: { readonly mouth: Id; readonly seat: Vec3 };
-  /** Where (bottom middle, on the bench) an ejected crate is set down, and where a crate the chuck does not take goes. */
-  readonly front: Vec3;
-  readonly aside: Vec3;
   /** The funnel: its mouth (for `place`), its catching volume (a cylinder: middle `c`, radius `r`, height `h`), and where what it does not take is set down. */
   readonly funnel: { readonly mouth: Id; readonly c: Vec3; readonly r: number; readonly h: number; readonly out: Vec3 };
   /** The bed's face: its frame's origin (the upper way's top line at x 0) and its slant (radians about +X). */
@@ -163,6 +174,8 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
   let resetting = false;
   /** Parts that were free at the end of the last step (the funnel takes nothing in the step it is let go: `place`). */
   const freeBefore = new Set<Id>();
+  /** (Fix round R5) Parts let go in the last step (free for the first time at its end). */
+  const fresh = new Set<Id>();
 
   const fixtures: Fixture[] = [];
   for (const make of spec.fixtures) {
@@ -210,10 +223,34 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     const h = ctx.halfExtents(crate) ?? [0.3, 0.3, 0.3];
     return { p: [spec.chuck.seat[0], spec.chuck.seat[1] + h[1], spec.chuck.seat[2]], q: [0, 0, 0, 1] };
   };
-  const frontOf = (crate: Id, at: Vec3 = spec.front): Pose => {
-    const h = ctx.halfExtents(crate) ?? [0.3, 0.3, 0.3];
+  /** The chuck's mouth: its drop point is the collar's top. */
+  const mouth = (ctx.scene.mouths ?? []).find((m) => m.id === spec.chuck.mouth)!;
+  /** Standing at `at` (bottom middle), square. */
+  const standing = (part: Id, at: Vec3): Pose => {
+    const h = ctx.halfExtents(part) ?? [0.3, 0.3, 0.3];
     return { p: [at[0], at[1] + h[1] + 0.005, at[2]], q: [0, 0, 0, 1] };
   };
+  /** (Plan L4, M6) Where an ejected crate waits for the hand: standing on the collar's top. */
+  const onCollar = (crate: Id): Pose => standing(crate, mouth.drop);
+  const inMouth = (p: Vec3): boolean => Math.abs(p[0] - mouth.c[0]) <= mouth.half[0] && Math.abs(p[1] - mouth.c[1]) <= mouth.half[1] && Math.abs(p[2] - mouth.c[2]) <= mouth.half[2];
+  /** (Plan L4) Another crate standing in the chuck's mouth, free (one waiting on the collar), or null. */
+  const waiting = (part: Id): Id | null =>
+    ctx.parts().find((id) => {
+      if (id === part || ctx.part(id)?.kind !== 'crate' || ctx.mode(id) !== 'free') return false;
+      const p = ctx.pose(id)?.p;
+      return !!p && inMouth(p);
+    }) ?? null;
+  /** (Plan L4 fix round, R5) Is the chuck taken by another crate: one docked, or another free one in its mouth (waiting)? */
+  const occupied = (part: Id): boolean => {
+    const d = dockedFixture();
+    return d ? d.crate !== part : waiting(part) !== null;
+  };
+  /**
+   * (Plan L4, the Lifecycle's new guard) Was `cause` a visitor's placing of `part`: the transaction of a let-go or a
+   * set-down of that very part, still on the stack? An eject's press, an undo's or a reset's restore, the crew and the
+   * system are not, nor another action the part's release window was handed to (§ E5 D2: then it waits on the collar).
+   */
+  const placing = (cause: Cause, part: Id): boolean => isTxn(cause) && ctx.history.stack().some((t) => t.id === cause && (t.kind === 'release' || t.kind === 'place') && t.subject === part);
 
   /** What a control wanted instead (W3: a refused press), as the slip the world prints: never a bare refusal. */
   function slip(wanted: string): true {
@@ -223,14 +260,15 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
 
   /**
    * THE writer of the dock (plan Lifecycle "Dock"): `docked` writes the crate's location `in` the chuck; `empty` writes
-   * it set down in front, with the changes that gather the fixture's loose parts back, in one batch, whole or not at all.
+   * it standing on the collar (plan L4, M6), with the changes that gather the fixture's loose parts back, in one batch,
+   * whole or not at all.
    * Refused by name: a dock when docked (`dock.docked`), an eject when empty (`dock.empty`), and a batch the history
    * would not take whole (`dock.changed-since`: § E5 rule 7).
    */
   function writeDock(to: DockState, f: Fixture, cause: Cause): { readonly ok: true } | { readonly ok: false; readonly refused: string } {
     const from = dockState();
     if (!DOCK_NEXT[from].includes(to)) return { ok: false, refused: `dock.${from}` };
-    const after: Location = to === 'docked' ? { at: 'in', station: spec.station, mouth: spec.chuck.mouth } : { at: 'rest', pose: frontOf(f.crate) };
+    const after: Location = to === 'docked' ? { at: 'in', station: spec.station, mouth: spec.chuck.mouth } : { at: 'rest', pose: onCollar(f.crate) };
     const changes: Change[] = [{ target: f.crate, field: 'location', after }, ...(to === 'empty' ? f.gather() : [])];
     if (!admits(ctx, changes, cause)) return { ok: false, refused: 'dock.changed-since' };
     ctx.commit(changes, cause);
@@ -304,11 +342,14 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     ctx.emit({ type: 'workstation.undocked', id: spec.id, crate: f.crate, how });
   }
 
-  /** Not taken: lifted out and set down at `at` (taken, put there, let go: its fall and rest are `cause`'s). */
+  /**
+   * Not taken (by the funnel; or, plan L4 fix round R5, a second crate by an occupied chuck): lifted out and set down at
+   * `at` (taken, put there, let go: its fall and rest are `cause`'s).
+   */
   function setAside(id: Id, cause: Cause, where: 'chuck' | 'funnel', wanted: string | null, at: Vec3): void {
     const op = ctx.pose(id);
     if (!op || !ctx.take(id, spec.id)) return;
-    const to: Pose = { p: frontOf(id, at).p, q: qyaw(yawOf(op.q)) };
+    const to: Pose = { p: standing(id, at).p, q: qyaw(yawOf(op.q)) };
     // where it is set down is written now, under the placing (taken, it left the placing's window: without an entry the
     // placing's transaction would leave the stack before the part lands, and the lever could not take the placing back)
     const l: Location = { at: 'rest', pose: to };
@@ -328,30 +369,23 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
       return { ok: true };
     }
     const f = fixtures.find((x) => x.crate === part.id);
-    // set there by nobody's placing (the crew's, a knock): set down beside, as the system.
-    // (Fix round 1, and its review: no "the visitor's newest placing only" here, unlike a cup's catch. A crate's rest is
-    // offered charged to the release window (always the newest transaction's, history.ts D2), to the system (a knock: D8
-    // charges only the rest that is written when no machine takes it), or to a cause a unit gave as it let the crate
-    // go, and two of those can be older than the newest transaction: the chute's return (the part's last placing) and
-    // a crate Fetch drops after a shove (the shove's). Neither lands here: the chute and the dock's pad are across the
-    // bench, and Fetch's lane does not pass the chuck. And with ONE crate that has a fixture no harm could come of it:
-    // for an older placing to dock it, a newer action must have emptied the chuck, and then that newer action wrote
-    // this crate's place, so the crate can no longer be the older one's. WHEN A SECOND CRATE GETS A FIXTURE this no
-    // longer holds (an undo could put a crate back into a chuck an older placing has since filled): bring the guard
-    // back then, with a test that uses the stand-in second fixture.)
-    if (!isTxn(cause)) {
-      setAside(part.id, 'system', 'chuck', null, spec.aside);
-      return { ok: true };
-    }
-    // one at a time: a second crate is set down beside, under its placing, and the slip says why
-    if (dockState() === 'docked') {
-      setAside(part.id, cause, 'chuck', S.oneAtATime, spec.aside);
+    // (plan L4, M6) docked only by a visitor's placing of this crate: a rest that was not one (the eject's own, an undo's
+    // or a reset's restore, the crew's, a knock, the system's) leaves it standing where it is, as any part rests, and it
+    // waits there for the hand. (Fix round 1's note on older placings: a crate's rest is offered charged to the release
+    // window (the newest transaction's, history.ts D2), to the system, or to a cause a unit gave as it let the crate go;
+    // the chute's return and a crate Fetch drops after a shove are older placings, and neither lands here. With the
+    // placing required to be of this very crate and still on the stack, an older placing can dock it only if a newer
+    // action has not written its place since; with ONE crate that has a fixture no harm can come of it. WHEN A SECOND
+    // CRATE GETS A FIXTURE, bring back the newest-placing guard, with a test that uses the stand-in second fixture.)
+    if (!placing(cause, part.id)) return { ok: true };
+    // one at a time: a second crate while one is docked, or while one already waits on the collar, is lifted out and set
+    // down at the reject place, under its placing, and the slip says why (plan L4 fix round, R5; `pre` catches one let
+    // go there at once, before the engine parts the two; this is the one that came to rest there some other way)
+    if (occupied(part.id)) {
+      setAside(part.id, cause, 'chuck', S.oneAtATime, spec.funnel.out);
       return { ok: false, wanted: S.oneAtATime };
     }
-    if (!f) {
-      setAside(part.id, cause, 'chuck', S.noFixture, spec.aside);
-      return { ok: false, wanted: S.noFixture };
-    }
+    if (!f) return { ok: false, wanted: S.noFixture };
     // (refused by § E5 rule 7, a newer action having written its place: it rests where it lies, as the world records)
     if (!writeDock('docked', f, cause).ok) return { ok: true };
     lamp.used(part.id);
@@ -411,9 +445,10 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     unseat('eject');
     // (L3, H4) and the page looks back to where it was, if the look still holds the camera
     if (spec.look !== undefined) ctx.emit({ type: 'look.back', target: spec.look });
-    // the crate out of the machine's hands, set down in front of it (its place is already written there, under the press)
+    // the crate out of the machine's hands, standing on the collar's top (its place is already written there, under the
+    // press); its rest there is the press's, not a placing, so it does not dock again (`chuck`) until a hand sets it there
     held = null;
-    ctx.drive(f.crate, frontOf(f.crate), true);
+    ctx.drive(f.crate, onCollar(f.crate), true);
     ctx.release(f.crate, [0, 0, 0], [0, 0, 0], t);
     return true;
   }
@@ -486,6 +521,31 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
         unseat('restore');
       }
       for (const f of fixtures) f.pre();
+      // (plan L4 fix round, R5) a second crate let go in the chuck's mouth while one is docked or waits there: set down at
+      // the reject place at once, in the step after it was let go and before the engine has moved it (a crate set there
+      // by tap-then-tap or the keys is put at the collar's drop point, inside the first: left there, the engine would
+      // part the two and throw the first about)
+      // (the crate is one let go a step ago: the world reads where a part is after the engine's step, so this is the first
+      // step it is seen there. The engine has had one step to part the two: the waiting crate, pushed, is stood back
+      // where its place says, still: it is not moved, and its place is not written)
+      const lastFresh = [...fresh];
+      fresh.clear();
+      for (const id of lastFresh) {
+        if (ctx.mode(id) !== 'free' || ctx.part(id)?.kind !== 'crate') continue;
+        const p = ctx.pose(id);
+        const v = ctx.velocity(id);
+        if (!p || !v || !inMouth(p.p) || Math.hypot(...v.linvel) > T.funnelSpeed || !occupied(id)) continue;
+        let cause: Cause = ctx.history.chargeMachine(id);
+        if (cause === 'crew') cause = 'system';
+        const w = dockedFixture() ? null : waiting(id);
+        setAside(id, cause, 'chuck', S.oneAtATime, spec.funnel.out);
+        if (isTxn(cause)) slip(S.oneAtATime);
+        const l = w ? loc(w) : undefined;
+        if (w && l?.at === 'rest' && ctx.take(w, spec.id)) {
+          ctx.drive(w, l.pose, true);
+          ctx.release(w, [0, 0, 0], [0, 0, 0], null);
+        }
+      }
       // W5: the funnel (a part free for a step at least, slow, its middle in the funnel)
       for (const id of ctx.parts()) {
         if (ctx.mode(id) !== 'free') {
@@ -494,6 +554,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
         }
         if (!freeBefore.has(id)) {
           freeBefore.add(id);
+          fresh.add(id);
           continue;
         }
         const p = ctx.pose(id);
@@ -547,6 +608,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
         current = null;
       }
       freeBefore.clear();
+      fresh.clear();
       for (const f of fixtures) f.reset();
       beat.reset();
       lamp.reset();

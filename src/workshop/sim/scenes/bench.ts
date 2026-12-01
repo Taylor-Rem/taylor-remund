@@ -222,6 +222,34 @@ export const AT = {
 } as const;
 
 /**
+ * Plan L4 (2026-12-01): the places a scene's layout may move, as ONE value, and every unit built from them reads it
+ * (`benchBase`): the UNDO lever's body, the phone's, the crate stack, Fetch's tape and where he stands on it, the belt's
+ * feed, where the dock throws a robot back to, the loose crates' starts, Fetch's start and his fumble, and the stretch of
+ * belt Patch may cross. The default bench's places are `AT` itself; the workstation's
+ * (`workPlaces()`, below its machine) are the belt layout, which `withWorkstation` puts in the scene it is given.
+ */
+export interface BenchPlaces {
+  readonly undo: Box;
+  readonly phone: Box;
+  readonly stack: readonly [number, number];
+  readonly lane: { readonly points: readonly (readonly [number, number])[]; readonly endInset: readonly [number, number] };
+  readonly stands: { readonly feed: readonly [number, number]; readonly phone: readonly [number, number]; readonly stack: readonly [number, number]; readonly tray: readonly [number, number]; readonly pad: readonly [number, number] };
+  readonly home: readonly (readonly [number, number])[];
+  readonly beltFeed: number;
+  /** Where on his tape Fetch starts, and where he fumbles: the point of the path nearest (x, z); z, if not given, his tape's first point's (a mark given as an x on its first run). */
+  readonly fetchStartX: number;
+  readonly fetchStartZ?: number;
+  readonly fumbleX: number;
+  readonly fumbleZ?: number;
+  readonly fumble: { readonly heading: number; readonly linvel: Vec3; readonly angvel: Vec3; readonly offerHeading: number };
+  readonly firstCrate: Vec3;
+  readonly looseCrate: Vec3;
+  /** The far end (x) of the stretch of belt Patch may cross (its near end is the motor's: `AT.beltMotor`); if not given, 0.75 short of the striker's hammer. */
+  readonly crossTo?: number;
+}
+// (the default bench's places are `AT` itself: no second table, and nothing more in the shipped chunk)
+
+/**
  * P4 S5: the crates are Taylor's projects ("the workshop is literally shipping my work", 2026-11-21), each by the id its
  * words are under in src/content/bench-projects.json (tests/unit/content/bench-projects.test.ts holds the two together).
  * The three with demonstrations to come (DEMO-CONCEPTS.md) are the three that stay where a visitor finds them: the ledger
@@ -346,14 +374,13 @@ const TOOL_MOUTHS: readonly MouthSpec[] = Object.entries(TOOLWALL.tools).map(([k
 export const PROJECT_CRATES: readonly ProjectCrate[] = Object.entries(PROJECT_OF).map(([crate, project]) => ({ crate, project, lid: `${crate}-lid`, plate: `${crate}-plate`, card: `${crate}-card`, ...(crate === LEDGER.crate ? { holds: LEDGER.board } : crate === PRESS.crate ? { holds: PRESS.body, thing: PRESS.thing } : crate === PAINT.crate ? { holds: PAINT.dial } : {}) }));
 
 const e = CRATE_EDGE;
-const [sx, sz] = AT.stack;
 export const pose = (p: Vec3, yaw = 0): Pose => ({ p, q: qyaw(yaw) });
 const box = (id: string, b: Box, extra: Partial<StaticSpec> = {}): StaticSpec => ({ id, shape: { type: 'box', half: b.half }, pose: pose(b.c, (b.yaw ?? 0) * DEG), ...extra });
 /** Fetch's lane as the path it rides (S5 round 2: runs of tape, corners rounded): fractions along it, and points on it. */
-const lanePathOf = () => lanePath(AT.lane.points, FETCH_TUNING.cornerRadius * CREW_SCALE);
-/** The fraction of the path at the point of it nearest x on its first run (for a mark given as an x). */
-const laneT = (x: number): number => lanePathOf().nearest(x, AT.lane.points[0][1]) / lanePathOf().length;
-const lanePoint = (t: number): [number, number] => lanePathOf().at(t * lanePathOf().length);
+const lanePathOf = (L: BenchPlaces) => lanePath(L.lane.points, FETCH_TUNING.cornerRadius * CREW_SCALE);
+/** The fraction of the path at the point of it nearest (x, z) (a mark given as an x is on its first run: z its first point's). */
+const laneT = (L: BenchPlaces, x: number, z = L.lane.points[0]![1]): number => lanePathOf(L).nearest(x, z) / lanePathOf(L).length;
+const lanePoint = (L: BenchPlaces, t: number): [number, number] => lanePathOf(L).at(t * lanePathOf(L).length);
 
 /** Unpainted wood: a fresh crate's colour. */
 export const BARE = 'bare'; // (TOOL_PARTS above spells it: they are made before this line)
@@ -444,9 +471,9 @@ const rampBox = (() => {
   return { minX: Math.min(...pts.map((p) => p[0])) - w * 0.2, maxX: Math.max(...pts.map((p) => p[0])) + w * 0.5, minZ: Math.min(...pts.map((p) => p[2])) - w, maxZ: Math.max(...pts.map((p) => p[2])) + w };
 })();
 /** The mouths (§ B1 law 2). A part rests in one when its centre is inside. */
-const MOUTHS: readonly MouthSpec[] = [
+const lineMouths = (P: BenchPlaces): readonly MouthSpec[] => [
   // the belt: its whole carrying surface, anything resting on it (centre above the surface)
-  { id: 'belt', machine: 'belt', station: 'line', c: [(L.from + L.to) / 2, L.top + 1.5, L.z], half: [(L.to - L.from) / 2, 1.5, L.halfWidth], drop: [Math.max(L.from + DEFLECTOR.clear, AT.beltFeed), L.top, L.z - 0.22] },
+  { id: 'belt', machine: 'belt', station: 'line', c: [(L.from + L.to) / 2, L.top + 1.5, L.z], half: [(L.to - L.from) / 2, 1.5, L.halfWidth], drop: [Math.max(L.from + DEFLECTOR.clear, P.beltFeed), L.top, L.z - 0.22] },
   // the dock: its ramp from the belt's end to the sill (and the bench either side of it)
   { id: 'dock', machine: 'dock', station: 'line', c: [(L.to + rampBox.maxX) / 2, 1.3, (rampBox.minZ + rampBox.maxZ) / 2], half: [(rampBox.maxX - L.to) / 2, 1.3, (rampBox.maxZ - rampBox.minZ) / 2], drop: rampAt(RAMP, 0.2).p },
 ];
@@ -508,9 +535,9 @@ const S4_PARTS = [
 ];
 
 /** Rungs 2 to 4: every station a rung may misfire, at a point on it; "nearest" is from the Button's cap. */
-const S4_LADDER = {
+const s4Ladder = (P: BenchPlaces) => ({
   stations: [
-    { id: 'undo-lever', at: AT.undo.c },
+    { id: 'undo-lever', at: P.undo.c },
     { id: 'striker', at: AT.striker.c },
     { id: 'cord', at: AT.jacks.storefront },
     { id: 'belt', at: AT.belt.c },
@@ -521,11 +548,11 @@ const S4_LADDER = {
   lamp: 'lamp',
   lever: 'undo-lever',
   cord: 'cord',
-  stackAt: AT.stack,
+  stackAt: P.stack,
   stackRadius: 0.6,
   cover: 'button-cover',
   coverName: 'name.button.cover',
-};
+});
 
 /**
  * R3: the bench always heals. A crate Fetch may not carry, not stirred for `stir` seconds, goes back into circulation
@@ -533,7 +560,7 @@ const S4_LADDER = {
  */
 export const REVERT_HEAL = { after: 20, stir: 8, pile: 30 } as const;
 
-const S4_UNITS = [
+const s4Units = (P: BenchPlaces) => [
   undoLever({ id: 'undo-lever', station: 'button', name: 'name.undo-lever' }),
   revert({
     id: 'revert-crew',
@@ -545,7 +572,7 @@ const S4_UNITS = [
     park: REVERT.park,
     path: REVERT.path,
     outward: REVERT.outward,
-    stack: { at: AT.stack, radius: 0.6, max: 2 },
+    stack: { at: P.stack, radius: 0.6, max: 2 },
     start: 'below',
     parkAfter: 120,
     awayGap: 4,
@@ -566,8 +593,8 @@ const S4_UNITS = [
  * `(FETCH_TUNING.reach + handForward) × CREW_SCALE`, 2.50) of where it stands for each (`runner.stands`;
  * without one, the nearest point of its path between its stops). `canRunLap(bench)` says which place fails.
  */
-const FETCH_ROUNDS: FetchRounds = {
-  stack: AT.stack,
+const fetchRounds = (P: BenchPlaces): FetchRounds => ({
+  stack: P.stack,
   stackRadius: 0.55,
   pad: AT.pad,
   padRadius: 0.45,
@@ -579,7 +606,7 @@ const FETCH_ROUNDS: FetchRounds = {
     { target: 'belt', field: BELT_FIELDS.running, is: true },
     { target: 'belt', field: BELT_FIELDS.direction, is: 'forward' },
   ],
-}
+});
 // ───────────── the Patchlamp station (S3): the cord's four lines, the phone line, Patch, the platen, the storefront, the lamp ─────────────
 
 /**
@@ -681,24 +708,26 @@ export const PATCH_BODY: PartSpec = {
   feel: { friction: 0.6, restitution: 0.05, linearDamping: 0, angularDamping: 1.2 },
 };
 
-/** Patch's spec: held and thrown it is its body, `PATCH_BODY`. */
-const PATCH_SPEC: PatchSpec = {
+/** Patch's spec: held and thrown it is its body, `PATCH_BODY`. (Plan L4: the lever and the phone it looks at, and the stretch of belt it may cross, are the scene's places.) */
+const patchSpec = (P: BenchPlaces): PatchSpec => ({
   id: 'patch',
   station: 'patchlamp',
   name: 'name.patch',
   line: 'line',
   ...PATCHLAMP.patch,
+  lever: [P.undo.c[0], P.undo.c[1] + P.undo.half[1], P.undo.c[2]] as Vec3,
+  phone: P.phone.c,
   jacks: Object.fromEntries(PATCHLAMP.jacks.map((j) => [j.id, j.at])),
   stations: { storefront: AT.storefront.c, platen: PATCHLAMP.seat, belt: [LINE.belt.from + 1, LINE.belt.top, LINE.belt.z], lamp: PATCHLAMP.lamp.home.aim },
   bench: { minX: AT.bench.minX + 0.4, maxX: AT.bench.maxX - 0.4, minZ: AT.bench.minZ + 0.4, maxZ: AT.bench.maxZ - 0.4 },
   edge: { minX: AT.bench.minX, maxX: AT.bench.maxX, maxZ: AT.bench.maxZ }, // R1: the open edges it can hang from
   // R2: the belt it may cross on its way back: clear of the motor's housing (left) and of the striker's arm (right)
   chute: { from: AT.chute.p, pad: AT.pad }, // R4: thrown off the bench, back up the chute by the pad
-  belt: { id: 'belt', bed: 'belt-bed', safe: [AT.beltMotor.c[0] + AT.beltMotor.half[0] + 0.9, LINE.strikerX - 0.75] as const },
+  belt: { id: 'belt', bed: 'belt-bed', safe: [AT.beltMotor.c[0] + AT.beltMotor.half[0] + 0.9, P.crossTo ?? LINE.strikerX - 0.75] as const },
   runner: s6PatchRunner(), // S6
   bodyPart: PATCH_BODY.id,
-};
-const PATCHLAMP_UNITS = [
+});
+const patchlampUnits = (P: BenchPlaces) => [
   line({
     id: 'line',
     station: 'patchlamp',
@@ -711,7 +740,7 @@ const PATCHLAMP_UNITS = [
       { jack: 'jack-lamp', line: 'lamp', station: 'lamp' },
     ],
   }),
-  patch(PATCH_SPEC),
+  patch(patchSpec(P)),
   platen({ id: 'platen', station: 'patchlamp', name: 'name.platen', mouth: 'platen', seat: PATCHLAMP.seat }),
   storefront({ id: 'storefront', station: 'patchlamp', name: 'name.storefront' }),
   lamp({ id: 'lamp', station: 'top', name: 'name.lamp', levels: 5, startLevel: 3, home: PATCHLAMP.lamp.home, reach: PATCHLAMP.lamp.reach }),
@@ -723,14 +752,14 @@ const PATCHLAMP_UNITS = [
  * The Button's ladder knows every station (§ B4 rungs 2 to 4): the Patchlamp station's, besides the line's
  * and the lever's above. The cord (the switchboard's handle) is already listed by S4; the lamp too.
  */
-const S6_LADDER = {
+const s6Ladder = (P: BenchPlaces) => ({
   stations: [
-    { id: 'line', at: AT.phone.c },
+    { id: 'line', at: P.phone.c },
     { id: 'platen', at: PATCHLAMP.seat },
     { id: 'storefront', at: AT.storefront.c },
   ],
   line: 'line',
-};
+});
 
 /**
  * Patch's stool on its runner (S6, seam 5). It rests at the runner's right end, where the stool stands in
@@ -748,10 +777,10 @@ function s6PatchRunner(): { rest: number; jacks: Record<string, number>; quiet: 
  * run, S5 round 2). Nothing is set down there by a machine (the belt's deflector skips a place inside it). S5 R1: to
  * the path's true ends: a stand at an end is taken exactly (the pad's, the tray's), so its body reaches there.
  */
-function s6LaneBands(): { minX: number; maxX: number; minZ: number; maxZ: number }[] {
+function s6LaneBands(P: BenchPlaces): { minX: number; maxX: number; minZ: number; maxZ: number }[] {
   const inset = 0;
   const r = Math.hypot(FETCH_HALF[0], FETCH_HALF[2]);
-  const pts = AT.lane.points;
+  const pts = P.lane.points;
   return pts.slice(1).map((b, i) => {
     const a = pts[i] as readonly [number, number];
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -788,8 +817,8 @@ function s6DockBay(): StaticSpec {
  * PLATEN jack. The text: "Make it blue." (src/content/attract.json `text.make-it-blue`, verbatim from § B3)
  * and the word the parser reads for it (tests/scenario/attract.test.ts holds that they mean the same).
  */
-function s6Attract(): { tray: string; phone: Vec3; jack: string; say: string; words: string } {
-  return { tray: PATCHLAMP.platenMouth.id, phone: AT.phone.c, jack: 'jack-platen', say: 'attract.text.make-it-blue', words: 'blue' };
+function s6Attract(P: BenchPlaces): { tray: string; phone: Vec3; jack: string; say: string; words: string } {
+  return { tray: PATCHLAMP.platenMouth.id, phone: P.phone.c, jack: 'jack-platen', say: 'attract.text.make-it-blue', words: 'blue' };
 }
 
 // ───────────── P4 P1a: Pitch (sim/crew/pitch.ts), a late unit (E1: scenes/bench-pitch.ts), behind one flag ─────────────
@@ -807,7 +836,12 @@ export const PITCH_ON = false;
  * whose flight was hand-written, as the scene `benchScript`; Taylor played the body Patch on 2026-11-20 and kept it.)
  * Pitch is never in it: he joins later (E1, `PITCH_ON`).
  */
-const BENCH_BASE: SceneDesc = {
+function benchBase(P: BenchPlaces): SceneDesc {
+  const [sx, sz] = P.stack;
+  const start = lanePoint(P, laneT(P, P.fetchStartX, P.fetchStartZ));
+  const S4_LADDER = s4Ladder(P);
+  const S6_LADDER = s6Ladder(P);
+  return {
   id: 'bench',
   gravity: -16,
   bench: { ...AT.bench, top: 0, ceiling: 8 },
@@ -820,10 +854,10 @@ const BENCH_BASE: SceneDesc = {
     box('board-panel', AT.boardPanel),
     box('board-runner', AT.boardRunner),
     box('stool', AT.stool),
-    box('phone', AT.phone),
+    box('phone', P.phone),
     box('belt-bed', AT.belt, { friction: 0.9 }),
     box('belt-motor', AT.beltMotor),
-    box('undo', AT.undo),
+    box('undo', P.undo),
     box('platen', AT.platen),
     box('platen-plinth', AT.platenPlinth),
     box('platen-column', AT.platenColumn),
@@ -840,9 +874,9 @@ const BENCH_BASE: SceneDesc = {
   parts: [
     { id: 'crate-1', kind: 'crate', size: 'L', material: 'wood', colour: BARE, label: '', station: 'line', name: `name.project.${PROJECT_OF['crate-1']}`, pose: pose([sx, e.L / 2, sz], 0.04) },
     { id: 'crate-2', kind: 'crate', size: 'M', material: 'wood', colour: BARE, label: '', station: 'line', name: `name.project.${PROJECT_OF['crate-2']}`, pose: pose([sx + 0.04, e.L + e.M / 2, sz - 0.03], -0.09) },
-    { id: 'crate-3', kind: 'crate', size: 'S', material: 'wood', colour: BARE, label: '', station: 'line', name: `name.project.${PROJECT_OF['crate-3']}`, pose: pose(AT.firstCrate, 0.13) },
-    { id: 'crate-4', kind: 'crate', size: 'S', material: 'wood', colour: BARE, label: '', station: 'button', name: `name.project.${PROJECT_OF['crate-4']}`, pose: pose(AT.looseCrate) },
-    { id: 'fetch', kind: 'robot', size: 'M', material: 'metal', colour: 'tape-yellow', label: '', station: 'line', name: 'name.fetch', pose: pose([lanePoint(laneT(AT.fetchStartX))[0], FETCH_HALF[1], lanePoint(laneT(AT.fetchStartX))[1]]), half: FETCH_HALF, mass: 0.9 },
+    { id: 'crate-3', kind: 'crate', size: 'S', material: 'wood', colour: BARE, label: '', station: 'line', name: `name.project.${PROJECT_OF['crate-3']}`, pose: pose(P.firstCrate, 0.13) },
+    { id: 'crate-4', kind: 'crate', size: 'S', material: 'wood', colour: BARE, label: '', station: 'button', name: `name.project.${PROJECT_OF['crate-4']}`, pose: pose(P.looseCrate) },
+    { id: 'fetch', kind: 'robot', size: 'M', material: 'metal', colour: 'tape-yellow', label: '', station: 'line', name: 'name.fetch', pose: pose([start[0], FETCH_HALF[1], start[1]]), half: FETCH_HALF, mass: 0.9 },
     ...SPARES,
     ...S4_PARTS,
     PATCH_BODY,
@@ -878,19 +912,19 @@ const BENCH_BASE: SceneDesc = {
   },
   runner: {
     id: 'fetch',
-    lane: { points: AT.lane.points, endInset: AT.lane.endInset }, // (S5 R1: the left end 0.6 in: its laps turn where they did before the tape grew 0.3 for the pad)
+    lane: { points: P.lane.points, endInset: P.lane.endInset }, // (S5 R1: the left end 0.6 in: its laps turn where they did before the tape grew 0.3 for the pad)
     // A1 round 6: its telescoping arms' honest reach at carrying height (fetch-porter reach.ts), and where it stands for each thing
     reach: 1.1,
-    stands: AT.stands,
-    start: laneT(AT.fetchStartX),
+    stands: P.stands,
+    start: laneT(P, P.fetchStartX, P.fetchStartZ),
     carrying: 'crate-4',
-    fumbleAt: laneT(AT.fumbleX),
-    fumbleHeading: AT.fumble.heading,
-    offerHeading: AT.fumble.offerHeading,
-    toss: { linvel: AT.fumble.linvel, angvel: AT.fumble.angvel },
+    fumbleAt: laneT(P, P.fumbleX, P.fumbleZ),
+    fumbleHeading: P.fumble.heading,
+    offerHeading: P.fumble.offerHeading,
+    toss: { linvel: P.fumble.linvel, angvel: P.fumble.angvel },
     outward: [0, 1.6, 14],
-    rounds: FETCH_ROUNDS,
-    attract: s6Attract(), // S6
+    rounds: fetchRounds(P),
+    attract: s6Attract(P), // S6
   },
   crewScale: CREW_SCALE,
   projects: PROJECT_CRATES,
@@ -899,14 +933,14 @@ const BENCH_BASE: SceneDesc = {
     { target: PRESS.body, field: 'report' },
     { target: PRESS.body, field: 'drawer' },
   ],
-  mouths: [...MOUTHS, ...PATCHLAMP_MOUTHS, ...TOOL_MOUTHS],
+  mouths: [...lineMouths(P), ...PATCHLAMP_MOUTHS, ...TOOL_MOUTHS],
   units: [
-    belt({ id: 'belt', station: 'line', name: 'name.belt', mouth: 'belt', ...LINE.belt, dial: { id: 'belt-dial', name: 'name.belt.dial' }, lever: { id: 'belt-lever', name: 'name.belt.lever' }, keepClear: s6LaneBands() }),
+    belt({ id: 'belt', station: 'line', name: 'name.belt', mouth: 'belt', ...LINE.belt, dial: { id: 'belt-dial', name: 'name.belt.dial' }, lever: { id: 'belt-lever', name: 'name.belt.lever' }, keepClear: s6LaneBands(P) }),
     striker({ id: 'striker', station: 'line', name: 'name.striker', x: LINE.strikerX, mouth: 'belt' }),
-    dock({ id: 'dock', station: 'line', name: 'name.dock', mouth: 'dock', ramp: LINE.ramp, stack: AT.stack, feed: beltFeed, stackMax: 2, pad: { at: AT.pad, radius: 0.45, from: AT.chute.p, apex: AT.padApex, near: AT.padNear, home: AT.home }, homeward: [PRESS.envelope] }),
+    dock({ id: 'dock', station: 'line', name: 'name.dock', mouth: 'dock', ramp: LINE.ramp, stack: P.stack, feed: beltFeed, stackMax: 2, pad: { at: AT.pad, radius: 0.45, from: AT.chute.p, apex: AT.padApex, near: AT.padNear, home: P.home }, homeward: [PRESS.envelope] }),
     chute({ id: 'chute', station: 'line', name: 'name.chute' }),
-    ...S4_UNITS,
-    ...PATCHLAMP_UNITS,
+    ...s4Units(P),
+    ...patchlampUnits(P),
     // P4 S5: the project crates' latches, cards and things (last: their latches and plates follow every other control in the list)
     crates({ id: 'crates', station: 'line' }),
     // P4 D1: the ledger board's crank and plunger (after the crates: its board is on its tray before it deals itself)
@@ -921,7 +955,7 @@ const BENCH_BASE: SceneDesc = {
       envelope: PRESS.envelope,
       lever: { id: PRESS.lever, name: 'name.press.lever' },
       bed: PRESS.bed,
-      belt: { mouth: 'belt', from: L.from, to: L.to, top: L.top, z: L.z, feed: AT.beltFeed, clear: DEFLECTOR.clear },
+      belt: { mouth: 'belt', from: L.from, to: L.to, top: L.top, z: L.z, feed: P.beltFeed, clear: DEFLECTOR.clear },
       homeAfter: DOCK_TUNING.returnAfter.tool,
       look: PRESS.look,
       card: `${PRESS.crate}-card`,
@@ -938,7 +972,9 @@ const BENCH_BASE: SceneDesc = {
       sight: PATCHLAMP.patch.sight,
     }),
   ],
-};
+  };
+}
+const BENCH_BASE: SceneDesc = benchBase(AT);
 
 /**
  * THE bench: the scene every page and test gets by default (`BENCH_BASE` with the opening stand at its place when
@@ -1068,21 +1104,24 @@ bench = OPENING_STAND_ON ? { ...withOpeningStand(BENCH_BASE), id: BENCH_BASE.id 
 /**
  * Plan L1, behind one switch (`withWorkstation`; off: neither `bench` nor any scene a page boots has it, and no scene's
  * id changes): the workstation (sim/machines/workstation.ts), the same machine for every crate, and the ledger's fixture
- * (sim/machines/ledger-fixture.ts) in the ledger's crate. Simulation only (nothing draws it yet).
+ * (sim/machines/ledger-fixture.ts) in the ledger's crate. Drawn on the development page only (`?work=1`).
  *
- * Its numbers are the drawing's (the W3 sketch, branch `worktree-agent-af52a10a9ac437170`,
- * view/kit/pieces/workstation-w3/machine.ts and fixtures.ts), in world space: the sketch stands the machine at the
- * bench's origin, in the opening stand's place (its development page takes the stand's pedestal out of the picture).
- * So the switch moves the opening stand, where the scene has one, to its other place (`c`, between the platen and the
- * dock): crates without a fixture still open there and nowhere else. The bodies are footprints, not a collider design:
- * the headstock (the chuck's collar on top at 1.67, its well inside), the bed's block and its slanted face, the
- * tailstock, the base plate. PROVISIONAL until the machine is drawn for the bench: where an ejected crate is set down
- * (`front`), where a crate the chuck does not take goes (`aside`), and where what the funnel does not take comes out
- * (`funnel.out`). (Found while placing it: Revert's track to its park runs along z -1.8, and its body, 0.77 either side,
- * passes 0.18 into the machine's back; the drawing's next pass settles that.)
+ * Its numbers are the drawing's (view/kit/pieces/workstation/machine.ts, in the machine's own frame: the chuck's collar
+ * at (-0.85, -0.5)), moved by `WS_AT` onto the bench. The bodies are footprints, not a collider design: the headstock
+ * (the chuck's collar on top at 1.42, its well inside), the bed's block and its slanted face, the tailstock, the base.
+ *
+ * Plan L4 (2026-12-01; the owner, 2026-11-30: "I agree with the proposed workstation placement against the conveyor,
+ * with Fetch passing behind it"): it stands against the belt, its trays facing the visitor, and Fetch's tape runs behind
+ * it (`workPlaces()`, below). Its base's front is 0.02 behind the belt's far rail (z 3.36 against 3.38; the belt's body
+ * at 3.48), its back at 1.92 (the headstock's at 1.99); its right end (2.41) 0.36 left of the striker (2.77). There is no
+ * opening stand in its scene: a crate with a fixture opens by docking.
  */
+const WS_AT: readonly [number, number] = [0, 3.13];
+/** A point of the machine's own frame (the drawing's) on the bench. */
+const wsAt = (v: readonly [number, number, number]): Vec3 => [v[0] + WS_AT[0], v[1], v[2] + WS_AT[1]];
+const wsBox = (c: readonly [number, number, number], half: Vec3): Box => ({ c: wsAt(c), half });
 const WS_TILT = Math.atan2(1.18 - 0.88, -0.28 - -0.8);
-const WS_BED_ORIGIN: Vec3 = [0, 1.18, -0.8];
+const WS_BED_ORIGIN: Vec3 = /* @__PURE__ */ wsAt([0, 1.18, -0.8]);
 /** A point on the bed's face (world): x along the bed, s down its slope from the upper way's top line, out off the face. */
 // (L3, review 3 item 8: x along the bed from the bed's origin, as the workstation's `toBed` reads it)
 const wsOnBed = (x: number, s: number, out = 0): Vec3 => [WS_BED_ORIGIN[0] + x, WS_BED_ORIGIN[1] + out * Math.cos(WS_TILT) - s * Math.sin(WS_TILT), WS_BED_ORIGIN[2] + out * Math.sin(WS_TILT) + s * Math.cos(WS_TILT)];
@@ -1096,31 +1135,111 @@ export const WORKSTATION = {
   eject: 'ws-eject',
   /** (Plan L3, H4) What the page looks at when the crate docks: the fixture on the bed (a pick target the view registers, never pressed). */
   look: 'ws-look',
+  /** (Plan L4) Where the machine's own frame (the drawing's) stands on the bench, (x, 0, z): everything below is on the bench. */
+  at: /* @__PURE__ */ wsAt([0, 0, 0]),
   /**
-   * The collar's top (where a crate is set down to dock) and the well's floor under it (where a docked crate sits).
-   * (Plan L3, H5: the headstock 0.25 lower and 0.1 narrower each way, 1.24 x 1.28 and 1.35 high: a docked large crate,
-   * 0.8 tall, stands on the lift with its top third proud of the collar, so a visitor sees which crate is in; the chuck
-   * still takes it, the well 0.575 round its diagonal of 0.566. Before: collar 1.67, floor 0.092, 1.34 x 1.4.)
+   * The collar's top (where a crate is set down to dock, and where an ejected one waits for the hand: plan L4, M6) and
+   * the well's floor under it (where a docked crate sits). (Plan L3, H5: the headstock 0.25 lower and 0.1 narrower each
+   * way, 1.24 x 1.28 and 1.35 high: a docked large crate, 0.8 tall, stands on the lift with its top third proud of the
+   * collar, so a visitor sees which crate is in; the chuck still takes it, the well 0.575 round its diagonal of 0.566.)
    */
-  collar: [-0.85, 1.42, -0.5] as Vec3,
-  well: [-0.85, 0.89, -0.5] as Vec3,
-  headstock: { c: [-0.85, 0.745, -0.5], half: [0.62, 0.675, 0.64] } as Box,
-  base: { c: [0.43, 0.035, -0.49], half: [1.98, 0.035, 0.72] } as Box,
-  bedBlock: { c: [0.87, 0.445, -0.6], half: [1.05, 0.375, 0.33] } as Box,
-  tailstock: { c: [2.16, 0.725, -0.6], half: [0.22, 0.655, 0.44] } as Box,
+  collar: /* @__PURE__ */ wsAt([-0.85, 1.42, -0.5]),
+  well: /* @__PURE__ */ wsAt([-0.85, 0.89, -0.5]),
+  headstock: /* @__PURE__ */ wsBox([-0.85, 0.745, -0.5], [0.62, 0.675, 0.64]),
+  base: /* @__PURE__ */ wsBox([0.43, 0.035, -0.49], [1.98, 0.035, 0.72]),
+  bedBlock: /* @__PURE__ */ wsBox([0.87, 0.445, -0.6], [1.05, 0.375, 0.33]),
+  tailstock: /* @__PURE__ */ wsBox([2.16, 0.725, -0.6], [0.22, 0.655, 0.44]),
   bed: { origin: WS_BED_ORIGIN, tilt: WS_TILT },
   /** The rail's top (the brass shelf in front of the screw), its first place to its last. */
-  rail: { from: [-0.06, 1.27, -0.88] as Vec3, to: [1.78, 1.27, -0.88] as Vec3 },
-  /** The funnel over the screw's head: its catching volume (middle, radius, height); what it does not take comes out at `out`. */
-  funnel: { c: [0.02, 1.62, -0.9] as Vec3, r: 0.19, h: 0.6, out: [0.0, 0, 0.62] as Vec3 },
-  front: [-0.85, 0, 0.8] as Vec3,
-  aside: [-0.05, 0, 0.85] as Vec3,
+  rail: { from: /* @__PURE__ */ wsAt([-0.06, 1.27, -0.88]), to: /* @__PURE__ */ wsAt([1.78, 1.27, -0.88]) },
+  /**
+   * The funnel over the screw's head: its catching volume (middle, radius, height); what it does not take is set down at
+   * `out` (plan L4, M7: never on the belt, never in Fetch's lane: on the open bench right of the machine, in front of
+   * the platen, left of t-components' crate (a large crate there overlaps no crate's start), seen whole from the opening view, where a
+   * hand picks it up. Behind the bed, nearer, it would be half hidden and in the stack's way).
+   */
+  funnel: { c: /* @__PURE__ */ wsAt([0.02, 1.62, -0.9]), r: 0.19, h: 0.6, out: [3.15, 0, 2.0] as Vec3 },
   /** The carriage's stops: the bed's five tray places, headstock to tailstock (the sketch's ledger train is five trays: four months and the bounced cup's). */
   stops: 5,
   /** (Plan L3, H3) The ledger's cups and its bounced cup as mouths, so a hand can tap a held token into one (and the keys choose one): `ws-cup-<month>-<rank>`, `ws-bounced`. */
   cupMouth: 'ws-cup',
   bouncedMouth: 'ws-bounced',
 } as const;
+
+/**
+ * Plan L4: THE OWNER'S THREE VALUES, built with the lead's picks of 2026-12-01. He has not answered yet: each is one line
+ * here (then rerun the workstation's tests and the stills).
+ * - `UNDO_BACK`: the UNDO lever this much further back, IN THIS SCENE ONLY (the default bench's lever does not move).
+ *   Behind the machine Fetch needs 1.38 (his footprint, 0.69, either side of his tape); the lever's front (0.81) to the
+ *   machine's back (1.92) is 1.11. Moved 0.28, the gap is 1.39; Revert's track still clears the lever's back by 0.64.
+ *   (The other way out: a machine at most 1.17 deep, front to back; today 1.44 at the base, 1.28 at the headstock.)
+ * - `PHONE`: where the phone stands (by the platen, with Patchlamp's things), and the point of Fetch's tape he taps it
+ *   from (the foot of his jog: 1.02 from it; his reach 1.10).
+ * - `STACK`: the crate stack, behind the machine's bed, and where he takes from it (1.05 away, as on the default bench).
+ * Stage 2 moved two of the lead's picks, measured with Fetch running (tests/scenario/workstation-belt-rounds.test.ts):
+ * - with his jog at x 1.91 (stage 1's) his body swept the stack at (1.4, 0.35) off its place on his way to the tray (the
+ *   ledger's crate pushed 0.5, to (0.95, 0.09)); and his last run, 0.29, was too short for him to come out of the corner
+ *   before the path's end (he turns no nearer an end than 0.23): he stood at the tray turned 43 degrees, his corner 0.19
+ *   into the platen's plinth. The jog is at 1.6: his last run is 0.6 and he arrives side-on.
+ * - the stack 1.1 left and 0.17 back, (0.3, 0.18): 1.05 off his back run and 1.3 off his jog, as the default bench keeps
+ *   it 1.05 off each of his runs. Nearer (0.35 to 0.7 from the left end of the bed, 0.88 off the run), the crate in his
+ *   hands swung over its top crate as he turned up the jog, and nudged it 0.17 a lap; at (0.7, 0.35) it knocked the stack
+ *   over. Here six attract laps and 400 seconds leave it where it is.
+ * - the phone (fix round 1, L1: at (2.5, 1.5) it stood half hidden behind the tailstock): BEHIND the tape, (1.95, -0.15),
+ *   by the platen's left foot, where the camera sees it over the machine. He taps it from the foot of his jog (1.02; his
+ *   tape 0.70 off its body); facing it he faces down the jog already, so the short run to the tray after the tap still
+ *   brings him there side-on (measured: no plinth overlap in the rounds test).
+ * - KNOWN, the owner decides (fix round 1, R1): the take from the stack. He turns about after a take by whichever way his
+ *   heading's arithmetic signs (crew/fetch.ts `turnToward`), and the crate in his hands swings through the side the stack
+ *   is on, or the crate he carries back sweeps it at a corner. Places tried, all on this tape: (1.4, 0.35), (0.7, 0.35),
+ *   (0.6, 0.18), (0.35, 0.18), (0.3, 0.18) behind the back run (the about-face after the take swings over it: the
+ *   ledger's crate dragged, review 4); (-3.25, 1.75) left of the tape's start, taken from the pad's stand (the take swings
+ *   clear, 19 takes in 20 rounds, but the crate he carries back from the tray sweeps it at the corner at (-2.25, 1.23):
+ *   crate-2 knocked onto the pad, attract mode's lap stalled with OUT OF MY LANE). The default bench drags its stack's
+ *   bottom crate too, under a script that empties the pad (tests/scenario/workstation-belt-rounds.test.ts, R1).
+ */
+export const UNDO_BACK = 0.28;
+export const PHONE = { at: [1.95, -0.15] as const, stand: [1.6, 0.8] as const };
+export const STACK = { at: [0.3, 0.18] as const, stand: [0.3, 1.23] as const };
+
+/**
+ * Plan L4 (M1 to M3, M8): the workstation's places (`BenchPlaces`). Fetch's tape runs from the pad's stand right to a
+ * corner left of the machine (its base's left end at -1.55: 0.70 off), back along x -2.25 to z 1.23, right along BEHIND
+ * the machine (0.69 off its base, 0.70 off the lever) to x 1.6, back again to z 0.7 and right to the tray's stand at
+ * the platen's left foot (0.6: he arrives side-on, as on the default bench). He feeds the belt from the first corner's
+ * curve, so the feed is 0.25 left of the default's, at x -2.45 (1.02 from him); he starts there, the point of his tape
+ * nearest the visitor, crate-4 in his hands. Nothing starts or comes home inside the machine or on the belt: crate-4's
+ * start and t-components' crate (the first thing to pick up) are on the open bench right of the machine, in front of
+ * the platen; the dock throws him back onto his tape.
+ */
+const WORK_FEED: readonly [number, number] = [-2.62, 2.77];
+// (a function, not a value: read at the top level, its property reads would stay in the shipped bench's chunk, which never
+// calls `withWorkstation`)
+export const workPlaces = (): BenchPlaces => ({
+  undo: { c: [AT.undo.c[0], AT.undo.c[1], AT.undo.c[2] - UNDO_BACK], half: AT.undo.half },
+  phone: { c: [PHONE.at[0], AT.phone.c[1], PHONE.at[1]], half: AT.phone.half },
+  stack: STACK.at,
+  lane: { points: [[-2.9, 2.78], [-2.25, 2.78], [-2.25, 1.23], [1.6, 1.23], [1.6, 0.7], [2.2, 0.7]], endInset: AT.lane.endInset },
+  stands: { feed: WORK_FEED, phone: PHONE.stand, stack: STACK.stand, tray: AT.stands.tray, pad: AT.stands.pad },
+  home: [[-2.9, 2.78], [-2.25, 2.2], [-2.25, 1.65], [-1.6, 1.23]],
+  beltFeed: -2.45,
+  fetchStartX: WORK_FEED[0],
+  fetchStartZ: WORK_FEED[1],
+  // (attract mode's fumble: on the run back beside the machine, facing left as on the default bench, the toss less back
+  // and more up the bench: it rests at about (-3.15, 1.92), in front of the lever, 0.68 off his tape (clear of his
+  // footprint) and 0.90 from it (in his reach), 1.06 from the corner's curve. Measured: thrown as the default bench
+  // throws it, it rests at (-3.45, 0.82), out of his reach, and the lap stalls with OUT OF MY LANE.)
+  fumbleX: -2.25,
+  fumbleZ: 1.75,
+  fumble: { heading: AT.fumble.heading, linvel: [0.9, 1.8, -0.9], angvel: AT.fumble.angvel, offerHeading: AT.fumble.offerHeading },
+  firstCrate: [3.95, 0.225, 2.3],
+  // (right of t-components' crate, clear of the platen's console; the funnel's rejects come out left of it, by the phone)
+  looseCrate: [4.3, 0.225, 1.75],
+  // (Patch crosses the belt only left of the machine: where it gets off on the far side is clear of the machine's base)
+  crossTo: WORKSTATION.base.c[0] - WORKSTATION.base.half[0] - 0.4,
+});
+/** The bench built from the workstation's places (its units, its bodies, its parts), once: what `withWorkstation` swaps in. */
+let workBase: SceneDesc | null = null;
 
 /** The ledger's fixture: its id, its crate, its nine tokens (payments, in rail order), and where its places are on the bed (the sketch's `LEDGER`, `FIXTURES.ledger`). */
 export const LEDGER_FIXTURE = {
@@ -1148,12 +1267,43 @@ export const LEDGER_FIXTURE = {
 // (plan L3: the constants themselves, read nowhere at the top level, so the shipped bench, which has no workstation, carries none of them)
 export const LEDGER_FIXTURE_SPEC: LedgerFixtureSpec = LEDGER_FIXTURE;
 /**
- * THE switch (plan L1): `scene` with the workstation at the opening stand's place and the ledger's fixture in its crate
- * (the stand, if the scene has one, moved to its other place). Off by default: call it to have it (tests, a development
- * page later). `fixtures`: the fixtures the machine takes (default: the ledger's; W6's seam test adds another).
+ * (Plan L4) `scene` (the bench, or a scene made from it) at the workstation's places: every body, part, mouth and unit it
+ * has from the default bench (the same object) is swapped for the one built from `workPlaces()` (`benchBase`), and so
+ * are the runner's and the Button's fields; what the scene made its own (a test's crate moved, its quiet runner without
+ * rounds) it keeps. A runner whose tape is the first runs of the bench's (the tests' quiet bench laps the first run only)
+ * gets as many runs of this tape.
+ */
+function atWorkPlaces(scene: SceneDesc): SceneDesc {
+  const B = BENCH_BASE;
+  const Wb = (workBase ??= benchBase(workPlaces()));
+  const swap = <T extends { readonly id: string }>(xs: readonly T[], from: readonly T[], to: readonly T[]): T[] =>
+    xs.map((x) => (from.some((f) => f === x) ? (to.find((t) => t.id === x.id) ?? x) : x));
+  const fields = <T extends object>(o: T, from: T, to: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === (from as Record<string, unknown>)[k] ? (to as Record<string, unknown>)[k] : v])) as T;
+  const runner = fields(scene.runner, B.runner, Wb.runner);
+  const n = scene.runner.lane.points.length;
+  const lane = scene.runner.lane === B.runner.lane ? Wb.runner.lane : n < B.runner.lane.points.length ? { ...scene.runner.lane, points: Wb.runner.lane.points.slice(0, n) } : scene.runner.lane;
+  return {
+    ...scene,
+    statics: swap(scene.statics, B.statics, Wb.statics),
+    parts: swap(scene.parts, B.parts, Wb.parts),
+    mouths: swap(scene.mouths ?? [], B.mouths ?? [], Wb.mouths ?? []),
+    units: (scene.units ?? []).map((u) => {
+      const i = (B.units ?? []).indexOf(u);
+      return i >= 0 ? (Wb.units ?? [])[i]! : u;
+    }),
+    runner: { ...runner, lane },
+    ...(scene.button ? { button: fields(scene.button, B.button!, Wb.button!) } : {}),
+  };
+}
+
+/**
+ * THE switch (plan L1): `scene` with the workstation and the ledger's fixture in its crate. Plan L4: at the belt, the
+ * scene at the workstation's places (`workPlaces()`), and no opening stand. Off by default: call it to have it (tests,
+ * the development page's `?work=1`). `fixtures`: the fixtures the machine takes (default: the ledger's; W6's seam test
+ * adds another).
  */
 export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly FixtureFactory[] = [ledgerFixture(LEDGER_FIXTURE_SPEC)]): SceneDesc {
-  const scene = scene0.openingStand ? withOpeningStand(scene0, 'c', scene0.openingStand.things) : scene0;
+  const scene = atWorkPlaces(withoutOpeningStand(scene0));
   const W = WORKSTATION;
   const F = LEDGER_FIXTURE;
   const stock = ledgerIds(F.id).stock;
@@ -1184,8 +1334,6 @@ export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly Fi
         station: W.station,
         name: 'name.workstation',
         chuck: { mouth: W.chuck, seat: W.well },
-        front: W.front,
-        aside: W.aside,
         funnel: { mouth: W.funnelMouth, c: W.funnel.c, r: W.funnel.r, h: W.funnel.h, out: W.funnel.out },
         bed: W.bed,
         rail: W.rail,
