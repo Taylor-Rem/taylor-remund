@@ -1,12 +1,12 @@
 {
   "format": 2,
   "codeHash": "884c1ae33e5fc8b8c3b7fa81",
-  "inputsHash": "485910372b2aa5b62c8ee76d",
+  "inputsHash": "afda7667084f33c06856e488",
   "entries": 72,
   "vertices": 214267,
   "changed": 147356,
   "measurements": 10,
-  "bytes": 130072,
+  "bytes": 130071,
   "pages": [
     "/dev/vignette/?hud=0&manual=1 1440x900@1",
     "/dev/vignette/?hud=0&manual=1&tier=low 1440x900@1",
