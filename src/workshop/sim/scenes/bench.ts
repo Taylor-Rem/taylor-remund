@@ -1155,7 +1155,7 @@ export const WORKSTATION = {
   /**
    * The funnel over the screw's head: its catching volume (middle, radius, height); what it does not take is set down at
    * `out` (plan L4, M7: never on the belt, never in Fetch's lane: on the open bench right of the machine, in front of
-   * the platen, between the phone and t-components' crate, seen whole from the opening view at both widths, where a
+   * the platen, left of t-components' crate (a large crate there overlaps no crate's start), seen whole from the opening view, where a
    * hand picks it up. Behind the bed, nearer, it would be half hidden and in the stack's way).
    */
   funnel: { c: /* @__PURE__ */ wsAt([0.02, 1.62, -0.9]), r: 0.19, h: 0.6, out: [3.15, 0, 2.0] as Vec3 },
@@ -1173,8 +1173,8 @@ export const WORKSTATION = {
  *   Behind the machine Fetch needs 1.38 (his footprint, 0.69, either side of his tape); the lever's front (0.81) to the
  *   machine's back (1.92) is 1.11. Moved 0.28, the gap is 1.39; Revert's track still clears the lever's back by 0.64.
  *   (The other way out: a machine at most 1.17 deep, front to back; today 1.44 at the base, 1.28 at the headstock.)
- * - `PHONE`: where the phone stands (stage 1's b, by the platen, with Patchlamp's things), and the point of Fetch's tape
- *   he taps it from (the top of his jog: 1.02 from it; his reach 1.10).
+ * - `PHONE`: where the phone stands (by the platen, with Patchlamp's things), and the point of Fetch's tape he taps it
+ *   from (the foot of his jog: 1.02 from it; his reach 1.10).
  * - `STACK`: the crate stack, behind the machine's bed, and where he takes from it (1.05 away, as on the default bench).
  * Stage 2 moved two of the lead's picks, measured with Fetch running (tests/scenario/workstation-belt-rounds.test.ts):
  * - with his jog at x 1.91 (stage 1's) his body swept the stack at (1.4, 0.35) off its place on his way to the tray (the
@@ -1185,9 +1185,18 @@ export const WORKSTATION = {
  *   it 1.05 off each of his runs. Nearer (0.35 to 0.7 from the left end of the bed, 0.88 off the run), the crate in his
  *   hands swung over its top crate as he turned up the jog, and nudged it 0.17 a lap; at (0.7, 0.35) it knocked the stack
  *   over. Here six attract laps and 400 seconds leave it where it is.
- * - the phone 0.32 left and 0.05 back, (2.5, 1.5): from the jog at 1.6 stage 1's (2.82, 1.45) is out of his reach
- *   (1.21); here his body clears it by 0.69 and he taps it from the top of the jog, where the run to the tray after the
- *   tap is long enough for him to arrive side-on (from a stand lower on the jog he arrived turned, 0.17 into the plinth).
+ * - the phone (fix round 1, L1: at (2.5, 1.5) it stood half hidden behind the tailstock): BEHIND the tape, (1.95, -0.15),
+ *   by the platen's left foot, where the camera sees it over the machine. He taps it from the foot of his jog (1.02; his
+ *   tape 0.70 off its body); facing it he faces down the jog already, so the short run to the tray after the tap still
+ *   brings him there side-on (measured: no plinth overlap in the rounds test).
+ * - KNOWN, the owner decides (fix round 1, R1): the take from the stack. He turns about after a take by whichever way his
+ *   heading's arithmetic signs (crew/fetch.ts `turnToward`), and the crate in his hands swings through the side the stack
+ *   is on, or the crate he carries back sweeps it at a corner. Places tried, all on this tape: (1.4, 0.35), (0.7, 0.35),
+ *   (0.6, 0.18), (0.35, 0.18), (0.3, 0.18) behind the back run (the about-face after the take swings over it: the
+ *   ledger's crate dragged, review 4); (-3.25, 1.75) left of the tape's start, taken from the pad's stand (the take swings
+ *   clear, 19 takes in 20 rounds, but the crate he carries back from the tray sweeps it at the corner at (-2.25, 1.23):
+ *   crate-2 knocked onto the pad, attract mode's lap stalled with OUT OF MY LANE). The default bench drags its stack's
+ *   bottom crate too, under a script that empties the pad (tests/scenario/workstation-belt-rounds.test.ts, R1).
  */
 export const UNDO_BACK = 0.28;
 export const PHONE = { at: [1.95, -0.15] as const, stand: [1.6, 0.8] as const };
