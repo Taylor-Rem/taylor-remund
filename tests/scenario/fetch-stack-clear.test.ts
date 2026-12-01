@@ -28,14 +28,15 @@ const FROM = Number(process.env.STACK_SOAK_FROM ?? 1);
 const SECONDS = Number(process.env.STACK_SOAK_SECONDS ?? 120);
 const CREW = withWorkstation(FULL_BENCH);
 
-interface Seen { takes: number; setDowns: number; touches: string[]; knocked: string[]; onTape: string[]; lift: number; feeds: number }
+interface Seen { takes: number; setDowns: number; touches: string[]; knocked: string[]; onTape: string[]; lift: number; feeds: number; after: string[] }
 
 /**
  * Play on `scene` for `seconds`, `hand(k)` asked each step whether to take the pad's crate off it now (k: how many it has
  * moved). What the crate in his hands met, what was knocked off the stack, what came to rest on his tape, takes from the
- * stack and set-downs on it.
+ * stack and set-downs on it. `poke`, asked each step, may act on the world (a reset, an undo): true when it did; every
+ * take (from anywhere) and feed after that is kept (`after`).
  */
-async function play(scene: SceneDesc, seed: string, seconds: number, hand: (w: World, k: number) => boolean): Promise<Seen & { untaken: Record<Id, number> }> {
+async function play(scene: SceneDesc, seed: string, seconds: number, hand: (w: World, k: number) => boolean, poke?: (w: World) => boolean): Promise<Seen & { untaken: Record<Id, number> }> {
   const { w, t } = await wsWorld(seed, scene);
   startPlay(w);
   const rounds = scene.runner.rounds!;
@@ -49,20 +50,29 @@ async function play(scene: SceneDesc, seed: string, seconds: number, hand: (w: W
   const start = [...w.parts()].filter((p) => p.kind === 'crate' && w.mode(p.id) === 'free' && onStack(p.id)).map((p) => [p.id, w.motion(p.id)!.pose.p] as const);
   const taken = new Set<Id>();
   const untaken: Record<Id, number> = {};
-  const seen: Seen = { takes: 0, setDowns: 0, touches: [], knocked: [], onTape: [], lift: 0, feeds: 0 };
+  const seen: Seen = { takes: 0, setDowns: 0, touches: [], knocked: [], onTape: [], lift: 0, feeds: 0, after: [] };
+  let poked = false;
   const watch = stackWatch(w, scene);
   const lying = new Map<Id, number>();
   let was: Id | null = null;
   let k = 0;
   let touching = new Set<Id>();
   for (let i = 0; i < steps(seconds); i++) {
-    for (const e of t.run(1)) if (e.type === 'taken-in' && e.mouth === rounds.mouth) seen.feeds++;
+    if (poke && !poked && poke(w)) {
+      poked = true;
+      seen.after.push(`${(w.step / HZ).toFixed(2)} ${w.crew('fetch')!.state}`);
+    }
+    for (const e of t.run(1)) if (e.type === 'taken-in' && e.mouth === rounds.mouth) {
+      seen.feeds++;
+      if (poked) seen.after.push(`${(w.step / HZ).toFixed(2)} fed`);
+    }
     const f = w.crew('fetch')!;
     // a take from the stack: a crate came into his hands from its rest there; a set-down: one left them onto it
     if (f.carrying && f.carrying !== was) {
       taken.add(f.carrying);
       const l = w.part(f.carrying)?.location;
       if (l?.at === 'rest' && Math.hypot(l.pose.p[0] - sx, l.pose.p[2] - sz) <= rounds.stackRadius + 0.05) seen.takes++;
+      if (poked) seen.after.push(`${(w.step / HZ).toFixed(2)} took ${f.carrying}`);
     }
     if (was && f.carrying !== was && f.state === 'place' && w.mode(was) === 'free' && onStack(was)) seen.setDowns++;
     was = f.carrying;
@@ -123,7 +133,7 @@ describe('plan L5: the crate in Fetch\'s hands never touches what stands on the 
     const lines: string[] = [];
     const totals: [string, Seen][] = [];
     for (const [name, scene] of [['the bench as it ships', FULL_BENCH], ['the workstation\'s bench', CREW]] as const) {
-      const all: Seen = { takes: 0, setDowns: 0, touches: [], knocked: [], onTape: [], lift: 0, feeds: 0 };
+      const all: Seen = { takes: 0, setDowns: 0, touches: [], knocked: [], onTape: [], lift: 0, feeds: 0, after: [] };
       for (let s = FROM; s < FROM + SESSIONS; s++) {
         const r0 = rng(`l5-stack-hand-${s}`);
         // now and then (each session its own eagerness: a look at the pad every 0.3 to 6 s on average, from 5 s on) the hand
@@ -150,4 +160,42 @@ describe('plan L5: the crate in Fetch\'s hands never touches what stands on the 
       expect(all.touches, `${name}: the crate in his hands in a crate standing there`).toEqual([]);
     }
   }, 1_800_000);
+
+  // The Lifecycle check: "Reset the workshop" or UNDO pulled while he holds a crate lifted over the stack (as he turns
+  // about after a take, rounds the corner past it, or turns to set one on it): he is left on his round: the hand leaves the
+  // pad alone from then on, and he takes a crate and feeds the belt again; and the crate in his hands still never meets one
+  // standing there.
+  const lifted = (w: World): boolean => {
+    const f = w.crew('fetch')!;
+    const c = f.carrying;
+    const k1 = w.scene.crewScale ?? 1;
+    // (his own lift: rolling, standing, or turning to set it down; not the set-down's own reach out over the seat)
+    const carry = f.state === 'roll' || f.state === 'idle' || (f.state === 'place' && f.stateTime < FETCH_TUNING.place.turn);
+    return !!c && w.mode(c) === 'crew' && carry && w.motion(c)!.pose.p[1] > FETCH_TUNING.handHeight * k1 + 0.1;
+  };
+  for (const [name, scene] of [['the bench as it ships', FULL_BENCH], ['the workstation\'s bench', CREW]] as const)
+    for (const [how, when] of [['reset', 1], ['undo', 1], ['reset', 2], ['undo', 2]] as const)
+      test(`${name}: ${how === 'reset' ? '"Reset the workshop"' : 'UNDO'} the ${when === 1 ? 'first' : 'second'} time he lifts a crate over the stack: on his round after`, async () => {
+        let n = 0;
+        let was = false;
+        let at = -1;
+        // (the bench as it ships: the review's one move, so he carries back to the stack; the workstation's: every pad crate
+        // from 5 s to 20 s, so he takes from the stack and later carries one back to it)
+        const hand = scene === FULL_BENCH ? (w: World, k: number) => at < 0 && k === 0 && w.step >= steps(11) : (w: World) => at < 0 && w.step > steps(5) && w.step < steps(20);
+        const r = await play(scene, 'rv-stack', 120, hand, (w) => {
+          const now = lifted(w);
+          if (now && !was) n++;
+          was = now;
+          if (!now || n !== when) return false;
+          at = w.step;
+          w.dispatch({ type: how });
+          return true;
+        });
+        process.stderr.write(`\nplan L5, ${name}, ${how} at ${(at / HZ).toFixed(2)} s: ${JSON.stringify(r)}\n`);
+        expect(at, 'he lifted a crate over the stack').toBeGreaterThan(0);
+        expect(r.touches).toEqual([]);
+        expect(r.knocked).toEqual([]);
+        expect(r.after.filter((a) => a.includes(' took ')).length, 'a take after it').toBeGreaterThan(0);
+        expect(r.after.filter((a) => a.endsWith(' fed')).length, 'a feed after it').toBeGreaterThan(0);
+      }, 300_000);
 });
