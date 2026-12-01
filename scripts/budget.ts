@@ -6,9 +6,10 @@
 
 import { readFileSync, statSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import { Report } from './lib/report.ts';
-import { runCli } from './lib/cli.ts';
+import { REPO_ROOT, isMain, runCli } from './lib/cli.ts';
 import { formatBytes, isDir, isFile, toPosix, walk } from './lib/fsutil.ts';
 import { attr, scripts } from './lib/html.ts';
 import { htmlRefs } from './lib/refs.ts';
@@ -514,8 +515,216 @@ export function checkBudget(opts: BudgetOptions): Report {
   return r;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The account (`--list`, plan B1): what the "to usable" row is made of, file by file, and what it carries twice.
+
+/** What a file in the row is, for the account's groups. */
+export function groupOf(file: string, worker: boolean): string {
+  const b = file.replace(/^.*\//, '');
+  if (/\.wasm$/i.test(b)) return 'physics engine (wasm)';
+  if (/^rapier[.-]/i.test(b) && /\.m?js$/i.test(b)) return 'physics engine (its JavaScript)';
+  if (/^three[.-]/i.test(b) && /\.m?js$/i.test(b)) return '3D library (three)';
+  if (worker) return 'workers';
+  if (/\.m?js$/i.test(b)) return 'workshop code, by chunk';
+  if (/\.bin$/i.test(b)) return 'bake table';
+  if (/\.(woff2?|ttf|otf)$/i.test(b)) return 'fonts';
+  if (/\.(avif|jpe?g|png|webp|gif|svg)$/i.test(b)) return 'pictures';
+  if (/\.css$/i.test(b)) return 'CSS';
+  if (/\.html?$/i.test(b)) return 'HTML';
+  return 'other';
+}
+
+const VLQ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/**
+ * Characters of a built script per source module, read from its source map (a build with `WORKSHOP_SOURCEMAPS=1`
+ * writes hidden maps beside the scripts: the scripts' bytes are the same). Each mapped segment owns the generated
+ * characters up to the next segment, across line ends (a shader in a template literal is mapped at its first line
+ * only); characters of a segment without a source (the bundler's own glue: the imports and exports between chunks)
+ * are under ''. Line ends are not counted.
+ */
+export function modulesOf(js: string, map: { sources: string[]; sourceRoot?: string; mappings: string }): Map<string, number> {
+  const lines = js.split('\n');
+  const out = new Map<string, number>();
+  const add = (k: string, n: number): void => { if (n > 0) out.set(k, (out.get(k) ?? 0) + n); };
+  let src = 0;
+  /** The source of the segment in force where a line starts (the last one before it). */
+  let open = '';
+  const per = map.mappings.split(';');
+  per.forEach((line, li) => {
+    const len = lines[li]?.length ?? 0;
+    const segs: { col: number; src: number | null }[] = [];
+    let col = 0;
+    for (const seg of line.split(',')) {
+      if (!seg) continue;
+      const v: number[] = [];
+      let shift = 0;
+      let val = 0;
+      for (const ch of seg) {
+        const d = VLQ.indexOf(ch);
+        val += (d & 31) << shift;
+        if (d & 32) shift += 5;
+        else {
+          v.push(val & 1 ? -(val >>> 1) : val >>> 1);
+          val = 0;
+          shift = 0;
+        }
+      }
+      col += v[0] ?? 0;
+      if (v.length >= 4) {
+        src += v[1]!;
+        segs.push({ col, src });
+      } else segs.push({ col, src: null });
+    }
+    add(open, Math.min(segs[0]?.col ?? len, len));
+    for (let i = 0; i < segs.length; i++) {
+      const s = segs[i]!;
+      const end = i + 1 < segs.length ? segs[i + 1]!.col : len;
+      open = s.src === null ? '' : (map.sources[s.src] ?? '?');
+      add(open, end - s.col);
+    }
+  });
+  for (let li = per.length; li < lines.length; li++) add(open, lines[li]!.length);
+  return out;
+}
+
+/** A module's name for people: its path from the repository root (node_modules/… or src/…). */
+function moduleName(source: string): string {
+  const i = source.lastIndexOf('node_modules/');
+  if (i >= 0) return source.slice(i);
+  const j = source.search(/(^|\/)src\//);
+  return j >= 0 ? source.slice(j).replace(/^\//, '') : source.replace(/^(\.\.\/)+/, '');
+}
+
+export interface Account {
+  total: number;
+  groups: { name: string; total: number; files: [string, number][] }[];
+  /** Per script with a source map: each module's characters and its share of the script's wire size. */
+  modules: Map<string, { chars: number; wire: number; mods: [string, number, number][] }>;
+  /** Modules carried by more than one script: each copy, its characters and its share of that script's wire size. */
+  twice: { module: string; copies: [string, number, number][] }[];
+  /** Scripts in the row without a source map beside them (no module account for them). */
+  unmapped: string[];
+}
+
+export function account(dist: string, page = '/'): Account {
+  const cache = new Map<string, number>();
+  const sc = stageClosure(dist, page, cache);
+  // a worker: a script the row reaches only by its name in a string (a page's or chunk's import never names it)
+  const imported = new Set<string>();
+  for (const [f] of sc.items) {
+    if (!/\.(m?js|cjs)$/i.test(f)) continue;
+    const abs = join(dist, f);
+    for (const imp of findImports(tokenize(readFileSync(abs, 'utf8')))) {
+      if (!imp.specifier || !/^(\.|\/)/.test(imp.specifier)) continue;
+      const c = classify(imp.specifier, fileUrl(dist, abs));
+      const t = c.kind === 'internal' ? resolveToFile(dist, c.path) : null;
+      if (t) imported.add(rel(dist, t));
+    }
+  }
+  const html = readFileSync(resolveToFile(dist, page)!, 'utf8');
+  const fromPage = new Set<string>();
+  for (const ref of htmlRefs(html)) {
+    if (!ref.resource || !(ref.as === 'script' || ref.as === 'modulepreload')) continue;
+    const c = classify(ref.url, page);
+    const t = c.kind === 'internal' ? resolveToFile(dist, c.path) : null;
+    if (t) fromPage.add(rel(dist, t));
+  }
+  for (const s of scripts(html)) for (const imp of findImports(tokenize(s.body))) if (imp.specifier && /^\//.test(imp.specifier)) {
+    const t = resolveToFile(dist, imp.specifier);
+    if (t) fromPage.add(rel(dist, t));
+  }
+  const groups = new Map<string, [string, number][]>();
+  for (const [f, n] of sc.items) {
+    const worker = /\.(m?js|cjs)$/i.test(f) && !imported.has(f) && !fromPage.has(f);
+    const g = groupOf(f, worker);
+    groups.set(g, [...(groups.get(g) ?? []), [f, n]]);
+  }
+  const modules = new Map<string, { chars: number; wire: number; mods: [string, number, number][] }>();
+  const unmapped: string[] = [];
+  for (const [f, wire] of sc.items) {
+    if (!/\.(m?js|cjs)$/i.test(f)) continue;
+    const mapFile = join(dist, f + '.map');
+    if (!isFile(mapFile)) {
+      unmapped.push(f);
+      continue;
+    }
+    const js = readFileSync(join(dist, f), 'utf8');
+    const per = modulesOf(js, JSON.parse(readFileSync(mapFile, 'utf8')));
+    const chars = js.length;
+    const mods = [...per].map(([m, c]): [string, number, number] => [m === '' ? '(the bundler’s own code)' : moduleName(m), c, Math.round((wire * c) / chars)]).sort((a, b) => b[1] - a[1]);
+    modules.set(f, { chars, wire, mods });
+  }
+  const where = new Map<string, [string, number, number][]>();
+  for (const [f, { mods }] of modules) for (const [m, c, w] of mods) {
+    if (m.startsWith('(')) continue;
+    where.set(m, [...(where.get(m) ?? []), [f, c, w]]);
+  }
+  const twice = [...where].filter(([, cs]) => cs.length > 1).map(([module, copies]) => ({ module, copies: copies.sort((a, b) => b[2] - a[2]) }));
+  twice.sort((a, b) => b.copies.slice(1).reduce((s, c) => s + c[2], 0) - a.copies.slice(1).reduce((s, c) => s + c[2], 0));
+  const order = ['physics engine (wasm)', 'physics engine (its JavaScript)', '3D library (three)', 'workshop code, by chunk', 'workers', 'bake table', 'fonts', 'pictures', 'CSS', 'HTML', 'other'];
+  return {
+    total: sc.total,
+    groups: order.filter((g) => groups.has(g)).map((name) => {
+      const files = groups.get(name)!;
+      return { name, total: files.reduce((s, [, n]) => s + n, 0), files };
+    }),
+    modules,
+    twice,
+    unmapped,
+  };
+}
+
+function printAccount(dist: string, page: string, modulesPerChunk: number): number {
+  if (!resolveToFile(dist, page)) {
+    console.error(`budget --list: ${page} is not in the build at ${dist} (run the build first)`);
+    return 1;
+  }
+  const a = account(dist, page);
+  const w = (n: number): string => exact(n).padStart(11);
+  console.log(`stage page ${page}, to usable: every file at what the wire carries (gzip -9 for text and wasm, raw for the rest), B`);
+  let sum = 0;
+  for (const g of a.groups) {
+    sum += g.total;
+    console.log(`\n${w(g.total)}  ${g.name} (${g.files.length} file${g.files.length === 1 ? '' : 's'})`);
+    for (const [f, n] of g.files) {
+      console.log(`  ${w(n)}  ${f}`);
+      const m = a.modules.get(f);
+      if (m && modulesPerChunk > 0) {
+        for (const [name, c, wire] of m.mods.slice(0, modulesPerChunk)) console.log(`  ${''.padStart(11)}    ${exact(wire).padStart(9)}  ${name} (${exact(c)} chars)`);
+        if (m.mods.length > modulesPerChunk) console.log(`  ${''.padStart(11)}    ${exact(m.mods.slice(modulesPerChunk).reduce((s, x) => s + x[2], 0)).padStart(9)}  ${m.mods.length - modulesPerChunk} more modules`);
+      }
+    }
+  }
+  console.log(`\n${w(sum)}  in all (the row: ${exact(a.total)} B${sum === a.total ? ', equal' : ' — NOT EQUAL'})`);
+  console.log('\ncarried more than once (a module in more than one script of the row; each copy at its share of its script’s wire size, B):');
+  if (a.modules.size === 0) console.log('  no source maps in this build: build with WORKSHOP_SOURCEMAPS=1 (hidden maps; the scripts are the same bytes) to see modules');
+  else {
+    if (a.twice.length === 0) console.log('  none');
+    let extra = 0;
+    for (const t of a.twice) {
+      const more = t.copies.slice(1).reduce((s, c) => s + c[2], 0);
+      extra += more;
+      console.log(`  ${w(more)}  ${t.module}: ${t.copies.map(([f, c, wire]) => `${f} ${exact(wire)} (${exact(c)} chars)`).join('; ')}`);
+    }
+    if (a.twice.length) console.log(`  ${w(extra)}  in all, beyond the largest copy of each`);
+    if (a.unmapped.length) console.log(`  (no map, so not looked into: ${a.unmapped.length} script${a.unmapped.length === 1 ? '' : 's'}, ${exact(a.unmapped.reduce((s, f) => s + (a.groups.flatMap((g) => g.files).find(([x]) => x === f)?.[1] ?? 0), 0))} B: a chunk of re-exports only has none)`);
+  }
+  return sum === a.total ? 0 : 1;
+}
+
+if (isMain(import.meta.url) && process.argv.includes('--list')) {
+  const { values } = parseArgs({
+    args: process.argv.slice(2),
+    options: { list: { type: 'boolean' }, page: { type: 'string' }, modules: { type: 'string' }, dist: { type: 'string' }, root: { type: 'string' } },
+    strict: true,
+  });
+  const root = resolve(values.root ?? REPO_ROOT);
+  process.exit(printAccount(resolve(values.dist ?? resolve(root, 'dist')), values.page ?? '/', Number(values.modules ?? 8)));
+}
+
 runCli(import.meta.url, {
   name: 'budget',
-  summary: 'The static rows of REWRITE.md § E7: first paint of / ≤ 200 KB, stage scripts ≤ 2.2 MB, a stage page to usable ≤ 2.2 MB and with what it fetches after ≤ 2.6 MB (no late chunk reached eagerly), sound ≤ 400 KB, conventional pages ≤ 5 KB JS, no third-party request anywhere.',
+  summary: 'The static rows of REWRITE.md § E7: first paint of / ≤ 200 KB, stage scripts ≤ 2.2 MB, a stage page to usable ≤ 2.2 MB and with what it fetches after ≤ 2.6 MB (no late chunk reached eagerly), sound ≤ 400 KB, conventional pages ≤ 5 KB JS, no third-party request anywhere.\n\n--list [--page /] [--modules 8]: the account of a stage page\'s "to usable" row instead: every file at its wire size, grouped, summing to the row; with a build made with WORKSHOP_SOURCEMAPS=1, each script\'s largest modules and every module carried by more than one script.',
   usesDist: true,
 }, (o) => checkBudget({ dist: o.dist }));

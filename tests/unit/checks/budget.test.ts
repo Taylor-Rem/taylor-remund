@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { checkBudget } from '../../../scripts/budget.ts';
+import { account, checkBudget, stageClosure } from '../../../scripts/budget.ts';
 import { edit, legacy, makeSite, write } from './helpers.ts';
 
 const fails = (r: { failures: string[] }): string => r.failures.join('\n');
@@ -135,6 +135,29 @@ describe('budget', () => {
     write(join(s.dist, '_astro/bench.js'), 'export const b = 1;');
     write(join(s.dist, 'dev/bench/index.html'), '<!doctype html><title>b</title><link rel="modulepreload" href="/_astro/late-pitch.js"><script type="module" src="/_astro/page.js"></script>');
     expect(fails(checkBudget({ dist: s.dist, stagePages: ['/dev/bench/'] }))).toMatch(/late-pitch\.js is a late chunk, but the page reaches it eagerly/);
+  });
+
+  it('(B1) the account: every file of the row in its group, the groups summing to the row; a module in two scripts is named with each copy', () => {
+    const s = makeSite();
+    write(join(s.dist, 'dev/bench/index.html'), '<!doctype html><title>b</title><script type="module" src="/_astro/page.js"></script>');
+    write(join(s.dist, '_astro/page.js'), 'import "./three.x.js"; const w = new Worker(new URL(`/_astro/worker-x.js`, import.meta.url)); const t = `/_astro/table.bin`;');
+    write(join(s.dist, '_astro/three.x.js'), `export const t = "${randomBytes(500).toString('base64')}";`);
+    write(join(s.dist, '_astro/worker-x.js'), 'self.onmessage = () => 1;');
+    write(join(s.dist, '_astro/table.bin'), randomBytes(2_000));
+    // hidden source maps (WORKSHOP_SOURCEMAPS=1): the page and the worker both carry src/a.ts
+    write(join(s.dist, '_astro/page.js.map'), JSON.stringify({ version: 3, sources: ['../../src/a.ts', '../../src/b.ts'], mappings: 'AAAA,uBCAA' }));
+    write(join(s.dist, '_astro/worker-x.js.map'), JSON.stringify({ version: 3, sources: ['../../src/a.ts'], mappings: 'AAAA' }));
+    const a = account(s.dist, '/dev/bench/');
+    const groups = Object.fromEntries(a.groups.map((g) => [g.name, g.files.map(([f]) => f)]));
+    expect(groups['3D library (three)']).toEqual(['_astro/three.x.js']);
+    expect(groups['workers']).toEqual(['_astro/worker-x.js']);
+    expect(groups['workshop code, by chunk']).toEqual(['_astro/page.js']);
+    expect(groups['bake table']).toEqual(['_astro/table.bin']);
+    expect(a.groups.reduce((n, g) => n + g.total, 0)).toBe(a.total);
+    expect(a.total).toBe(stageClosure(s.dist, '/dev/bench/').total);
+    expect(a.twice.map((t) => [t.module, t.copies.map(([f]) => f).sort()])).toEqual([['src/a.ts', ['_astro/page.js', '_astro/worker-x.js']]]);
+    // the page's map: src/a.ts owns its first 23 characters, src/b.ts the rest
+    expect(a.modules.get('_astro/page.js')!.mods.map(([m, c]) => [m, c])).toEqual([['src/b.ts', 124 - 23], ['src/a.ts', 23]]);
   });
 
   it('fails when sound exceeds 400 KB', () => {

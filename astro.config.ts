@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import bakeTable from './integrations/bake-table.ts';
+import wasmGlue from './integrations/wasm-glue.ts';
 import cname from './integrations/cname.ts';
 import devPages from './integrations/dev-pages.ts';
 
@@ -17,7 +18,7 @@ export default defineConfig({
   // byte (§ E8), so no HTML compression anywhere.
   compressHTML: false,
   devToolbar: { enabled: false },
-  integrations: [cname(), devPages(), bakeTable()],
+  integrations: [cname(), devPages(), bakeTable(), wasmGlue()],
   // Agent worktrees live under .claude/worktrees/ (git-ignored copies of the
   // project); the dev server must not watch or serve them.
   vite: {
@@ -36,6 +37,10 @@ export default defineConfig({
     // ~55 requests fewer, with no measurable change in time to usable (shots/k2 in the K1 worktree).
     // Only these trees are grouped: the conventional pages' scripts are untouched.
     build: {
+      // `WORKSHOP_SOURCEMAPS=1`: source maps beside the scripts, unreferenced ('hidden': no comment is added, so the
+      // scripts are the same bytes), for `node scripts/budget.ts --list` to say which modules each chunk carries and
+      // which are carried more than once. Never in a build to deploy.
+      sourcemap: process.env['WORKSHOP_SOURCEMAPS'] === '1' ? 'hidden' : false,
       rolldownOptions: {
         output: {
           codeSplitting: {
