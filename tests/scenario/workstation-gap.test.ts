@@ -102,6 +102,7 @@ const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
   shovedOver1: x.shoved.filter((d) => d > 1).length,
   shovedFar: x.shovedFar,
   stackKnocked: x.stackKnocked.length,
+  stackKnockedCarrying: x.stackKnockedCarrying,
   collarSweeps: x.collarSweeps,
   inBody: x.inBody.length,
   under: x.under.length,

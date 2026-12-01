@@ -142,9 +142,9 @@ export function spotAt(geo: GapGeo, sp: Spot, h: number): [number, number] {
 /** The hand's draws from here up do nothing (a long quiet stretch). */
 export const QUIET_FROM = 86;
 /** Every draw an action makes, made up front (the same draws on both benches, whatever the world does). */
-export interface Draws { kind: number; u: number; ends: number; across: number; side: 1 | -1; throwIt: boolean; hard: number; dir: number; waitFor: number; pick: number; withCrate: boolean; hold: number; after: number; quiet: number }
+export interface Draws { kind: number; u: number; ends: number; across: number; side: 1 | -1; throwIt: boolean; hard: number; dir: number; waitFor: number; pick: number; withCrate: boolean; hold: number; after: number; quiet: number; around: boolean; aroundAt: number; margin: number }
 export function draw(r: Rng): Draws {
-  return { kind: r.int(100), u: r.next(), ends: r.int(3), across: r.int(3), side: r.chance(0.5) ? 1 : -1, throwIt: r.chance(0.5), hard: r.range(1, 2.6), dir: r.range(0, 2 * Math.PI), waitFor: r.range(4, 20), pick: r.next(), withCrate: r.chance(0.5), hold: r.int(40), after: r.range(1, 5), quiet: r.range(15, 45) };
+  return { kind: r.int(100), u: r.next(), ends: r.int(3), across: r.int(3), side: r.chance(0.5) ? 1 : -1, throwIt: r.chance(0.5), hard: r.range(1, 2.6), dir: r.range(0, 2 * Math.PI), waitFor: r.range(4, 20), pick: r.next(), withCrate: r.chance(0.5), hold: r.int(40), after: r.range(1, 5), quiet: r.range(15, 45), around: r.chance(1 / 3), aroundAt: r.next(), margin: r.range(0.3, 1.0) };
 }
 
 /**
@@ -154,7 +154,8 @@ export function draw(r: Rng): Draws {
  *       against either wall, at either end or in the middle
  *  22-27 two crates stacked there
  *  28-43 Fetch picked up (now, or once he has a crate in his hands) and set down or thrown: on his tape in the gap,
- *       against either wall of it
+ *       against either wall of it, or (a third of the time) anywhere round the workstation's left end, back and right
+ *       end, 0.3 to 1.0 off it (`aroundMachine`: the same points of the bench on the default bench, open bench there)
  *  44-51 UNDO pulled as he passes through the gap
  *  52-57 (the workstation's bench) the ledger's crate docked; ejected as he passes behind the machine
  *  58-62 the Button
@@ -209,10 +210,11 @@ export function act(w: World, run: (n: number) => void, geo: GapGeo, d: Draws, k
     if (w.crew('fetch')?.state === 'jetpack') return null;
     const carried = w.crew('fetch')?.carrying ?? null;
     const sp: Spot = { ...spot, across: spot.across === 'beside' ? 'tape' : spot.across };
-    const [x, z] = spotAt(geo, sp, 0.6);
+    const [x, z] = d.around ? aroundMachine(d.aroundAt, d.margin) : spotAt(geo, sp, 0.6);
     if (d.throwIt) throwTo(w, run, 'fetch', [x, 0, z], d.hard, d.dir, d.hold);
     else setDown(w, run, 'fetch', [x, 0, z], d.hold);
-    return { step, kind: 'fetch-moved', what: `fetch${carried ? ` (with ${carried})` : ''} ${d.throwIt ? `thrown x${d.hard.toFixed(1)}` : 'set'} to (${x.toFixed(2)}, ${z.toFixed(2)}) ${sp.across}${sp.across === 'tape' ? '' : sp.side > 0 ? ' right' : ' left'}` };
+    const said = d.around ? `round the machine, ${d.margin.toFixed(2)} off` : `${sp.across}${sp.across === 'tape' ? '' : sp.side > 0 ? ' right' : ' left'}`;
+    return { step, kind: d.around ? 'fetch-round-machine' : 'fetch-in-gap', what: `fetch${carried ? ` (with ${carried})` : ''} ${d.throwIt ? `thrown x${d.hard.toFixed(1)}` : 'set'} to (${x.toFixed(2)}, ${z.toFixed(2)}) ${said}` };
   }
   if (d.kind < 52) {
     const there = waitGap(d.waitFor);
@@ -271,6 +273,22 @@ export function act(w: World, run: (n: number) => void, geo: GapGeo, d: Draws, k
     return { step, kind: 'stack-to-belt', what: `${on[0]} off the stack onto the belt` };
   }
   return null; // (the caller waits `quiet`)
+}
+
+/**
+ * A point round the workstation's base (bench coordinates, the same on either bench), `m` off it: `u` 0 at its left
+ * end's front, along the left end, the back and the right end to 1 at the right end's front (never its front: the belt).
+ */
+export function aroundMachine(u: number, m: number): [number, number] {
+  const B = WORKSTATION.base;
+  const x0 = B.c[0] - B.half[0] - m, x1 = B.c[0] + B.half[0] + m, z0 = B.c[2] - B.half[2] - m, zf = B.c[2] + B.half[2] - 0.2;
+  const legs = [zf - z0, x1 - x0, zf - z0];
+  let d = u * legs.reduce((a, b) => a + b, 0);
+  if (d <= legs[0]!) return [x0, zf - d];
+  d -= legs[0]!;
+  if (d <= legs[1]!) return [x0 + d, z0];
+  d -= legs[1]!;
+  return [x1, z0 + d];
 }
 
 /** The hand takes `id`, lifts it, carries it over `to` and sets it down there (tap-then-tap), after holding it `hold` steps. */
@@ -369,6 +387,8 @@ export interface Seen {
   shoved: number[];
   /** A crate lying on the stack moved over 0.3 off it by something other than a hand, a take or a sweep: what was near. */
   stackKnocked: string[];
+  /** ...of them, with Fetch carrying another crate within 1.6 of the stack (the known R1 sweep). */
+  stackKnockedCarrying: number;
   /** Revert's sweeps of a crate from the machine's collar (an ejected crate left waiting: known, R7). */
   collarSweeps: number;
   /** Crates in a fixed body (overlapping it > 0.05, at rest, over a second); crates below the bench top; crates still on his tape in the gap at the end. */
@@ -382,7 +402,7 @@ export interface Seen {
   offTape: string[];
   attractLaps: number;
 }
-export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, bodyTape: {}, bodyTapeAt: {}, crateEpisodes: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], onTapeAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
+export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, bodyTape: {}, bodyTapeAt: {}, crateEpisodes: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], stackKnockedCarrying: 0, collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], onTapeAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
 
 /** States in which he means to be moving: still in one this long is a stall. */
 const MOVING = new Set(['roll', 'skid', 'return', 'knocked', 'jetpack']);
@@ -579,7 +599,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
       }
       for (const [id, pu] of pushed) {
         const m = w.motion(id)!;
-        if (m.mode !== 'free' || !m.awake || w.step >= pu.until) {
+        if (m.mode !== 'free') pushed.delete(id); // (taken in by a machine, held, swept, off the edge: not his shove's)
+        else if (!m.awake || w.step >= pu.until) {
           const d = Math.round(hz(pu.from, m.pose.p[0], m.pose.p[2]) * 100) / 100;
           if (d > 0.05) seen.shoved.push(d);
           seen.shovedFar = Math.max(seen.shovedFar, d);
@@ -598,6 +619,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
           if (w.step - was.since >= steps(1) && f.carrying !== id) {
             const other = CRATES.filter((o) => o !== id && w.motion(o)!.awake && hz(w.motion(o)!.pose.p, m.pose.p[0], m.pose.p[2]) < 1.2);
             const fd = Math.hypot(f.x - sx, f.z - sz);
+            if (f.carrying && fd < 1.6) seen.stackKnockedCarrying++;
             seen.stackKnocked.push(`${seed} t ${tt().toFixed(1)} ${id} off the stack to ${where(m.pose.p[0], m.pose.p[2])}; fetch ${f.state} ${fd.toFixed(2)} from the stack${f.carrying ? ` carrying ${f.carrying}` : ''}; moving near: ${other.join(' ') || 'none'}`);
           }
           onStack.delete(id);
