@@ -77,7 +77,8 @@ export function obstacles(scene: SceneDesc): Obstacle[] {
       out.push({ id: s.id, x: s.pose.p[0] + c * p.at[0] + sn * p.at[2], z: s.pose.p[2] - sn * p.at[0] + c * p.at[2], hx: p.half[0], hz: p.half[2], yaw });
     }
   }
-  for (const m of scene.mouths ?? []) out.push({ id: `mouth:${m.id}`, x: m.c[0], z: m.c[2], hx: m.half[0], hz: m.half[2], yaw: ((m.yaw ?? 0) * Math.PI) / 180 });
+  // (plan L3: a mouth for certain parts only, a fixture's cup on its tray, is no volume on the bench: in nobody's way)
+  for (const m of scene.mouths ?? []) if (!m.only) out.push({ id: `mouth:${m.id}`, x: m.c[0], z: m.c[2], hx: m.half[0], hz: m.half[2], yaw: ((m.yaw ?? 0) * Math.PI) / 180 });
   return out;
 }
 

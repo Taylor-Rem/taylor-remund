@@ -46,8 +46,10 @@ export const CARRIAGE = 'carriage';
 /** Tune here. Seconds, units per second. */
 export const WORKSTATION_TUNING = {
   /** A run's first beat comes this long after the lever (or the docking), then a beat (one part moved) every `beat`. */
-  firstBeat: 0.25,
-  beat: 0.12,
+  // (plan L2, drawn: 0.25 and 0.12 before. The first beat waits for the docking's show, the crate down the well and the
+  // trays out, and a beat is long enough for one token's hop to be seen on its own)
+  firstBeat: 0.65,
+  beat: 0.2,
   /** A part in the funnel slower than this is taken in (a gentle drop); faster, it flies through. */
   funnelSpeed: 4,
 } as const;
@@ -88,11 +90,31 @@ export interface WorkstationSpec {
   readonly rail: { readonly from: Vec3; readonly to: Vec3 };
   /** The carriage's stops (the most any fixture may have). */
   readonly stops: number;
+  /** (Plan L3, H4) What the page is asked to look at when a crate docks, and to look back from when it is ejected (the view registers it as a pick target never pressed: its box the fixture on the bed; sim/machines/crates.ts "Asking for the camera"). */
+  readonly look?: Id;
   readonly handwheel: { readonly id: Id; readonly name: string };
   readonly lever: { readonly id: Id; readonly name: string };
   readonly eject: { readonly id: Id; readonly name: string };
   /** The fixtures this machine takes (each names its own crate). */
   readonly fixtures: readonly FixtureFactory[];
+}
+
+/**
+ * The bed's face, both ways (the fixtures' geometry): `bed(x, s, out)` a pose on it (x along the bed from its origin, s
+ * down its slope, out off its face; turned with its slant), and `toBed(p)` a world point in that frame. (Review 3 item 8,
+ * plan L3: `bed` gave x as world x while `toBed` took the origin's x off, harmless only while that x was 0.) Pure.
+ */
+export function bedGeometry(b: { readonly origin: Vec3; readonly tilt: number }): { bed(x: number, s: number, out?: number): Pose; toBed(p: Vec3): BedPoint } {
+  const [ox, oy, oz] = b.origin;
+  const ct = Math.cos(b.tilt), st = Math.sin(b.tilt);
+  const bedQ = qaxis([1, 0, 0], b.tilt);
+  return {
+    bed: (x, s, out = 0) => ({ p: [ox + x, oy + out * ct - s * st, oz + out * st + s * ct], q: bedQ }),
+    toBed: (p) => {
+      const dy = p[1] - oy, dz = p[2] - oz;
+      return { x: p[0] - ox, s: -dy * st + dz * ct, out: dy * ct + dz * st };
+    },
+  };
 }
 
 export interface WorkstationUnit extends MachineUnit {
@@ -123,14 +145,7 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
   ctx.defineSetting(spec.id, CARRIAGE, 0, (v) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < spec.stops);
 
   // ── the bed and the rail (the fixtures' geometry) ──
-  const [ox, oy, oz] = spec.bed.origin;
-  const ct = Math.cos(spec.bed.tilt), st = Math.sin(spec.bed.tilt);
-  const bedQ = qaxis([1, 0, 0], spec.bed.tilt);
-  const bed = (x: number, s: number, out = 0): Pose => ({ p: [x, oy + out * ct - s * st, oz + out * st + s * ct], q: bedQ });
-  const toBed = (p: Vec3): BedPoint => {
-    const dy = p[1] - oy, dz = p[2] - oz;
-    return { x: p[0] - ox, s: -dy * st + dz * ct, out: dy * ct + dz * st };
-  };
+  const { bed, toBed } = bedGeometry(spec.bed);
   const rail = (k: number, n: number): Pose => {
     const u = (k + 0.5) / Math.max(1, n);
     const a = spec.rail.from, b = spec.rail.to;
@@ -270,6 +285,8 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     ctx.drive(f.crate, seatOf(f.crate), true);
     outNow = f;
     ctx.emit({ type: 'workstation.docked', id: spec.id, crate: f.crate, fixture: f.id, how });
+    // (L3, H4) a docking by a hand asks the page to look at the fixture, as an opening crate asks for its card
+    if (how === 'dock' && spec.look !== undefined) ctx.emit({ type: 'look', target: spec.look });
     const run = f.arrive(how, cause);
     if (run) {
       if (how === 'dock' && !current) setRun('running', f, run, cause, 0);
@@ -392,6 +409,8 @@ export function createWorkstation(ctx: SimContext, spec: WorkstationSpec): Works
     if (current) setRun('idle', 'eject');
     lamp.used();
     unseat('eject');
+    // (L3, H4) and the page looks back to where it was, if the look still holds the camera
+    if (spec.look !== undefined) ctx.emit({ type: 'look.back', target: spec.look });
     // the crate out of the machine's hands, set down in front of it (its place is already written there, under the press)
     held = null;
     ctx.drive(f.crate, frontOf(f.crate), true);

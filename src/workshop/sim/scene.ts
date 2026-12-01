@@ -104,6 +104,11 @@ export interface MouthSpec {
   readonly yaw?: number;
   /** Where tap-then-tap carrying sets a part down at this mouth (bottom-centre of the part, world space). */
   readonly drop: Vec3;
+  /**
+   * (Plan L3) A mouth for these parts only (a fixture's cups, for its tokens): the keys offer it to nothing else, and it
+   * is a place on a machine's tray, not a volume on the bench, so it stands in nobody's way (Fetch's knocks).
+   */
+  readonly only?: readonly Id[];
 }
 
 /** Makes a machine or a crew member for a world: the scene lists them, the world runs them in this order. */

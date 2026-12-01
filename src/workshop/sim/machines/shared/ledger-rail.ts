@@ -209,6 +209,59 @@ export function repairAll(ps: readonly Payment[], bounced: readonly boolean[], b
   return board;
 }
 
+// ───────────────────────── where a let-go token goes (plan L3, H2) ─────────────────────────
+
+/** Where the ledger's places lie on the bed (its `LEDGER_FIXTURE`): what `destination` reads. */
+export interface LedgerLayout {
+  /** Each month's tray's middle along the bed (x), and half its width. */
+  readonly trays: readonly number[];
+  readonly trayHalf: number;
+  /** Each rank's cup down the slope (s), and the trays' extent down the slope (from, to). */
+  readonly ranks: readonly number[];
+  readonly trayS: readonly [number, number];
+  /** The bounced cup (x, s) on its tray, and half that tray's width. */
+  readonly bounced: { readonly x: number; readonly s: number };
+  readonly bouncedHalf: number;
+  /** How far off the bed's face (below, above) a held token still counts as over a tray. */
+  readonly out: readonly [number, number];
+}
+
+/** Where a token let go would go: a cup, the bounced cup, or home to its place on the rail (plan L3, H2). */
+export type Destination = { readonly at: 'cup'; readonly month: number; readonly rank: number } | { readonly at: 'bounced' } | { readonly at: 'home' };
+
+/**
+ * THE rule for where a let-go token goes (plan L3, H2), from where it is held (`at`, in the bed's frame: x along it, s
+ * down its slope, out off its face): over a month's tray (generously: anywhere over the tray's board), that tray's
+ * nearest empty cup (claimed by no other token's durable place); over the bounced cup's tray, the bounced cup;
+ * anywhere else (or over a full tray), home. Pure: the fixture's catch at the moment of release and the view's ghost
+ * both call it, so they cannot disagree (tests/unit/sim/ledger-rail.test.ts, tests/unit/view/workstation-ghost.test.ts).
+ */
+export function destination(L: LedgerLayout, board: readonly TokenState[], token: number, at: { readonly x: number; readonly s: number; readonly out: number }): Destination {
+  if (at.out < L.out[0] || at.out > L.out[1]) return { at: 'home' };
+  if (at.s < L.trayS[0] || at.s > L.trayS[1]) return { at: 'home' };
+  if (Math.abs(at.x - L.bounced.x) <= L.bouncedHalf) return { at: 'bounced' };
+  for (let month = 0; month < L.trays.length; month++) {
+    if (Math.abs(at.x - L.trays[month]!) > L.trayHalf) continue;
+    let best: { rank: number; d: number } | null = null;
+    for (let rank = 0; rank < L.ranks.length; rank++) {
+      if (occupied(board, { month, rank }, token)) continue;
+      const d = Math.abs(at.s - L.ranks[rank]!);
+      if (!best || d < best.d) best = { rank, d };
+    }
+    return best ? { at: 'cup', month, rank: best.rank } : { at: 'home' };
+  }
+  return { at: 'home' };
+}
+
+/**
+ * The board `destination` reads, from a fixture's view (its payments' durable cup claims): what the view passes to it,
+ * so the ghost and the catch read the same claims (`claim`, not where the body is: a token lifted out of a cup by a
+ * hand still claims it until it lands).
+ */
+export function boardOfView(payments: readonly { readonly claim: { readonly month: number; readonly rank: number } | null }[]): TokenState[] {
+  return payments.map((p) => ({ place: p.claim ? { at: 'cup' as const, month: p.claim.month, rank: p.claim.rank } : null, here: false }));
+}
+
 // ───────────────────────── the token's place (the Lifecycle: exactly one of six) ─────────────────────────
 
 /** Where a token is: exactly one of these (plan Lifecycle "Token"). */

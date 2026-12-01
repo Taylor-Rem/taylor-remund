@@ -29,6 +29,7 @@ import { BENCH_PROJECTS, CARD_PLATE } from '../../../../content/bench-projects.t
 import { CRATES_TUNING, LEDGER, PAINT, PRESS, TOOLWALL } from '../../../sim/index.ts';
 import { DIAL_STYLE } from '../../kit/pieces/paint-dial/index.ts';
 import { toolBodyPiece } from '../../stations/tools.ts';
+import { DEV_PART_PIECES } from '../part-pieces.ts';
 
 /** Tune here: how the lid moves (view only; simulation seconds). */
 export const LID_FEEL = {
@@ -155,6 +156,11 @@ export const station: BenchStation = {
         tapes: true,
         known: k.scene.parts,
         piece: (p, half, extras) => {
+          // (plan L2, development only) a part a development switch added draws with the piece its station gave
+          if (import.meta.env.DEV) {
+            const dev = DEV_PART_PIECES.get(p.id);
+            if (dev) return dev();
+          }
           if (p.id === LEDGER.board && ledgerBoard) return buildEntry(ledgerBoard, null, { seed: hashSeed(p.id) }, ctx.labels); // P4 D1: the ledger board
           if (p.id === PAINT.dial && paintDialEntry) return buildEntry(paintDialEntry, null, { seed: hashSeed(p.id), style: DIAL_STYLE }, ctx.labels); // P4 D2b: the paint dial
           if (p.id === PRESS.body && reportPress) return buildEntry(reportPress, null, { seed: hashSeed(p.id) }, ctx.labels); // P4 D3: the report press

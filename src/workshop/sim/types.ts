@@ -467,6 +467,8 @@ export type SimEvent =
   | { readonly type: 'ledger.checked'; readonly id: Id; readonly month: number; readonly right: boolean }
   /** The ledger fixture: a token of it came to rest on the bench while its crate was away, and went back into the crate. */
   | { readonly type: 'ledger.gathered'; readonly id: Id; readonly part: Id }
+  /** (Plan L3, H1) The ledger fixture: a token of it came to rest off its places while its crate was docked, and went home to its place on the rail. */
+  | { readonly type: 'ledger.homed'; readonly id: Id; readonly part: Id }
   // ── S4: the Button's ladder, Revert, the UNDO lever ──
   /**
    * A beat of the rung playing (`RungBeat`), in the step it falls due: `ids` are the stations it
@@ -900,6 +902,8 @@ export interface LedgerFixtureView {
     readonly place: string;
     /** For `cup`: which (month, rank). */
     readonly cup: { readonly month: number; readonly rank: number } | null;
+    /** (Plan L3) The cup its durable place claims, whatever its body is doing (a token lifted out by a hand still claims its cup until it lands), or null. */
+    readonly claim: { readonly month: number; readonly rank: number } | null;
   }[];
   /** The run going now (transient): from which month, at which month, in which phase. */
   readonly run: { readonly from: number; readonly month: number; readonly phase: string } | null;

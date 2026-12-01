@@ -29,8 +29,8 @@ const FROM = Number(process.env.WORK_SOAK_FROM ?? 1);
  */
 const SOAK_SCENE: SceneDesc = { ...WS_SCENE, id: `${WS_SCENE.id}+soak`, parts: WS_SCENE.parts.map((p) => (p.id === 'crate-2' ? { ...p, pose: { p: [-5.6, CRATE_EDGE.M / 2, 1.6], q: [0, 0, 0, 1] } } : p)) };
 const KEPT: Record<string, number> = {};
-type Seen = { sessions: number; steps: number; docked: number; ejected: number; cup: number; bounced: number; funnel: number; bench: number; thrown: number; held: number; levers: number; wheel: number; second: number; undos: number; resets: number; keptBySystem: number };
-const fresh = (): Seen => ({ sessions: 0, steps: 0, docked: 0, ejected: 0, cup: 0, bounced: 0, funnel: 0, bench: 0, thrown: 0, held: 0, levers: 0, wheel: 0, second: 0, undos: 0, resets: 0, keptBySystem: 0 });
+type Seen = { sessions: number; steps: number; docked: number; ejected: number; cup: number; bounced: number; funnel: number; bench: number; thrown: number; held: number; levers: number; wheel: number; second: number; undos: number; resets: number; keptBySystem: number; repairsWaited: number; repairsFinished: number; homed: number; quietChecks: number };
+const fresh = (): Seen => ({ sessions: 0, steps: 0, docked: 0, ejected: 0, cup: 0, bounced: 0, funnel: 0, bench: 0, thrown: 0, held: 0, levers: 0, wheel: 0, second: 0, undos: 0, resets: 0, keptBySystem: 0, repairsWaited: 0, repairsFinished: 0, homed: 0, quietChecks: 0 });
 const SEEN = fresh();
 
 /** The fields the soak returns to their start: the fixture's, the machine's, the crate's. */
@@ -108,7 +108,11 @@ async function soak(label: string, scene: SceneDesc, sessions: number, from: num
       const lingering = new Map<string, number>();
       const run = (n: number): void => {
         for (let i = 0; i < n; i++) {
-          t.run(1);
+          // (review 3 item 7) every repair that runs to its end, and (plan L3) every token that came home, counted
+          for (const e of t.run(1)) {
+            if (e.type === 'workstation.run' && e.phase === 'finished') SEEN.repairsFinished++;
+            else if (e.type === 'ledger.homed') SEEN.homed++;
+          }
           SEEN.steps++;
           try {
             invariants(w, s, lingering);
@@ -168,6 +172,12 @@ async function soak(label: string, scene: SceneDesc, sessions: number, from: num
         } else if (roll < 68) {
           lever(w, t, r.int(4));
           SEEN.levers++;
+          // (review 3 item 7: with beats of 0.2 s a repair outlasts the gap between actions: a third of the pulls are
+          // waited out, so the late months and the first deal's bounce are reached)
+          if (r.next() < 0.35) {
+            SEEN.repairsWaited++;
+            for (let k = 0; k < 900 && ws(w).run !== null; k++) run(1);
+          }
         } else if (roll < 72) {
           w.dispatch({ type: 'turn', id: W.handwheel, value: r.next() });
           SEEN.wheel++;
@@ -195,6 +205,14 @@ async function soak(label: string, scene: SceneDesc, sessions: number, from: num
       runOut(w, t, 900);
       run(steps(1));
       if (!allDown(w)) expect.fail(`session ${s} step ${w.step}: a month's flag still up a second after the bench went quiet: ${JSON.stringify(fx(w)?.months)}`);
+      // (plan L3, H1, acceptance 3) docked, and the bench quiet two seconds more: no token lies loose anywhere (at rest off the
+      // fixture's places); one riding the belt, shipped or down the chute is another machine's until it lands
+      if (ws(w).crate === CRATE) {
+        run(steps(2));
+        SEEN.quietChecks++;
+        const lying = TOKENS.filter((id) => w.mode(id) === 'free' && w.part(id)!.location.at === 'rest');
+        if (lying.length > 0) expect.fail(`session ${s} step ${w.step}: docked and quiet, yet loose: ${lying.join(' ')}`);
+      }
       // the lever until nothing is left (a run going is cancelled by the pull of its own transaction)
       for (let pulls = 0; pulls < 200 && w.undoStack().length > 0; pulls++) {
         w.dispatch({ type: 'undo' });

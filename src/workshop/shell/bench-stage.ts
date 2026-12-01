@@ -30,7 +30,7 @@ import { LOOK } from '../view/stage/index.ts';
 import type { StageOptions } from '../view/stage/index.ts';
 import type { Tier } from '../view/types.ts';
 import type { PhysicsPort, Vec3 } from '../sim/index.ts';
-import { bench as BENCH, OPENING_STAND_ON, STAND_STATION_SIZE, TABLE_SIZE, withOpeningStand, withProjectRow, withStandIn } from '../sim/scenes/bench.ts';
+import { bench as BENCH, OPENING_STAND_ON, STAND_STATION_SIZE, TABLE_SIZE, withOpeningStand, withProjectRow, withStandIn, withWorkstation } from '../sim/scenes/bench.ts';
 import { arriveLate, lateOn, type LateLoader } from './late.ts';
 import { loadBench, homeBox, homeEdge, FRAMING, type Bench } from '../view/bench.ts';
 
@@ -210,7 +210,9 @@ export function benchGlue(o: BenchGlueOptions): BenchGlue {
       // (L2) at the station size at the centre, its place and the default; `?stand=c`: by the platen as S6 built it, at the
       // table's size (for comparison, and for the close view's press test there; I2: drawn as the one pedestal, lower)
       const atC = dq?.get('stand') === 'c';
-      const scene0 = standOn ? withOpeningStand(scene00, atC ? 'c' : 'centre', dq?.get('things') === 'loose' ? 'loose' : 'fixed', atC ? TABLE_SIZE : STAND_STATION_SIZE) : scene00;
+      const scene0s = standOn ? withOpeningStand(scene00, atC ? 'c' : 'centre', dq?.get('things') === 'loose' ? 'loose' : 'fixed', atC ? TABLE_SIZE : STAND_STATION_SIZE) : scene00;
+      // (plan L2, a prototype, development only: `?work=1`) the workstation and the ledger's fixture (plan L1's switch)
+      const scene0 = import.meta.env.DEV && dq?.get('work') === '1' ? withWorkstation(scene0s) : scene0s;
       bench = await loadBench({ scene: dq?.get('standin') === '1' ? withStandIn(scene0) : scene0, seed: o.seed, room: withRoom, ...(o.crewScale ? { crewScale: o.crewScale } : {}), ...(o.seat !== undefined ? { seat: o.seat } : {}) });
       return bench;
     },
@@ -288,7 +290,10 @@ export function benchGlue(o: BenchGlueOptions): BenchGlue {
           if (hit) return hit;
         }
         // the phone's pick target stands for the line (its station's)
-        const st = w.interactable(id)?.station ?? (id === 'phone' ? w.interactable('line')?.station : undefined);
+        const st0 = w.interactable(id)?.station ?? (id === 'phone' ? w.interactable('line')?.station : undefined);
+        // (plan L2, development only, `?work=1`) the workstation's controls are listed and framed with Patchlamp's, whose
+        // box holds the machine: a heading of its own needs words, and its words are the owner's
+        const st = import.meta.env.DEV && st0 === 'work' ? 'patchlamp' : st0;
         return st && (BENCH_STATIONS as readonly string[]).includes(st) ? st : null;
       },
       show(st, stage, inset) {

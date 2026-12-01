@@ -26,6 +26,14 @@ export function readingFromWorld(w: WorldView, id: Id): HandleReading | null {
     const m = w.machine(other.id);
     if (m?.kind === 'paint-dial' && m.knob === id) return { value: m.schemes.length > 1 ? m.index / (m.schemes.length - 1) : 0, detents: m.schemes.length };
   }
+  // (plan L2, development only, `?work=1`) the workstation's handwheel: the carriage's stop of the docked fixture's stops
+  // (found by the machines that own the scene's mouths: the handle's own id is not the machine's)
+  if (import.meta.env.DEV) {
+    for (const mouth of w.scene.mouths ?? []) {
+      const m = w.machine(mouth.machine);
+      if (m?.kind === 'workstation' && m.handwheel === id) return { value: m.stops > 1 ? Math.min(m.carriage, m.stops - 1) / (m.stops - 1) : 0, detents: m.stops };
+    }
+  }
   for (const other of w.interactables()) {
     if (other.station !== it.station) continue;
     const m = w.machine(other.id);
