@@ -18,7 +18,7 @@
  * The bounced tray: one deep brass cup ringed in rubber.
  *
  * And THE TOKEN, a payment (a loose part of the scene, drawn by the parts view): a milled coin in its tier's metal
- * (0 brass, 1 copper, 2 steel), lying flat with its origin at its bottom middle; its node `band`, a black rubber ring
+ * (0 brass, 1 copper, 2 nickel: plan L7, review 6, a pale bright coin), lying flat with its origin at its bottom middle; its node `band`, a black rubber strap
  * round its rim, is shown while its payment has bounced.
  *
  * Plan L7 (the mix: earmarked money and general money; read by eye, no word): an EARMARKED payment's coin wears an
@@ -83,7 +83,7 @@ function board(n: NodeBuilder, w: number, seed: number): void {
 }
 
 /** (Plan L7) The earmarked rows' colour, by rank (the rent pool, designated credits); the general row has none. */
-export const EARMARK: readonly Token[] = ['paint-blue', 'paint-green'];
+export const EARMARK: readonly Token[] = ['paint-blue', 'ledger-green'];
 
 /** A cup standing on the board at s: a black turned cup with a brass lip. */
 function cup(n: NodeBuilder, s: number, seed: number): void {
@@ -96,7 +96,7 @@ function cup(n: NodeBuilder, s: number, seed: number): void {
 function rim(n: NodeBuilder, rank: number, seed: number): void {
   const D = LEDGER_DIMS;
   // (outside the lip, clear of the coin: the cup's dark wall shows between a coin's edge and its cup's colour)
-  const r0 = D.cupR - 0.003, r1 = D.cupR + 0.008, y0 = D.cupH - 0.008, y1 = D.cupH + 0.007;
+  const r0 = D.cupR - 0.003, r1 = D.cupR + 0.011, y0 = D.cupH - 0.008, y1 = D.cupH + 0.007;
   n.add(setFinish(part('steel', lathe(profile(r0, y0).to(r1, y0, { fillet: 0.003, segs: 1 }).to(r1, y1, { fillet: 0.004, segs: 2 }).to(r0, y1, { fillet: 0.003, segs: 1 }).close(), { segs: 24, support: false }), EARMARK[rank]!, { seed, shade: 1.3 }), 0.55));
 }
 
@@ -156,10 +156,10 @@ export function ledgerToken(o: { seed?: number; tier?: number } = {}): Piece {
   const g = (): BufferGeometry => lathe(profile(0, 0).to(r, 0, { fillet: 0.003, segs: 1 }).to(r, t * 0.8, { fillet: 0.003, segs: 1 }).to(r * 0.82, t).to(r * 0.78, t * 0.75).to(0, t * 0.75), { segs: 20, support: false });
   for (const tier of o.tier === undefined ? [0, 1, 2] : [o.tier]) {
     const n = o.tier === undefined ? b.node(`coin-${tier}`) : b;
-    const coin: KitPart = tier === 0 ? setFinish(part('brass', g(), 'brass', { seed, warm: 0.04 }), 0.6) : tier === 1 ? setFinish(part('brass', mixTint(g(), 'brass', 'paint-orange', 0.8, 0.95)), 0.6) : setFinish(part('metal', g(), 'steel', { seed, shade: 1.1 }), 0.6);
+    const coin: KitPart = tier === 0 ? setFinish(part('brass', g(), 'brass', { seed, warm: 0.04 }), 0.6) : tier === 1 ? setFinish(part('brass', mixTint(g(), 'brass', 'paint-orange', 0.8, 0.95)), 0.6) : setFinish(part('brass', mixTint(g(), 'ledger-nickel', 'steel', 0.12, 1.05)), 0.6);
     n.add(coin);
     // the tier also as a mark (a colour-blind reader): one, two or three raised dots on its face
-    for (let i = 0; i <= tier; i++) n.add(part(tier === 2 ? 'metal' : 'brass', transform(stud(0.006, 0.003, 6), T((i - tier / 2) * 0.016, t * 0.75, 0)), tier === 2 ? 'steel' : 'brass', { seed: seed + 2 + i, shade: 0.8 }));
+    for (let i = 0; i <= tier; i++) n.add(part(tier === 2 ? 'metal' : 'brass', transform(stud(0.006, 0.003, 6), T((i - tier / 2) * 0.016, t * 0.75, 0)), tier === 2 ? 'steel' : 'brass', { seed: seed + 2 + i, shade: tier === 2 ? 0.6 : 0.8 }));
   }
   // (plan L7) the earmark: an enamel ring inlaid in the coin's face, inside its metal edge (a coloured coin in a coloured
   // cup still reads as two things: the cup's rim, a dark gap, the coin's metal edge, the coin's colour); under the band
@@ -168,8 +168,10 @@ export function ledgerToken(o: { seed?: number; tier?: number } = {}): Piece {
       b.node(`mark-${row}`).add(setFinish(part('steel', lathe(profile(r * 0.44, t * 0.72).to(r * 0.8, t * 0.72, { fillet: 0.002, segs: 1 }).to(r * 0.8, t + 0.0015, { fillet: 0.002, segs: 1 }).to(r * 0.44, t + 0.0015, { fillet: 0.002, segs: 1 }).close(), { segs: 24, support: false }), colour, { seed: seed + 11 + row, shade: 1.3 }), 0.55));
     });
   }
-  // (a coin sits low in its cup: the ring lies on its face, where it is seen from above, a bounced cheque's rubber band;
-  // plan L7: broad, over the earmark and the edge, so a bounced coin reads black whatever its money)
-  b.node('band').add(part('rubber', lathe(profile(r * 0.4, t * 0.7).to(r * 1.03, t * 0.7, { fillet: 0.002, segs: 1 }).to(r * 1.03, t + 0.006, { fillet: 0.003, segs: 2 }).to(r * 0.4, t + 0.006, { fillet: 0.003, segs: 2 }).close(), { segs: 24, support: false }), 'ink', { seed: seed + 9 }));
+  // (a bounced cheque's rubber band: plan L7, review 6, a broad black strap straight across the coin's face and over its
+  // edge, so a bounced coin reads black at a glance while its earmark's colour still shows either side: which money
+  // bounced. A bounced general coin is a nickel coin with a black strap.)
+  const k = r * 0.26;
+  b.node('band').add(part('rubber', bevelBox({ min: [-r * 1.04, t * 0.55, -k], max: [r * 1.04, t + 0.007, k], c: 0.003, wear: 0.3 }), 'ink', { seed: seed + 9 }));
   return b.build();
 }

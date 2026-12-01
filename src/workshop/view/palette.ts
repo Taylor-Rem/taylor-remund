@@ -38,6 +38,12 @@ export const palette = {
   'japan-green': '#1c2b24',
   'japan-gold': '#c8a24f',
   'japan-oxblood': '#4a1e1b',
+
+  // PROPOSED (plan L7, review 6), development only, for Taylor's eye: the ledger's general money, a pale bright nickel
+  // coin (clearly lighter than brass, so an empty cup, a general coin and a bounced coin's black band cannot be taken
+  // for one another); and the designated credits' enamel, a green as strong as the rent pool's paint-blue.
+  'ledger-nickel': '#dfe2dc',
+  'ledger-green': '#2f9a4c',
 } as const;
 
 export type Token = keyof typeof palette;
