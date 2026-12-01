@@ -3,7 +3,7 @@
 // first. And the lanes, one address away (`&ledger=lanes`): the arrangement of yesterday, booted from its spec.
 import { describe, expect, test } from 'vitest';
 import { BENCH } from './line-helpers.ts';
-import { wsWorld, ws, fx, loc, bounced, cupOf, isRight, until, dockLedger, toCup, toBounced, lever, runOut, press, placeAt, cupPoint, W, PS, TOKENS, CRATE } from './workstation-helpers.ts';
+import { wsWorld, ws, fx, loc, bounced, cupOf, isRight, until, dockLedger, toCup, toBounced, toFunnel, flagged, allDown, lever, runOut, press, placeAt, cupPoint, W, PS, TOKENS, CRATE } from './workstation-helpers.ts';
 import { withWorkstation, LEDGER_FIXTURE_SPEC } from '../../src/workshop/sim/scenes/bench.ts';
 import { ledgerFixture, LEDGER_FIXTURE_TUNING } from '../../src/workshop/sim/machines/ledger-fixture.ts';
 import { LEDGER_LANES, payments, rightAnswer } from '../../src/workshop/sim/machines/shared/ledger-rail.ts';
@@ -119,6 +119,27 @@ describe('plan L7 the mix on the machine (acceptance 4)', () => {
 });
 
 describe('plan L7 the mix: the Lifecycle cases the plan names (the rule now crosses rows)', () => {
+  // (review 6, item 1: the one scenario where only `bounceMonths` raises the older month. Payment 7 is month three's
+  // general money paying month two's charge; sent to stock first, no cup of month two is touched by the hand, so with
+  // the old wiring (its own month on) month two's flag would stay down: [false, false, true, true].)
+  test('a bounce of month three\'s general money, dropped from stock, raises month two (older than its own) and on; UNDO raises it again; every flag comes down', async () => {
+    const { w, t } = await wsWorld('mix-older-flag');
+    dockLedger(w, t);
+    expect(cupOf(w, 7)).toEqual({ month: 1, rank: 2 });
+    toFunnel(w, t, 7);
+    expect(until(t, w, () => fx(w)!.payments[7]!.place === 'stock', 60)).toBe(true);
+    expect(until(t, w, () => allDown(w), CHECK * 3)).toBe(true);
+    toBounced(w, t, 7);
+    expect(bounced(w, 7)).toBe(true);
+    expect([0, 1, 2, 3].map((m) => flagged(w, m))).toEqual([false, true, true, true]);
+    expect(until(t, w, () => allDown(w), CHECK * 3)).toBe(true);
+    w.dispatch({ type: 'undo' });
+    t.run(2);
+    expect(flagged(w, 1)).toBe(true);
+    expect(until(t, w, () => allDown(w), CHECK * 3)).toBe(true);
+    w.dispose();
+  }, 60_000);
+
   test('a repair started while general money sits in an earmarked cup that a newer action then changes: the run leaves that cup (and the one it was put in) alone; a second pull makes the board right', async () => {
     const { w, t } = await wsWorld('mix-skip');
     dockLedger(w, t);

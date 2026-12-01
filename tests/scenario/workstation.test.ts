@@ -434,7 +434,7 @@ describe('the ledger (L1 to L9)', () => {
     w.dispose();
   }, 60_000);
 
-  test('L4 a hand\'s change raises its month\'s flag at once (as the hand lifts the token, and while it holds it); a bounce raises its month\'s and every later one\'s; nothing durable is written for it', async () => {
+  test('L4 a hand\'s change raises its month\'s flag at once (as the hand lifts the token, and while it holds it); a bounce raises every month from the earliest whose right answer it changes to the last (bounceMonths: its own month on, in the lanes; in the mix it may be older); nothing durable is written for it', async () => {
     const { w, t } = await wsWorld('ws-l4');
     dockLedger(w, t);
     const durableBefore = w.durable().length;

@@ -75,7 +75,12 @@ export function ringedRows(payments: readonly { readonly tier: number; readonly 
   const rings = payments.some((p) => p.general);
   return EARMARK.map((_, r) => rings && payments.some((p) => !p.general && p.tier === r));
 }
-/** Until the fixture's view says (the default arrangement's; again after a reset, so a reset page draws what a fresh one does). */
+/**
+ * Until the fixture's view says (the default arrangement's; again after a reset, so a reset page draws what a fresh one does).
+ * (Review 6 item 3, left on purpose: on `&ledger=lanes` these are still the mix's until the first docking and after a
+ * reset, when the tokens are in their crate and unseen. The lanes are for comparison and are deleted when the owner
+ * chooses; if they stay, derive these from the arrangement the page booted.)
+ */
 const DEFAULT_PAYMENTS = TIERS.map((tier) => ({ tier, general: LEDGER_MIX.general.includes(tier) }));
 const DEFAULT_LOOKS = tokenLooks(DEFAULT_PAYMENTS);
 const DEFAULT_ROWS = ringedRows(DEFAULT_PAYMENTS);
