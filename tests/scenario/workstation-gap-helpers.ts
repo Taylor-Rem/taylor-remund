@@ -401,8 +401,10 @@ export interface Seen {
   fetchOff: string[];
   offTape: string[];
   attractLaps: number;
+  /** (Plan L8) Each time his unit and his body parted after a step: his unit not `held` while his body is not his own, or `held` while it is, or his own body not where his unit says. */
+  apart: string[];
 }
-export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, bodyTape: {}, bodyTapeAt: {}, crateEpisodes: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], stackKnockedCarrying: 0, collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], onTapeAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
+export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, bodyTape: {}, bodyTapeAt: {}, crateEpisodes: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], stackKnockedCarrying: 0, collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], onTapeAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0, apart: [] });
 
 /** States in which he means to be moving: still in one this long is a stall. */
 const MOVING = new Set(['roll', 'skid', 'return', 'knocked', 'jetpack']);
@@ -434,6 +436,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
   let stall: Stall | null = null;
   let idleCarry = 0;
   let lying = 0;
+  let wasApart = false;
   let inGapNow = false;
   let entered: { end: 0 | 1; carrying: boolean } | null = null;
   const onTape = new Map<Id, number>();
@@ -504,6 +507,10 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
         tookFrom = l?.at === 'rest' ? where(l.pose.p[0], l.pose.p[2]) : (l?.at ?? '?');
       }
       wasCarrying = f.carrying;
+      // (plan L8) his body and his unit: `held` exactly when the body is not his own; his own where he says (each parting once)
+      const parted = (f.state === 'held') !== (mode !== 'crew') ? `unit ${f.state}, body ${mode}` : mode === 'crew' && Math.hypot(pose.p[0] - f.x, pose.p[2] - f.z) > 1e-3 ? `unit ${f.state}, body ${Math.hypot(pose.p[0] - f.x, pose.p[2] - f.z).toFixed(3)} from it` : null;
+      if (parted && !wasApart) seen.apart.push(`${seed} t ${tt().toFixed(1)} ${parted} at ${where(f.x, f.z)}`);
+      wasApart = parted !== null;
       const onWheels = mode === 'crew' && f.state !== 'jetpack';
       // 1. his body and the crate in his hands against every fixed body (with its real height)
       if (onWheels) {
@@ -642,8 +649,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
       else if (stall?.why === 'idle with a crate') closeStall();
       // (not while a rung plays: he waits for its end on purpose, crew/fetch.ts)
       lying = mode === 'free' && !held && !w.bracketed ? lying + 1 : 0;
-      // (his body loose and his unit not waiting on it, `held`, but working without it: the known desync after a throw and
-      // the Button, workstation-gap.test.ts KNOWN)
+      // (his body loose and his unit not waiting on it, `held`, but working without it: the desync after a throw and the
+      // Button that plan L8 cured; workstation-gap.test.ts)
       const why = f.state === 'held' ? 'lying loose' : 'body loose, unit working';
       if (lying >= steps(LYING_S)) stalled(why, tt() - LYING_S);
       else if (stall?.why === 'lying loose' || stall?.why === 'body loose, unit working') closeStall();

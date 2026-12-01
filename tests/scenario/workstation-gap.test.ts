@@ -112,6 +112,7 @@ const summary = (x: Seen, geo: GapGeo, per: readonly { feeds: number }[]): Recor
   onTapeAtEnd: x.onTapeAtEnd.length,
   fetchOff: x.fetchOff.length,
   offTape: x.offTape.length,
+  apart: x.apart.length,
 });
 
 /**
@@ -122,9 +123,10 @@ const summary = (x: Seen, geo: GapGeo, per: readonly { feeds: number }[]): Recor
  *   plinth, where his tape ends side-on to it, never overlapped: 0.010 the least); getting up, hurrying back after a
  *   throw, knocked or frozen by a rung off his tape, never more than 0.1 into one (the most seen: 0.064 into the
  *   workstation's base plate, 0.089 into the default bench's opening stand);
- * - he never stalls but two ways, both KNOWN below: shut in right of the machine, in `return`; and his body loose while
- *   his unit works on without it (thrown, then the Button); never stuck rolling, skidding, knocked or flying, never
- *   standing with a crate past his own 7 s rule, never lying loose and not getting up;
+ * - he never stalls: never stuck rolling, skidding, hurrying back, knocked or flying, never standing with a crate past his
+ *   own 7 s rule, never lying loose and not getting up (plan L8 cured the two ways he did: shut in right of the machine,
+ *   in `return`, where he now hops back on his jets; and his body loose while his unit worked on without it, thrown and
+ *   then the Button); his unit and his body never part (`apart`), and at the end of the quiet tail he is on his tape;
  * - the crate in his hands goes into no fixed body but those named (`known`: the headstock and the UNDO lever at the
  *   corners either side of the gap, KNOWN below, and the base plate's edge as he sets a crate down; on the default
  *   bench, the phone);
@@ -138,9 +140,9 @@ function faults(x: Seen, per: readonly { seed: string; feeds: number }[], known:
   // (the platen's plinth: his tape ends 0.6 from it, by design, and he arrives there side-on, his nose to it)
   for (const [id, c] of Object.entries(x.bodyTape)) if (c < (id === 'platen-plinth' ? 0 : 0.05)) out.push(`on his tape, ${c} from ${id}: ${x.bodyTapeAt[id]}`);
   for (const [id, c] of Object.entries(x.body)) if (c < -0.1) out.push(`after a throw, ${-c} into ${id}: ${x.bodyAt[id]}`);
-  for (const st of x.stalls) if (!(st.why === 'still' && st.state === 'return') && st.why !== 'body loose, unit working') out.push(`stalled: ${JSON.stringify(st)}`);
-  const ghost = new Set(x.stalls.filter((st) => st.why === 'body loose, unit working').map((st) => st.seed));
-  for (const o of x.fetchOff) if (!o.includes('still return') && !ghost.has(o.split(' ')[0]!)) out.push(`at the end: ${o}`);
+  for (const st of x.stalls) out.push(`stalled: ${JSON.stringify(st)}`);
+  for (const o of x.fetchOff) out.push(`at the end: ${o}`);
+  for (const a of x.apart) out.push(`his body and his unit apart: ${a}`);
   for (const k of Object.keys(x.crateOver)) if (!known.includes(k.split(' ')[0]!)) out.push(`the crate in his hands into ${k}: ${x.crateAt[k.split(' ')[0]!]}`);
   for (const p of per) if (p.feeds === 0) out.push(`${p.seed}: no feed`);
   return out;
@@ -166,7 +168,7 @@ describe('the gap behind the workstation, in play', () => {
     }
     expect(ws.seen.sessions).toBe(SESSIONS);
     expect(df.seen.sessions).toBe(SESSIONS);
-    // what holds over the 60-session measurement, on both benches (the faults it found are pinned below, KNOWN)
+    // what holds over the 60-session measurement, on both benches (the crate's fault it found is pinned below, KNOWN)
     // (the base plate, 0.07 high: a crate he sets down beside himself by his 7 s rule can come down with its edge 0.05 over
     // the plate's edge, to rest on it)
     expect(faults(ws.seen, ws.perSession, ['ws-headstock', 'undo', 'ws-base']), 'the workstation\'s bench').toEqual([]);
@@ -232,8 +234,9 @@ describe('the crate in his hands at the corners either side of the gap', () => {
  * or "Reset the workshop") gets him out. Found by the soak: gap-57 (Fetch thrown at (1.98, 0.78), landed at
  * (3.53, 2.35), there 200 s, to the session's end); gap-1 and gap-5 until the hand next took him. The spots are in
  * x 2.7 to 5.4, z 0.9 to 3.3: where t-components' crate starts and the funnel's rejects are set down, the open bench a
- * visitor plays on; set down at (3.0, 2.1) he is shut in. The default bench has no such spot (its map is all clear). KNOWN: pins the fault
- * (it fails when the fault is fixed: then assert he is back at work within a few seconds, as on the default bench).
+ * visitor plays on; set down at (3.0, 2.1) he is shut in. The default bench has no such spot (its map is all clear).
+ * Plan L8 cured it: shut in, he shows the visitor his hands up for `shutInFor` (1.5 s) and hops back on his jets to the
+ * nearest free point of his tape (crew/fetch.ts, `return`); asserted below, and by the map on every spot of both benches.
  */
 async function setDownAt(scene: SceneDesc, at: Vec3, seconds: number): Promise<{ state: string; moved: number; back: number }> {
   const { w, t } = await wsWorld('gap-shut', scene);
@@ -258,39 +261,44 @@ describe('Fetch set down right of the machine', () => {
     expect(r.back).toBeGreaterThan(0);
     expect(r.back).toBeLessThan(6);
   }, 60_000);
-  test('KNOWN, the workstation\'s bench: shut in, he stays where he was set down, in return, for good', async () => {
+  test('the workstation\'s bench: shut in there, he hops back on his jets and is back at work within a few seconds', async () => {
     const r = await setDownAt(WS, [3.0, 0, 2.1], 60);
     process.stderr.write(`\nFetch set down at (3.0, 2.1) on the workstation's bench, a minute later: ${JSON.stringify(r)}\n`);
-    expect(r.back, 'the fault: never back at work').toBe(-1);
-    expect(r.state).toBe('return');
-    expect(r.moved, 'the fault: he has not moved').toBeLessThan(0.05);
+    expect(r.back, 'back at work').toBeGreaterThan(0);
+    expect(r.back).toBeLessThan(8);
+    expect(r.moved, 'he left the spot').toBeGreaterThan(1);
   }, 120_000);
-  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, is he back at work within 20 s?', async () => {
+  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, he is back at work within 12 s from every spot', async () => {
+    const worst: string[] = [];
     for (const scene of [WS, FULL_BENCH]) {
       const rows: string[] = [];
+      let slow = 0;
       for (let z = 3.3; z >= 0.9 - 1e-9; z -= 0.3) {
         let row = `z ${z.toFixed(1)} `;
         for (let x = -3.6; x <= 5.4 + 1e-9; x += 0.3) {
           const r = await setDownAt(scene, [x, 0, z], 20);
-          // . back at work within 6 s, o within 20 s, X still in return (shut in), ? anything else
-          row += r.back >= 0 ? (r.back < 6 ? '.' : 'o') : r.state === 'return' ? 'X' : '?';
+          // . back at work within 6 s, o within 12 s, s within 20 s, X still in return (shut in), ? anything else
+          row += r.back >= 0 ? (r.back < 6 ? '.' : r.back < 12 ? 'o' : 's') : r.state === 'return' ? 'X' : '?';
+          if (r.back < 0 || r.back >= 12) worst.push(`${scene.id} (${x.toFixed(1)}, ${z.toFixed(1)}): ${JSON.stringify(r)}`);
+          slow = Math.max(slow, r.back);
         }
         rows.push(row);
       }
-      process.stderr.write(`\n${scene.id}, Fetch set down at x -3.6 to 5.4 by 0.3 (left to right), z 3.3 to 0.9 (front to back):\n${rows.join('\n')}\n`);
+      process.stderr.write(`\n${scene.id}, Fetch set down at x -3.6 to 5.4 by 0.3 (left to right), z 3.3 to 0.9 (front to back), the slowest back ${slow.toFixed(2)} s:\n${rows.join('\n')}\n`);
     }
+    expect(worst).toEqual([]);
   }, 30 * 60_000);
 });
 
 /**
  * Found by the soak on the DEFAULT bench (gap-31, t 132 to the end): the visitor throws Fetch and presses the Button
- * while he is still in the air. During the rung he comes to rest and gets up (`held` -> `shrug`: his unit takes his
- * body back, crew/fetch.ts, the put-down in `tick`, which does not wait for the rung as the hop beside it does); the
- * rung's rewind then gives his body back to physics (`free`), and his unit never notices: from then on it goes about
- * its rounds as if on his tape (idle, roll, pickup, place: a crate it takes is driven to hands that are not there)
- * while his body lies loose where it landed, for good (113 s in the soak, to the session's end). Not the gap's, and on
- * both benches; KNOWN: pins it as it is today (it fails when it is fixed: then assert his body is his unit's again, on
- * his tape, within a few seconds of the rung's end).
+ * while he is still in the air. During the rung he came to rest and got up (`held` -> `shrug`: his unit took his body
+ * back, crew/fetch.ts, the put-down, which did not wait for the rung as the hop beside it did); the rung's rewind then
+ * gave his body back to physics (`free`), and his unit never noticed: from then on it went about its rounds as if on his
+ * tape while his body lay loose where it landed, for good (113 s in the soak, to the session's end). Not the gap's, and
+ * on both benches. Plan L8 cured it (crew/fetch.ts `takeBody`: his unit takes his body back only outside a rung; during
+ * one it waits in `held`, and the rung's end hands it the body where it was at the press). Asserted: his unit and his
+ * body never apart, no state of his begun while the rung played, and at work on his tape 20 s on.
  */
 async function thrownThenButton(scene: SceneDesc): Promise<{ mode: string | undefined; state: string; apart: number; states: string[] }> {
   const { w, t } = await wsWorld('gap-ghost', scene);
@@ -311,13 +319,13 @@ async function thrownThenButton(scene: SceneDesc): Promise<{ mode: string | unde
 
 describe('Fetch thrown, and the Button pressed while he is in the air', () => {
   for (const [name, scene] of [['the default bench', FULL_BENCH], ['the workstation\'s bench', WS]] as const) {
-    test(`KNOWN, ${name}: after the rung his body lies loose while his unit works on without it`, async () => {
+    test(`${name}: after the rung his body is his unit's again, and he is back at work`, async () => {
       const r = await thrownThenButton(scene);
       process.stderr.write(`\nthrown, then the Button, ${name}, 20 s later: ${JSON.stringify(r)}\n`);
-      expect(r.states, 'he got up during the rung').toContain('shrug*');
-      expect(r.mode, 'the fault: his body is loose').toBe('free');
-      expect(r.state, 'the fault: his unit is not waiting on it').not.toBe('held');
-      expect(r.apart, 'the fault: his unit is elsewhere').toBeGreaterThan(0.5);
+      expect(r.states.filter((s) => s.endsWith('*')), 'nothing begun while the rung played').toEqual([]);
+      expect(r.mode, 'his body his own').toBe('crew');
+      expect(r.state).not.toBe('held');
+      expect(r.apart, 'his body where his unit says').toBeLessThan(1e-3);
     }, 120_000);
   }
 });
