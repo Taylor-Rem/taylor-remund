@@ -97,7 +97,7 @@ function rim(n: NodeBuilder, rank: number, seed: number): void {
   const D = LEDGER_DIMS;
   // (outside the lip, clear of the coin: the cup's dark wall shows between a coin's edge and its cup's colour)
   const r0 = D.cupR - 0.003, r1 = D.cupR + 0.008, y0 = D.cupH - 0.008, y1 = D.cupH + 0.007;
-  n.add(setFinish(part('steel', lathe(profile(r0, y0).to(r1, y0, { fillet: 0.003, segs: 1 }).to(r1, y1, { fillet: 0.004, segs: 2 }).to(r0, y1, { fillet: 0.003, segs: 1 }).close(), { segs: 24, support: false }), EARMARK[rank]!, { seed, shade: 1.05 }), 0.55));
+  n.add(setFinish(part('steel', lathe(profile(r0, y0).to(r1, y0, { fillet: 0.003, segs: 1 }).to(r1, y1, { fillet: 0.004, segs: 2 }).to(r0, y1, { fillet: 0.003, segs: 1 }).close(), { segs: 24, support: false }), EARMARK[rank]!, { seed, shade: 1.3 }), 0.55));
 }
 
 /** The ledger's fixture: its five trays, each a node at the origin (the view poses them). */
@@ -165,7 +165,7 @@ export function ledgerToken(o: { seed?: number; tier?: number } = {}): Piece {
   // cup still reads as two things: the cup's rim, a dark gap, the coin's metal edge, the coin's colour); under the band
   if (o.tier === undefined) {
     EARMARK.forEach((colour, row) => {
-      b.node(`mark-${row}`).add(setFinish(part('steel', lathe(profile(r * 0.44, t * 0.72).to(r * 0.8, t * 0.72, { fillet: 0.002, segs: 1 }).to(r * 0.8, t + 0.0015, { fillet: 0.002, segs: 1 }).to(r * 0.44, t + 0.0015, { fillet: 0.002, segs: 1 }).close(), { segs: 24, support: false }), colour, { seed: seed + 11 + row, shade: 1.05 }), 0.55));
+      b.node(`mark-${row}`).add(setFinish(part('steel', lathe(profile(r * 0.44, t * 0.72).to(r * 0.8, t * 0.72, { fillet: 0.002, segs: 1 }).to(r * 0.8, t + 0.0015, { fillet: 0.002, segs: 1 }).to(r * 0.44, t + 0.0015, { fillet: 0.002, segs: 1 }).close(), { segs: 24, support: false }), colour, { seed: seed + 11 + row, shade: 1.3 }), 0.55));
     });
   }
   // (a coin sits low in its cup: the ring lies on its face, where it is seen from above, a bounced cheque's rubber band;
