@@ -3053,12 +3053,10 @@ merged; development only).**
   platen, but not the place on sheet 21, which is beyond his reach from the
   tape as built), the stack's place (`STACK`).
 - **Known, and held by tests so a fix is seen.** (1) Made to take from the
-  stack, Fetch drags the ledger's crate off it with the crate in his hands;
-  on the default bench the same sweep happens when he carries a crate back
-  to the stack, after a visitor has moved the pad's spare crate once. It is
-  in how he turns about with a crate in his hands (`crew/fetch.ts`), in the
-  shipped bench too, and is a plan of its own. Six stack places were tried
-  on this tape and none is clean. (2) A crate let go over the collar while
+  stack, Fetch dragged the ledger's crate off it with the crate in his
+  hands; on the default bench the same sweep happened when he carried a
+  crate back to the stack, after a visitor had moved the pad's spare crate
+  once. Cured the same day by plan L5 (part 15). (2) A crate let go over the collar while
   the visitor's next action begins before it rests is not docked: it waits,
   silently, and a hand docks it by setting it there again (§ E5 D2 hands
   the rest to the newer action). (3) With the pad emptied by a visitor and
@@ -3157,6 +3155,61 @@ development only).**
 - **His to say.** The truth question in § F3's row. The order within a
   month (rent pool, then credit, then general: assumed). Blue and green.
   Which arrangement stays.
+
+**15. Fetch and the stack; Fetch in the gap (2026-12-01; plan L5, merged;
+the gap measured).**
+
+- **The fault.** He carried a crate at hand height, its bottom lower than
+  the top of the stack's large crate. Whenever the crate in his hands swung
+  over that crate (the corner by the stack on the bench as it ships, the
+  about-face after a take on the workstation's, the turn to set a crate
+  down), it shoved it off. One move of the pad's crate by a visitor was
+  enough to bring it on.
+- **The cure, one rule** (`crew/fetch.ts`, `liftFor`; the geometry in
+  `crew/fetch-swing.ts`). The crate in his hands never swings into a part
+  standing on the bench: where a turn, a run or a set-down would carry it
+  into one, he lifts it over first, and a turn waits for the lift, at most
+  0.6 s. What rests on his crate is his load, not something to lift over.
+  The lift has a ceiling (it clears a two-high stack); a part that needs
+  more is met as before. With a load riding on his crate the lift eases to
+  a stop so the load is not thrown.
+- **What did not change.** What he decides and how long it takes: plain
+  play was compared with the code before, state by state for two minutes on
+  two seeds, and is identical; the opening's recording is untouched. With
+  nothing to meet he never lifts.
+- **Held by tests.** Both benches made to take from the stack: no contact,
+  the untaken crates unmoved. Forty seeded sessions a bench of a hand
+  emptying the pad at random: 101 and 80 takes from the stack, 70 and 58
+  set-downs onto it, no contact. A pass over a two-high stack. A crate set
+  on the crate he carries, standing and riding through a lift (it hops
+  0.09). Reset and UNDO in the middle of a lift.
+- **Left, and pinned by a test titled KNOWN.** A part let go onto his crate
+  in the instant an unloaded lift is rising (a window of three steps) is
+  thrown and lands on the bench; before, it rode and slid off. The lift has
+  two speeds and the throw is at the switch between them. One eased speed
+  for every lift removes it (tried: no contact in the same tests and soaks,
+  the throw gone) but brings one contact back after a reset beside the
+  workstation's stack, so it is not in.
+- **The debt.** The look-ahead predicts his own motion in four ways, three
+  of which copy what his set-down does; the code says so at both ends.
+  Whoever changes how he sets a crate down changes the look-ahead with it.
+- **The gap behind the workstation, measured** because Taylor asked that he
+  navigate it reliably "during actual play": sixty seeded sessions of a
+  careless hand (crates thrown into the gap, Fetch picked up and dropped
+  there, UNDO pulled as he passes, the Button, resets). In the gap he is
+  reliable: 1,329 passes, never stuck, his body never nearer than 0.095 to
+  the machine or 0.101 to the lever on his tape (the default bench's own
+  tightest stretch: 0.105), nothing lost, nothing able to wedge. Three
+  faults were found beside it, each pinned, none yet cured: set down or
+  thrown onto the open bench right of the machine he finds no way back to
+  his tape and stands there for good (the machine, the belt and the platen
+  close that floor off; 41 of 279 mapped spots; the default bench has
+  none); the crate in his hands is drawn through the machine's headstock
+  and the UNDO lever's box at the corners either side of the gap (the
+  default bench does the same through the phone); and, on both benches,
+  thrown with the Button pressed while he is in the air, his body
+  afterwards lies loose while he works on without it. The first and the
+  third are the next piece; its tests come in with it.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the

@@ -1189,14 +1189,12 @@ export const WORKSTATION = {
  *   by the platen's left foot, where the camera sees it over the machine. He taps it from the foot of his jog (1.02; his
  *   tape 0.70 off its body); facing it he faces down the jog already, so the short run to the tray after the tap still
  *   brings him there side-on (measured: no plinth overlap in the rounds test).
- * - KNOWN, the owner decides (fix round 1, R1): the take from the stack. He turns about after a take by whichever way his
- *   heading's arithmetic signs (crew/fetch.ts `turnToward`), and the crate in his hands swings through the side the stack
- *   is on, or the crate he carries back sweeps it at a corner. Places tried, all on this tape: (1.4, 0.35), (0.7, 0.35),
- *   (0.6, 0.18), (0.35, 0.18), (0.3, 0.18) behind the back run (the about-face after the take swings over it: the
- *   ledger's crate dragged, review 4); (-3.25, 1.75) left of the tape's start, taken from the pad's stand (the take swings
- *   clear, 19 takes in 20 rounds, but the crate he carries back from the tray sweeps it at the corner at (-2.25, 1.23):
- *   crate-2 knocked onto the pad, attract mode's lap stalled with OUT OF MY LANE). The default bench drags its stack's
- *   bottom crate too, under a script that empties the pad (tests/scenario/workstation-belt-rounds.test.ts, R1).
+ * - The stack's place, and what was learned looking for it (fix round 1, R1). No place on this tape kept the crate in
+ *   his hands out of the stack: (1.4, 0.35), (0.7, 0.35), (0.6, 0.18), (0.35, 0.18) and (0.3, 0.18) behind the back run
+ *   (the about-face after a take swung over it), (-3.25, 1.75) left of the tape's start (the crate carried back from the
+ *   tray swept it at the corner). The fault was never the place: he carried a crate lower than the stack's large crate
+ *   stands, on the default bench too. Plan L5 cured it in how he moves (crew/fetch.ts, `liftFor`: he lifts the crate
+ *   over what it would meet), and tests/scenario/workstation-belt-rounds.test.ts holds both benches to it.
  */
 export const UNDO_BACK = 0.28;
 export const PHONE = { at: [1.95, -0.15] as const, stand: [1.6, 0.8] as const };
