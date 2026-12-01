@@ -63,7 +63,8 @@ async function soak(scene: SceneDesc, label: string): Promise<{ seen: Seen; geo:
 /** The fixed bodies near either bench's tight stretch (the rest are metres off his tape). */
 const NEAR_IDS = ['ws-base', 'ws-headstock', 'ws-bed-block', 'ws-bed', 'ws-tailstock', 'undo', 'phone', 'belt-bed', 'platen-plinth', 'opening-stand'];
 const pick = (r: Record<string, number>): Record<string, number> => Object.fromEntries(Object.entries(r).filter(([k]) => NEAR_IDS.includes(k)));
-const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
+const summary = (x: Seen, geo: GapGeo, per: readonly { feeds: number }[]): Record<string, unknown> => ({
+  feedsPerSession: { min: Math.min(...per.map((p) => p.feeds)), max: Math.max(...per.map((p) => p.feeds)) },
   sessions: x.sessions,
   minutes: Math.round(x.seconds / 6) / 10,
   gap: [Math.round(geo.s0 * 100) / 100, Math.round(geo.s1 * 100) / 100],
@@ -86,6 +87,7 @@ const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
   gapCrateAt: x.gapCrateAt,
   stalls: x.stalls.length,
   stallsLongest: x.stalls.reduce((a, b) => Math.max(a, b.dur), 0),
+  stallList: x.stalls.map((st) => `${st.seed} t ${st.t} for ${st.dur} s ${st.why} ${st.state} at ${st.at}`),
   acts: x.acts,
   recover: spread(x.recover),
   cards: x.cards,
@@ -112,12 +114,39 @@ const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
   offTape: x.offTape.length,
 });
 
+/**
+ * What held over the measurement (GAP_SOAK=60, 2026-12-01), as a list of what broke it (empty: all held):
+ * - no crate ever inside a fixed body, or under the bench top; his body never off his tape on his wheels but while
+ *   getting up, hurrying back or knocked;
+ * - on his tape his body is never nearer a fixed body than 0.05 (the least seen: 0.095 on either bench; the platen's
+ *   plinth, where his tape ends side-on to it, never overlapped: 0.010 the least); getting up or
+ *   hurrying back after a throw, never more than 0.05 into one (the most seen: 0.009 here, 0.033 on the default bench);
+ * - he never stalls but one way: shut in right of the machine, in `return` (KNOWN, below): never stuck rolling, skidding,
+ *   knocked or flying, never standing with a crate past his own 7 s rule, never lying loose;
+ * - the crate in his hands goes into no fixed body but those named (`known`: the headstock and the UNDO lever at the
+ *   corners either side of the gap, KNOWN below; on the default bench, the phone);
+ * - he feeds the belt in every session.
+ */
+function faults(x: Seen, per: readonly { seed: string; feeds: number }[], known: readonly string[]): string[] {
+  const out: string[] = [];
+  if (x.inBody.length) out.push(`in a body: ${x.inBody.join('; ')}`);
+  if (x.under.length) out.push(`under the bench: ${x.under.join('; ')}`);
+  if (x.offTape.length) out.push(`off his tape: ${x.offTape.slice(0, 5).join('; ')}`);
+  // (the platen's plinth: his tape ends 0.6 from it, by design, and he arrives there side-on, his nose to it)
+  for (const [id, c] of Object.entries(x.bodyTape)) if (c < (id === 'platen-plinth' ? 0 : 0.05)) out.push(`on his tape, ${c} from ${id}: ${x.bodyTapeAt[id]}`);
+  for (const [id, c] of Object.entries(x.body)) if (c < -0.05) out.push(`after a throw, ${-c} into ${id}: ${x.bodyAt[id]}`);
+  for (const st of x.stalls) if (!(st.why === 'still' && st.state === 'return')) out.push(`stalled: ${JSON.stringify(st)}`);
+  for (const k of Object.keys(x.crateOver)) if (!known.includes(k.split(' ')[0]!)) out.push(`the crate in his hands into ${k}: ${x.crateAt[k.split(' ')[0]!]}`);
+  for (const p of per) if (p.feeds === 0) out.push(`${p.seed}: no feed`);
+  return out;
+}
+
 describe('the gap behind the workstation, in play', () => {
   test(`${SESSIONS} sessions of ${MINUTES} min (and a quiet ${TAIL} s) under a mischievous hand, on both benches`, async () => {
     const ws = await soak(WS, 'workstation');
     const df = await soak(FULL_BENCH, 'default');
-    process.stderr.write(`\ngap soak, the workstation's bench: ${JSON.stringify(summary(ws.seen, ws.geo))}\n`);
-    process.stderr.write(`gap soak, the default bench: ${JSON.stringify(summary(df.seen, df.geo))}\n`);
+    process.stderr.write(`\ngap soak, the workstation's bench: ${JSON.stringify(summary(ws.seen, ws.geo, ws.perSession))}\n`);
+    process.stderr.write(`gap soak, the default bench: ${JSON.stringify(summary(df.seen, df.geo, df.perSession))}\n`);
     if (process.env.GAP_SHOW === '1') {
       for (const [name, x] of [['workstation', ws], ['default', df]] as const) {
         process.stderr.write(`\n── ${name} ──\nper session: ${JSON.stringify(x.perSession.map((p) => `${p.seed} ${p.feeds}`))}\n`);
@@ -131,6 +160,10 @@ describe('the gap behind the workstation, in play', () => {
       }
     }
     expect(ws.seen.sessions).toBe(SESSIONS);
+    expect(df.seen.sessions).toBe(SESSIONS);
+    // what holds over the 60-session measurement, on both benches (the faults it found are pinned below, KNOWN)
+    expect(faults(ws.seen, ws.perSession, ['ws-headstock', 'undo']), 'the workstation\'s bench').toEqual([]);
+    expect(faults(df.seen, df.perSession, ['phone']), 'the default bench').toEqual([]);
   }, 60 * 60_000);
 });
 

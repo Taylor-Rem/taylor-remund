@@ -529,7 +529,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
           }
         }
         const nowInside = new Set<string>();
-        if (f.carrying && w.mode(f.carrying) === 'crew') {
+        // (the crate in his hands: not while it comes into them, `pickup`, from where it lay, perhaps against a body)
+        if (f.carrying && w.mode(f.carrying) === 'crew' && f.state !== 'pickup') {
           const cp = w.motion(f.carrying)!.pose;
           const hx = w.halfExtents(f.carrying)!;
           const cb = box(f.carrying, cp.p, hx, yawOf(cp.q));
