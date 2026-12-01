@@ -103,8 +103,11 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
   build shows it, and its views (`view/workstation/`) come by a
   development-only import, so nothing of it ships. Its names and slips in
   `src/content/world.json` are provisional (`REWRITE.md` § G, the
-  direction, parts 7, 10, 11 and 12). A second fixture is a new file against
-  `sim/machines/shared/fixture.ts`.
+  direction, parts 7, 10, 11, 12 and 14). A second fixture is a new file
+  against `sim/machines/shared/fixture.ts`. The ledger's arrangement is
+  data (`LEDGER_MIX`, the default; `&ledger=lanes` beside `?work=1` gives
+  the older one for comparison until Taylor chooses, and the other is then
+  deleted).
 - With the workstation the bench has another layout: the machine stands
   against the belt, Fetch's tape runs behind it, there is no opening stand,
   and an ejected crate waits on the machine's collar. The bench is built

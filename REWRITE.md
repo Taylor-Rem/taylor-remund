@@ -1839,7 +1839,7 @@ when those machines are specified.
 | The phone is scripted; no model is called | Said plainly in the hatch: this is a toy; the real Patch runs Claude Code | this file |
 | Robots stay in their lanes; changes can be undone | How he builds with agents: permissions, versioning | `profile.md` § Positioning; wording for Taylor |
 | Pallet labels (if the pallets are built: the lead has recommended against, Taylor has not ruled) | Roles, employers, dates as published | `/resume/` |
-| (Not yet shippable: behind `withWorkstation`, off.) The ledger on the workstation: payments are loose tokens; a bounce leaves every later payment in the wrong cup; the lever clears a month and deals it again in order, month by month, and one charge is honestly left unpaid | The repair as published: clears the allocations of a target month and re-processes its transactions in order, month by month, unwinding and re-applying bounced payments. **Open, for Taylor:** whether the three tiers are three rows of charges, as built, or the order payments are dealt in (§ G, the direction, part 7) | `/resume/` (Ledger Management System); `/case-studies/ledger-repair/`; `sim/machines/shared/ledger-rail.ts` |
+| (Not yet shippable: behind `withWorkstation`, off.) The ledger on the workstation: payments are loose tokens; the first two tiers are earmarked and pay only charges of their own kind, general payments pay the oldest unpaid charge of any kind (the mix; since 2026-12-01 the arrangement the prototype opens on); a bounce leaves later payments in the wrong cups; the lever clears a month and deals it again in order, month by month, and some charges are honestly left unpaid | The repair as published: clears the allocations of a target month and re-processes its transactions in order, month by month, unwinding and re-applying bounced payments. **Open, for Taylor, and it must be answered before this ships:** in his engine, when a designated credit or the rent-pool money does not cover its charge (it bounced, or never came), do general payments pay that charge, oldest first, even one from an earlier month, or does general money only ever pay general charges? His word so far (2026-12-01) is a leaning toward the mix as an arrangement to play, not a statement of how the engine works (§ G, the direction, parts 7, 13 and 14) | `/resume/` (Ledger Management System); `/case-studies/ledger-repair/`; `sim/machines/shared/ledger-rail.ts` |
 | Crate stencils, cards and plates | Project names, their one line (subtitle) and tools (tags), the employer they were built for, as published; the plate opens the project's entry | `/resume/` #projects and #experience; `src/content/bench-projects.json` |
 
 The belt, the striker and the dock claim nothing. They are there because
@@ -3115,6 +3115,48 @@ His words:
 - **Where this leaves the work.** "I think we've settled enough of the
   major creative decisions that we can shift our attention toward execution
   and refinement."
+
+**14. The ledger's mix, built to be played (2026-12-01; plan L7, merged;
+development only).**
+
+- **The rule.** Payments that have not bounced are taken in the rail's
+  order, month by month, within a month by tier. An earmarked payment (the
+  rent pool, tier 0; a designated credit, tier 1) pays the oldest unpaid
+  charge of its own row. A general payment (tier 2) pays the oldest unpaid
+  charge of any row, within a month the lowest row first. A bounced
+  payment's place is the bounced cup, and the hole it leaves is filled by
+  whichever later money the rule sends there. It is one pure function
+  (`rightAnswer`, `sim/machines/shared/ledger-rail.ts`); the arrangement
+  (its rail, and which tiers are general) is data, so yesterday's lanes
+  are the same code with no general tier.
+- **The rail** is `[[0,1,2],[0,2],[0,1,2],[0]]`: nine payments, twelve
+  charges. After the first deal a general token already sits on month two's
+  credit charge with nothing wrong, because no credit came that month. The
+  first bounce is month two's rent, as in the lanes, so the two can be
+  compared on the same bounce: here general money covers the rent and month
+  three's credit moves back a month in its own row.
+- **Read by eye, with no word.** Rent-pool tokens carry a blue enamel ring
+  and designated credits a green one; their cups have a collar of the same
+  colour; general tokens are pale nickel and general cups plain brass. A
+  bounced token wears a black strap and still shows its ring. The green is
+  one new palette entry and costs the shipped page 64 bytes to usable
+  (colour literals may live only in the shipped palette); the lead accepted
+  that for a green that reads.
+- **Where.** `/dev/bench/?work=1` opens on the mix;
+  `/dev/bench/?work=1&ledger=lanes` gives the lanes, for comparison only.
+  Whichever he does not choose is deleted.
+- **Held by tests.** The rule by hand-written expectation for every single
+  bounce; the property that a repair from month one makes any board right,
+  over 300 random sessions; both soaks; a repair started while general
+  money sits in an earmarked cup a newer action then changes; a bounce
+  during a repair; UNDO of a repair that moved tokens across rows.
+- **Not right yet, for his play to judge.** In a repair each token goes
+  back to the rail before it lands in its new cup, so "general money covers
+  the rent" is seen as a round trip. There is no pause between the
+  earmarked deal and the general one. At desktop size the rings are small.
+- **His to say.** The truth question in § F3's row. The order within a
+  month (rent pool, then credit, then general: assumed). Blue and green.
+  Which arrangement stays.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
