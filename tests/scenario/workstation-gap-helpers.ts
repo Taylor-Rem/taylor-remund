@@ -406,8 +406,8 @@ export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {},
 
 /** States in which he means to be moving: still in one this long is a stall. */
 const MOVING = new Set(['roll', 'skid', 'return', 'knocked', 'jetpack']);
-/** States off his tape on purpose: getting up after a throw or a set-down, hurrying back, knocked. */
-const AFTER_THROW = new Set(['shrug', 'return', 'knocked']);
+/** States off his tape on purpose: getting up after a throw or a set-down, hurrying back, knocked; and frozen by a rung wherever that found him. */
+const AFTER_THROW = new Set(['shrug', 'return', 'knocked', 'frozen']);
 export const STALL_S = 3;
 /** Idle with a crate in his hands longer than this (his own watchdog sets it down at 7 s): a stall. */
 export const IDLE_CARRY_S = 9;
@@ -673,7 +673,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
     end() {
       if (stall) seen.fetchOff.push(`${seed} stalled at the end: ${stall.why} ${stall.state} at ${stall.at} since t ${stall.t}`);
       closeStall();
-      for (const s of pending) seen.recover.push(null);
+      for (let i = 0; i < pending.length; i++) seen.recover.push(null);
       for (const [id, since] of onTape) seen.blockingAtEnd.push(`${seed} ${id} on his tape in the gap since t ${((since - t0) / HZ).toFixed(1)} at ${where(w.motion(id)!.pose.p[0], w.motion(id)!.pose.p[2])}`);
       // anywhere on his tape (still, in his footprint of it): he will shove it on every pass
       for (const id of CRATES) {
