@@ -1259,7 +1259,11 @@ export const LEDGER_FIXTURE = {
   trayHalf: 0.15,
   bouncedHalf: 0.12,
   trayS: [-0.03, 0.63] as const,
-  /** L9: the payment that bounces after the first deal: the second month's first-tier payment, so the repair is seen moving later payments back a month. */
+  /**
+   * L9: the payment that bounces after the first deal: the second month's rent (first tier), in either arrangement, so
+   * the two can be compared on the same bounce. In the lanes the repair moves later rent back a month; in the mix (plan
+   * L7, the default) month two's general money covers the rent and month three's credit moves back into its own row.
+   */
   firstBounce: 3,
 } as const;
 
