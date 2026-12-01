@@ -3200,7 +3200,8 @@ the gap measured).**
   reliable: 1,329 passes, never stuck, his body never nearer than 0.095 to
   the machine or 0.101 to the lever on his tape (the default bench's own
   tightest stretch: 0.105), nothing lost, nothing able to wedge. Three
-  faults were found beside it, each pinned, none yet cured: set down or
+  faults were found beside it, each pinned (the first and the third cured
+  the same day by plan L8, part 16): set down or
   thrown onto the open bench right of the machine he finds no way back to
   his tape and stands there for good (the machine, the belt and the platen
   close that floor off; 41 of 279 mapped spots; the default bench has
@@ -3208,8 +3209,39 @@ the gap measured).**
   and the UNDO lever's box at the corners either side of the gap (the
   default bench does the same through the phone); and, on both benches,
   thrown with the Button pressed while he is in the air, his body
-  afterwards lies loose while he works on without it. The first and the
-  third are the next piece; its tests come in with it.
+  afterwards lies loose while he works on without it.
+
+**16. Fetch always gets back, and keeps his body (2026-12-01; plan L8,
+merged).**
+
+- **Shut in.** Off his tape he asks once for a way back on wheels
+  (`crew/fetch-route.ts`). Where there is none he no longer stands and asks
+  again: he turns his eye to the visitor, hands up, for a second and a half
+  (`shutInFor`), then hops back on his jets to the nearest free point of
+  his tape, by the same hop he makes off a crate. The way depends only on
+  where he stands and on bodies that do not move, so asking again could
+  never have helped. On the bench as it ships no spot needs it (279 mapped
+  spots, none); on the workstation's, the 41 spots right of the machine now
+  bring him back within 8 seconds.
+- **His body.** His unit is `held` exactly when his body is not his; one
+  function takes the body back (`takeBody`) and refuses during a Button
+  rung. Before, a throw with the Button pressed while he was in the air
+  let his unit take the body during the rung, the rung's end freed it
+  again, and it lay loose while he worked on.
+- **Held by tests.** The soak of a careless hand round the workstation
+  (`tests/scenario/workstation-gap.test.ts`; `GAP_SOAK=60` for the long
+  one, `GAP_MAP=1` for the map): no stall, never off his tape at the end of
+  a quiet minute, body and unit never apart, on both benches. His pace on
+  the workstation's bench is 1.89 feeds a minute against 1.98 on the
+  default (it was 1.62 against 1.91). The Button, UNDO and a reset while
+  he is in the air; the hop cut by a grab, a rung and a reset.
+- **Nothing else changed.** Set down on every one of the 517 mapped spots
+  on both benches from which a way on wheels exists, he does step for step
+  what he did before.
+- **Still known and pinned:** the crate in his hands is drawn through the
+  workstation's headstock and the UNDO lever's box at the corners either
+  side of the gap, and on the default bench through the phone. It is seen
+  only.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
