@@ -180,9 +180,10 @@ export const FETCH_TUNING = {
   /**
    * Where a turn or a run would carry the crate in its hands into a part standing on the bench (the stack's crates,
    * as it turns about after a take, rounds a corner past the stack or turns to set a crate on it), it lifts the crate
-   * over first: the crate's bottom this far (units) above that part's top (measured against the stack's bottom crate's
-   * top, 0.8 at P1 size ×1.5: a hair over it, so the crate passes over and is never set on it), no faster than its hand
-   * goes (`handSpeed`), and it holds the turn until the crate is up. Clear again, the crate comes back down.
+   * over first: the crate's bottom this far (units, at P1 size; 0.06 on the bench at its scale 1.5) above that part's
+   * top, a hair, so it passes over and is never set on it. Measured on the bench: a middle crate carried past the stack's
+   * large one (top 0.80) goes up 0.23 over the carry pose, the most any soak saw (tests/scenario/fetch-stack-clear.test.ts).
+   * No faster than its hand goes (`handSpeed`), and it holds the turn until the crate is up. Clear again, it comes down.
    */
   liftClear: 0.04,
   /** ...and on a run it looks this far ahead (seconds of the run at its speed now) for what the crate would meet. */
