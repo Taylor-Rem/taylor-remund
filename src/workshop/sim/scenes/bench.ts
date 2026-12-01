@@ -1163,8 +1163,8 @@ export function withWorkstation(scene0: SceneDesc = bench, fixtures: readonly Fi
   // fixture's catch takes it in at the moment of release, by its one rule (`destination`); the box is the cup's room
   const over = (x: number, s: number): Vec3 => wsOnBed(x, s, 0.07);
   const cups: MouthSpec[] = [];
-  F.trays.forEach((x, m) => F.ranks.forEach((s, r) => cups.push({ id: `${W.cupMouth}-${m}-${r}`, machine: W.unit, station: W.station, c: over(x, s), half: [0.07, 0.07, 0.07], drop: over(x, s) })));
-  cups.push({ id: W.bouncedMouth, machine: W.unit, station: W.station, c: over(F.bounced.x, F.bounced.s), half: [0.09, 0.08, 0.09], drop: over(F.bounced.x, F.bounced.s) });
+  F.trays.forEach((x, m) => F.ranks.forEach((s, r) => cups.push({ id: `${W.cupMouth}-${m}-${r}`, machine: W.unit, station: W.station, c: over(x, s), half: [0.07, 0.07, 0.07], drop: over(x, s), only: F.tokens })));
+  cups.push({ id: W.bouncedMouth, machine: W.unit, station: W.station, c: over(F.bounced.x, F.bounced.s), half: [0.09, 0.08, 0.09], drop: over(F.bounced.x, F.bounced.s), only: F.tokens });
   const mouths: MouthSpec[] = [
     { id: W.chuck, machine: W.unit, station: W.station, c: [W.collar[0], W.collar[1] + 0.55, W.collar[2]], half: [0.62, 0.55, 0.62], drop: W.collar },
     // (its drop: low in the funnel, so a part set there by tap-then-tap has its middle in it, a token or a small crate)

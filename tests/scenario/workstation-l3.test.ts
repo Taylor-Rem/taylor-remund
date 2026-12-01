@@ -8,6 +8,11 @@ import { ledgerFixture, ledgerLayout, LEDGER_FIXTURE_TUNING, type LedgerFixture 
 import { destination } from '../../src/workshop/sim/machines/shared/ledger-rail.ts';
 import { bedGeometry } from '../../src/workshop/sim/machines/workstation.ts';
 import { BENCH } from './line-helpers.ts';
+import { ghostDestination } from '../../src/workshop/view/workstation/views.ts';
+import { obstacles } from '../../src/workshop/sim/crew/fetch-knock.ts';
+import { listModel } from '../../src/workshop/ui/controls/model.ts';
+import { createSurface } from '../../src/workshop/input/surface.ts';
+import { stubWorld } from '../unit/sim/helpers.ts';
 import { steps } from '../../src/workshop/sim/clock.ts';
 import type { FixtureFactory } from '../../src/workshop/sim/machines/shared/fixture.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
@@ -85,7 +90,8 @@ describe('plan L3', () => {
     w.dispose();
   }, 120_000);
 
-  test('H1 one pull of UNDO after a drop puts the token back where it was before the drop: before, during and after the homing', async () => {
+  // ("during" the homing is not a moment: the homing is one write in one step, atomic; so before it and after it)
+  test('H1 one pull of UNDO after a drop puts the token back where it was before the drop: before the homing and after it', async () => {
     for (const when of ['before', 'after'] as const) {
       const { w, t } = await wsWorld(`l3-h1-undo-${when}`);
       dockLedger(w, t);
@@ -135,25 +141,30 @@ describe('plan L3', () => {
       expect(t.run(HOME).some((e) => e.type === 'ledger.homed')).toBe(false);
       w.dispose();
     }
-    // a Button rung in the moment: the moment is frozen through the rung, then runs out
+    // a Button rung in the moment: the moment is frozen through the rung, then runs out: home T.home after the rung
+    // ends, less the time it had already spent at rest
     {
       const { w, t } = await wsWorld('l3-h1-rung');
       dockLedger(w, t);
       toBench(w, t, 7);
-      expect(until(t, w, () => loc(w, TOKENS[7]!).at === 'rest', 120)).toBe(true);
+      expect(until(t, w, () => w.mode(TOKENS[7]!) === 'free' && loc(w, TOKENS[7]!).at === 'rest', 120)).toBe(true);
+      const restAt = w.step;
+      t.run(10);
       w.dispatch({ type: 'press', id: 'button' });
-      let rung = 0;
-      const ev: SimEvent[] = [];
-      for (let k = 0; k < steps(8); k++) {
-        ev.push(...t.run(1));
-        if (w.bracketed) {
-          rung++;
-          expect(where(w, 7), 'no homing while the rung plays').not.toBe('stock');
-        }
-        if (!w.bracketed && rung > 0) break;
+      let rungStart = -1, rungEnd = -1, homedAt = -1;
+      for (let k = 0; k < steps(30) && homedAt < 0; k++) {
+        const ev = t.run(1);
+        if (w.bracketed && rungStart < 0) rungStart = w.step;
+        if (!w.bracketed && rungStart >= 0 && rungEnd < 0) rungEnd = w.step;
+        if (w.bracketed) expect(where(w, 7), 'no homing while the rung plays').not.toBe('stock');
+        if (ev.some((e) => e.type === 'ledger.homed' && e.part === TOKENS[7])) homedAt = w.step;
       }
-      expect(rung, 'a rung played').toBeGreaterThan(0);
-      expect(until(t, w, () => where(w, 7) === 'stock' || w.mode(TOKENS[7]!) === 'gone' || where(w, 7) === 'cup', HOME)).toBe(true);
+      expect(rungStart, 'a rung played').toBeGreaterThan(0);
+      expect(rungEnd).toBeGreaterThan(rungStart);
+      expect(homedAt, 'it came home').toBeGreaterThan(rungEnd);
+      const atRestBefore = rungStart - restAt;
+      const want = rungEnd + steps(LEDGER_FIXTURE_TUNING.home) - atRestBefore;
+      expect(Math.abs(homedAt - want), `home at ${homedAt}, wanted ${want} (rest ${restAt}, rung ${rungStart}..${rungEnd})`).toBeLessThanOrEqual(3);
       w.dispose();
     }
   }, 180_000);
@@ -316,6 +327,60 @@ describe('plan L3, the Lifecycle: `loose → stock` while docked ("home"), its o
     void bouncedPoint;
     w.dispose();
   }, 180_000);
+});
+
+describe('L3 review, items 3 and 6', () => {
+  test('item 3: on a real world, the view\'s ghost answers what the simulation\'s own rule answers at held points, also while a token is lifted out of a cup (its cup still claimed)', async () => {
+    const c = captured();
+    const { w, t } = await wsWorld('l3-ghost-real', c.scene);
+    dockLedger(w, t);
+    const f = c.fixture();
+    const G = bedGeometry(W.bed);
+    const pts: Vec3[] = [];
+    for (const x of [0.2, 0.28, 0.4, 0.61, 0.94, 1.27, 1.58, 1.9]) for (const s0 of [0.05, 0.2, 0.3, 0.45, 0.6]) for (const out of [0.05, 0.3]) pts.push(G.bed(x, s0, out).p);
+    const compare = (label: string): number => {
+      const v = fx(w)!;
+      let n = 0;
+      for (let i = 0; i < TOKENS.length; i++)
+        for (const p of pts) {
+          expect(ghostDestination(v, TOKENS[i]!, p), `${label}: token ${i} at ${p.map((x) => x.toFixed(2))}`).toEqual(f.destinationAt(i, p));
+          n++;
+        }
+      return n;
+    };
+    expect(compare('docked')).toBeGreaterThan(0);
+    // payment 0 lifted out of (0, 0) and held: its cup is still claimed, so another token over tray 0 is not offered it
+    expect(cupOf(w, 0)).toEqual({ month: 0, rank: 0 });
+    w.dispatch({ type: 'grab', id: TOKENS[0]!, grip: w.motion(TOKENS[0]!)!.pose.p });
+    t.run(2);
+    w.dispatch({ type: 'carry', target: [0.4, 1.8, 0.2] });
+    t.run(20);
+    expect(where(w, 0)).toBe('hand');
+    expect(f.destinationAt(5, G.bed(0.28, 0.2, 0.1).p)).not.toEqual({ at: 'cup', month: 0, rank: 0 });
+    compare('lifted');
+    w.dispose();
+  }, 120_000);
+
+  test('item 6: the cups (mouths for the tokens only) are offered by the keys to a held token and not to a held crate, and stand in nobody\'s way', async () => {
+    const scene = withWorkstation(BENCH);
+    const cups = (scene.mouths ?? []).filter((m) => m.only);
+    expect(cups.map((m) => m.id).sort()).toEqual([...F.trays.flatMap((_, m) => F.ranks.map((_, r) => `${W.cupMouth}-${m}-${r}`)), W.bouncedMouth].sort());
+    // Fetch's obstacles: every other mouth, none of the cups
+    const ob = obstacles(scene).map((o) => o.id);
+    expect(ob).toContain(`mouth:${W.chuck}`);
+    expect(ob.filter((id) => cups.some((m) => id === `mouth:${m.id}`))).toEqual([]);
+    // the keys' destinations
+    const w = stubWorld(1, { scene }).world;
+    const src = (held: string) => {
+      const surface = createSurface({ world: () => w, ray: () => ({ origin: [0, 10, 10], dir: [0, -1, 0] }), pick: () => null, half: () => null, panels: () => new Set(['phone']), hidden: () => new Set(['line']), panelStation: () => 'patchlamp' });
+      return { world: w, usable: () => surface.usable!(), role: (id: string) => surface.role(id), stationOf: (id: string) => w.interactable(id)?.station ?? null, stations: ['line', 'patchlamp'], held: { id: held, what: 'part' as const }, keyHold: { dest: null }, destinations: (scene.mouths ?? []).map((m) => m.id), reading: (id: string) => surface.reading!(id) };
+    };
+    const crate = listModel(src(CRATE)).hold!.dests.map((d) => d.id);
+    expect(crate).toContain(W.chuck);
+    expect(crate.filter((id) => cups.some((m) => m.id === id))).toEqual([]);
+    const token = listModel(src(TOKENS[4]!)).hold!.dests.map((d) => d.id);
+    expect(cups.every((m) => token.includes(m.id))).toBe(true);
+  });
 });
 
 describe('review 3, item 8: the bed both ways from an origin that is not at x 0', () => {

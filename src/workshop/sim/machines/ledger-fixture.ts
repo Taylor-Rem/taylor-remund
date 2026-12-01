@@ -430,6 +430,9 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
    */
   function goHome(i: number): { readonly ok: true; readonly cause: Cause } | { readonly ok: false; readonly refused: string } {
     if (!offAtRest(i)) return { ok: false, refused: 'token.not-at-rest' };
+    // (the writer may be NEWER than the drop: a rest written again inside a later action's window, the lever's, is
+    // charged to it (§ E5 D2). Probed in review 3 and accepted: one pull of that action then takes the drop's place, the
+    // homing and its repair back together, the token straight back in its original cup.)
     const w = ctx.writer(tokens[i]!, 'location');
     const cause: Cause = isTxn(w) && ctx.history.stack().some((t) => t.id === w) ? w : 'system';
     const r = moveToken(i, { at: 'stock' }, cause);
@@ -529,11 +532,16 @@ export function createLedgerFixture(host: FixtureHost, spec: LedgerFixtureSpec):
         if (ctx.mode(id) !== 'free' || r.speed > T.catchSpeed) continue;
         const to = destination(layout, board(), i, host.toBed(r.p));
         if (to.at === 'home') continue;
-        // only the visitor's newest action places a token in a cup. Charged to an older one, the catch could fill a cup a
-        // newer action had emptied, and undoing that newer action would put its token back into a cup already holding
-        // one (the soak's session 52: two tokens in one cup; the guard of a397f09)
+        // only a visitor's action places a token in a cup: a release no visitor made (an undo that drops a held part, the
+        // crew's, the system's) is not caught. (Plan L3, review 3: the old guard's other half, "only the visitor's NEWEST
+        // action", is gone. It stopped the soak's session 52, a token lying still since an older placing caught into a cup
+        // a newer action had emptied, so that undoing the newer put a second token in that cup. That cannot happen now:
+        // the catch runs only here, in the step after a hand lets go, inside the release's window, which § E5 D2 charges
+        // to the newest action; a token lying still is never caught; `destination` and `moveToken` both refuse a claimed
+        // cup. Bring it back if a catch ever runs outside a release's window, with the session-52 test made to fail
+        // without it.)
         const cause = ctx.history.chargeMachine(id);
-        if (!isTxn(cause) || ctx.history.stack().at(-1)?.id !== cause) continue;
+        if (!isTxn(cause)) continue;
         handPlace(i, to, cause);
       }
       // H1: a token at rest off the fixture's places (on the bench, behind or inside the machine, on the dock's pad) goes

@@ -667,9 +667,12 @@ describe('the lifecycles (plan Lifecycle)', () => {
   }, 60_000);
 
   // (The soak's session 52 found a cup filled under an older placing than the action that had emptied it, and undoing
-  // the newer action then put a second token in the cup. The catch now takes only under the visitor's newest action,
-  // and only a token being set down. Review 2 found the short sequence below; with the guard removed
-  // (`ledger-fixture.ts`, the catch: `ctx.history.stack().at(-1)?.id !== cause`), it fails: two tokens in (0, 1).)
+  // the newer action then put a second token in the cup. Review 2 found the short sequence below, and a guard, "only
+  // the visitor's newest action catches", made it pass. Plan L3 took the route away: the catch now runs only at the
+  // moment of release, inside the release's window (§ E5 D2 charges it to the newest action), and a token lying still
+  // is never caught but comes home (H1). So the guard's "newest" half is gone (review 3: nothing could prove it); this
+  // sequence stays as the regression test of the fault itself: payment 8 is never caught under the older placing, and
+  // one pull leaves no cup holding two.)
   test('Race (the soak\'s session 52, the catch guard): a token lying loose since an older placing is not caught into a cup a newer action emptied; undoing the newer finds the cup holding one', async () => {
     const { w, t } = await wsWorld('rv-catch');
     dockLedger(w, t);

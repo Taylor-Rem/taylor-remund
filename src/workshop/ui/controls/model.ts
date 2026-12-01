@@ -230,6 +230,8 @@ function placeFor(w: WorldView, dest: Id, held: Id): boolean {
   // (I2) the opening stand is offered to a project crate only (it is what it is for; anything else just rests there)
   if (w.scene.openingStand && dest === w.scene.openingStand.mouth) return (w.scene.projects ?? []).some((c) => c.crate === held);
   const m = (w.scene.mouths ?? []).find((x) => x.id === dest);
+  // (plan L3) a mouth for certain parts only (a fixture's cups, for its tokens) is offered to those alone
+  if (m?.only && !m.only.includes(held)) return false;
   if (!m || m.machine !== TOOLWALL.unit) return true;
   return dest === pegId(held.replace(/^tool-/, ''));
 }
