@@ -355,6 +355,12 @@ export interface Seen {
   /** Crates he pushed while on his wheels (his box over theirs): how many contacts, and the farthest one was moved. */
   shoves: number;
   shovedFar: number;
+  /** How far each shoved crate went while touching him (only those moved over 0.05). */
+  shoved: number[];
+  /** A crate lying on the stack moved over 0.3 off it by something other than a hand, a take or a sweep: what was near. */
+  stackKnocked: string[];
+  /** Revert's sweeps of a crate from the machine's collar (an ejected crate left waiting: known, R7). */
+  collarSweeps: number;
   /** Crates in a fixed body (overlapping it > 0.05, at rest, over a second); crates below the bench top; crates still on his tape in the gap at the end. */
   inBody: string[];
   under: string[];
@@ -364,7 +370,7 @@ export interface Seen {
   offTape: string[];
   attractLaps: number;
 }
-export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, inBody: [], under: [], blockingAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
+export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
 
 /** States in which he means to be moving: still in one this long is a stall. */
 const MOVING = new Set(['roll', 'skid', 'return', 'knocked', 'jetpack']);
@@ -399,6 +405,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
   const onTape = new Map<Id, number>();
   const inBodyFor = new Map<Id, number>();
   const contact = new Map<Id, Vec3>();
+  const pushed = new Map<Id, { from: Vec3; until: number }>();
+  const onStack = new Map<Id, { p: Vec3; since: number }>();
   const tt = (): number => (w.step - t0) / HZ;
   const where = (x: number, z: number): string => `(${x.toFixed(2)}, ${z.toFixed(2)})`;
   const near = (x: number, z: number): string => {
@@ -445,6 +453,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
         if (e.type === 'crew.gaveUp' && e.id === 'fetch') seen.gaveUp++;
         if (e.type === 'revert.sweep') {
           seen.sweeps++;
+          if (e.from.p[1] > 1.2 && Math.hypot(e.from.p[0] - WORKSTATION.collar[0], e.from.p[2] - WORKSTATION.collar[2]) < 0.5) seen.collarSweeps++;
           if (geo.inGap(e.from.p[0], e.from.p[2], 1.2)) seen.sweepsFromGap++;
         }
         if (e.type === 'crew.state' && e.id === 'fetch') {
@@ -515,8 +524,11 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
           if (touching && !contact.has(id)) {
             contact.set(id, p.p);
             seen.shoves++;
-          } else if (touching) seen.shovedFar = Math.max(seen.shovedFar, Math.round(hz(contact.get(id)!, p.p[0], p.p[2]) * 100) / 100);
-          else contact.delete(id);
+          } else if (!touching && contact.has(id)) {
+            // how far it went while he touched it, and on until it came to rest (or a second)
+            pushed.set(id, { from: contact.get(id)!, until: w.step + steps(1) });
+            contact.delete(id);
+          }
         }
         // passes through the gap: in at one end, out at the other
         const s = geo.path.nearest(f.x, f.z);
@@ -540,6 +552,32 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
         inGapNow = false;
         entered = null;
         contact.clear();
+      }
+      for (const [id, pu] of pushed) {
+        const m = w.motion(id)!;
+        if (m.mode !== 'free' || !m.awake || w.step >= pu.until) {
+          const d = Math.round(hz(pu.from, m.pose.p[0], m.pose.p[2]) * 100) / 100;
+          if (d > 0.05) seen.shoved.push(d);
+          seen.shovedFar = Math.max(seen.shovedFar, d);
+          pushed.delete(id);
+        }
+      }
+      // the stack: a crate lying on it a second, moved off it (over 0.3) by anything but a hand, Fetch's take or a sweep
+      const [sx, sz] = w.scene.runner.rounds!.stack;
+      for (const id of CRATES) {
+        const m = w.motion(id)!;
+        const onIt = m.mode === 'free' && !m.awake && hz(m.pose.p, sx, sz) <= w.scene.runner.rounds!.stackRadius;
+        const was = onStack.get(id);
+        if (onIt && !was) onStack.set(id, { p: m.pose.p, since: w.step });
+        else if (was && (m.mode !== 'free' || ev.some((e) => e.type === 'part.grabbed' && e.id === id))) onStack.delete(id);
+        else if (was && hz(was.p, m.pose.p[0], m.pose.p[2]) > 0.3) {
+          if (w.step - was.since >= steps(1) && f.carrying !== id) {
+            const other = CRATES.filter((o) => o !== id && w.motion(o)!.awake && hz(w.motion(o)!.pose.p, m.pose.p[0], m.pose.p[2]) < 1.2);
+            const fd = Math.hypot(f.x - sx, f.z - sz);
+            seen.stackKnocked.push(`${seed} t ${tt().toFixed(1)} ${id} off the stack to ${where(m.pose.p[0], m.pose.p[2])}; fetch ${f.state} ${fd.toFixed(2)} from the stack${f.carrying ? ` carrying ${f.carrying}` : ''}; moving near: ${other.join(' ') || 'none'}`);
+          }
+          onStack.delete(id);
+        }
       }
       // 2. stalls: meaning to move and not moving; idle with a crate; lying loose
       const held = w.holding()?.id === 'fetch';

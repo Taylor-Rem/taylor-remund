@@ -12,7 +12,7 @@ import { describe, expect, test } from 'vitest';
 import { FULL_BENCH } from './line-helpers.ts';
 import { wsWorld } from './workstation-helpers.ts';
 import { startPlay } from './fetch-helpers.ts';
-import { act, draw, fresh, QUIET_FROM, gapGeo, spread, watcher, type GapGeo, type Seen } from './workstation-gap-helpers.ts';
+import { act, draw, fresh, QUIET_FROM, gapGeo, setDown, spread, watcher, type GapGeo, type Seen } from './workstation-gap-helpers.ts';
 import { withWorkstation } from '../../src/workshop/sim/scenes/bench.ts';
 import { HZ, steps } from '../../src/workshop/sim/clock.ts';
 import { rng } from '../../src/workshop/sim/rng.ts';
@@ -95,7 +95,11 @@ const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
   leftOnTapeBy: x.leftOnTape.reduce<Record<string, number>>((a, b) => ({ ...a, [b.by]: (a[b.by] ?? 0) + 1 }), {}),
   leftOnTapeDur: spread(x.leftOnTape.map((l) => l.dur)),
   shoves: x.shoves,
+  shoved: spread(x.shoved),
+  shovedOver1: x.shoved.filter((d) => d > 1).length,
   shovedFar: x.shovedFar,
+  stackKnocked: x.stackKnocked.length,
+  collarSweeps: x.collarSweeps,
   inBody: x.inBody.length,
   under: x.under.length,
   blockingAtEnd: x.blockingAtEnd.length,
@@ -116,9 +120,58 @@ describe('the gap behind the workstation, in play', () => {
         for (const [k, v] of Object.entries(x.seen.crateAt)) if (NEAR_IDS.includes(k)) process.stderr.write(`crate vs ${k}: ${v}\n`);
         for (const st of x.seen.stalls) process.stderr.write(`stall ${JSON.stringify(st)}\n`);
         for (const l of x.seen.leftOnTape) process.stderr.write(`left on tape ${JSON.stringify(l)}\n`);
+        for (const l of x.seen.stackKnocked) process.stderr.write(`stack knocked: ${l}\n`);
         for (const l of [...x.seen.inBody, ...x.seen.under, ...x.seen.blockingAtEnd, ...x.seen.fetchOff, ...x.seen.offTape.slice(0, 20)]) process.stderr.write(`lost/off: ${l}\n`);
       }
     }
     expect(ws.seen.sessions).toBe(SESSIONS);
   }, 60 * 60_000);
+});
+
+/**
+ * The crate in his hands, through the corners either side of the gap. Fetch carries a crate about 0.8 in front of his
+ * middle and turns at each corner of his tape about his own middle, so the crate swings wide of the tape. On the
+ * workstation's tape the first corner (-2.25, 2.78) is 0.78 off the headstock and the second (-2.25, 1.23) 0.70 off the
+ * UNDO lever's console: the large crate (0.8 across) passes into both. Nothing stops it (a crate in his hands is driven,
+ * not simulated): it is drawn through them. The script: the visitor takes the stack's top crate (crate-2) to the open
+ * bench far right and sets the ledger's crate (crate-1, the large one) on the chute's pad; Revert puts it away (the
+ * visitor's, so not Fetch's to carry), it comes back up the chute onto the pad fresh, and Fetch carries it to the stack
+ * to restock it, through both corners. KNOWN: it pins the fault as it is today (it fails when the fault is fixed: then
+ * assert the crate's clearance is never below 0).
+ */
+async function largeCrateRestocked(scene: SceneDesc): Promise<Seen> {
+  const geo = gapGeo(scene);
+  const seen = fresh();
+  const { w, t } = await wsWorld('gap-L', scene);
+  startPlay(w);
+  const watch = watcher(w, geo, seen, 'gap-L', w.step);
+  const pad = scene.runner.rounds!.pad!;
+  let took = false;
+  const run = (n: number): void => {
+    for (let i = 0; i < n; i++) {
+      watch.step(t.run(1));
+      const l = w.part('crate-1')!.location;
+      if (w.crew('fetch')!.carrying === 'crate-1' && l.at === 'rest' && Math.hypot(l.pose.p[0] - pad[0], l.pose.p[2] - pad[1]) < 0.5) took = true;
+    }
+  };
+  run(steps(2));
+  setDown(w, run, 'crate-2', [5.4, 0, 1.9]);
+  setDown(w, run, 'crate-1', [pad[0], 0, pad[1]]);
+  run(steps(60));
+  watch.end();
+  w.dispose();
+  if (!took) throw new Error('the script no longer has Fetch carry the large crate from the pad');
+  return seen;
+}
+
+describe('the crate in his hands at the corners either side of the gap', () => {
+  test('KNOWN, the workstation\'s bench: the large crate he carries from the pad to the stack passes into the headstock and the UNDO lever', async () => {
+    const seen = await largeCrateRestocked(WS);
+    process.stderr.write(`\nthe large crate restocked, the workstation's bench: ${JSON.stringify(seen.crateOverDeep)} (steps over: ${JSON.stringify(seen.crateOver)})\n${seen.crateWorst}\n`);
+    expect(seen.crateOverDeep['ws-headstock L'], 'the fault: the large crate into the headstock').toBeLessThan(-0.2);
+    expect(seen.crateOverDeep['undo L'], 'the fault: the large crate into the lever').toBeLessThan(-0.2);
+    expect(seen.crateOverDeep['ws-headstock S'], 'the fault: his first turn, crate-4 into the headstock').toBeLessThan(-0.01);
+    // his body stays clear of every fixed body, the crate in his hands or not
+    expect(Math.min(...Object.values(seen.body))).toBeGreaterThan(0);
+  }, 120_000);
 });
