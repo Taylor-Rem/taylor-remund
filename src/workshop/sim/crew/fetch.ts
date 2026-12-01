@@ -174,8 +174,14 @@ export const FETCH_TUNING = {
    * them); `place` and `TAP` time the others.
    */
   hands: { down: 0.12, close: 0.1, back: 0.3, backAfterPlace: 0.18, stretchOut: 0.4 } as const,
-  /** S5 round 3: a way back that is shut in is tried again this often (seconds). */
-  routeRetry: 3,
+  /**
+   * (Plan L8) Shut in on its way back (no way on wheels round the fixed bodies to its tape: on the workstation's bench, the
+   * open floor right of the machine), it shows the visitor its hands up this long (seconds), then hops back on its jets.
+   * Long enough to read as a decision: the turn to the visitor (at most 0.3 s), the hands up (0.25 s) and one bob of them
+   * (1.3 a second, the view's `handsUp`); well short of looking stuck. Asking the way again from the same spot would give
+   * the same answer (the bodies it drives round never move), so it is asked once.
+   */
+  shutInFor: 1.5,
   // ── plan L5: the crate in its hands never swings into a part standing on the bench ──
   /**
    * Where a turn or a run would carry the crate in its hands into a part standing on the bench (the stack's crates,
@@ -565,9 +571,8 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   let handsUp = false;
   /** S5 round 2: the grip this step (`CrewMember.hands`), and an ease back to the carry pose in progress. */
   let hands: Vec3 | null = null;
-  /** S5 round 3: the way back to its path (way points, the last on the path), when to look for one again if shut in, and whether it is. */
+  /** S5 round 3: the way back to its path (way points, the last on the path), and whether it is shut in (plan L8: no way on wheels). */
   let way: Pt[] | null = null;
-  let wayRetry = -Infinity;
   let shutIn = false;
   // ── the jetpack: over the bench's edge, it flies back onto its tape (fetch-jet.ts) ──
   /**
@@ -616,10 +621,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
     state = next;
     entered = ctx.clock.step;
     reachLegs = null; // a reach belongs to the state that made it
-    if (next === 'return') {
-      way = null; // a new way back, found from where it is now
-      wayRetry = -Infinity;
-    }
+    if (next === 'return') way = null; // a new way back, found from where it is now
     shutIn = false;
     ctx.emit({ type: 'crew.state', id: spec.id, state: next, from });
   };
@@ -882,6 +884,17 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
     if (ctx.mode(c) === 'crew') ctx.detach(c, linvel, angvel, cause);
     return c;
   }
+
+  /**
+   * (Plan L8) Who holds its body. In every state of its unit but `held` its body is its own (mode `crew`, by it), and only
+   * then; in `held` it is anyone's but its unit's: the hand's (`held`), physics' (`free`: thrown, set down, lying), a
+   * machine's (`machine`), the world's (`chute`, `gone`). The unit gives it up only to the hand (`grabbed`, the world's own
+   * grab) and takes it back only here: at its put-down, its hop and its jets (`held` to `shrug`, `return` or `jetpack`).
+   * Never while a Button rung plays: the rung's end puts back every body's mode as it was at the press, so a body taken
+   * during the rung is loose again while its unit works on (found by plan L4's soak, `gap-31`). During a rung it waits
+   * in `held`; the rung's end hands it its body where it was at the press, and it comes down again.
+   */
+  const takeBody = (): boolean => !ctx.bracketed && ctx.attach(spec.id, spec.id);
 
   // take hold of its own body and its crate
   ctx.crewFor(spec.id, {
@@ -1605,7 +1618,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   }
   /** R4: up off whatever it came to rest on (or out from where it is wedged), on its jets, to the nearest free point of its tape. */
   function startHop(p: Pose): void {
-    if (!ctx.attach(spec.id, spec.id)) return; // (a machine keeping it: the dock's door; it goes on through)
+    if (!takeBody()) return; // (a machine keeping it: the dock's door; it goes on through)
     letGo([0, 0, 0], [0, 0, 0], null);
     const landS = freeLanding(p.p[0], p.p[2]);
     const [lx, lz] = at(landS);
@@ -1625,7 +1638,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
    * it, and this step already moves it on along the plan (no step standing still at the handover).
    */
   function startJet(p: Pose, v0: Vec3, w0: Vec3): void {
-    ctx.attach(spec.id, spec.id); // out of physics: a scripted path from here (never carried by physics while it flies)
+    takeBody(); // out of physics: a scripted path from here (never carried by physics while it flies)
     letGo([0, 0, 0], [0, 0, 0], null); // (a crate in its hands falls by itself, and comes back by the edge's ordinary law)
     const landS = freeLanding(p.p[0], p.p[2]);
     const [lx, lz] = at(landS);
@@ -1942,14 +1955,14 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
         heldLast = mode === 'free' && pNow ? pNow.p : null;
         heldLastQ = mode === 'free' && pNow ? pNow.q : null;
         if (ctx.part(spec.id)?.location.at === 'shipped') shipped = true;
-        // put down: once it has come to rest, it rights itself and hurries back to its lane
-        if (mode === 'free' && (ctx.settled(spec.id) || slowFor >= steps(T.stuckAfter))) {
+        // put down: once it has come to rest, it rights itself and hurries back to its lane (plan L8: not while a rung plays)
+        if (mode === 'free' && !ctx.bracketed && (ctx.settled(spec.id) || slowFor >= steps(T.stuckAfter))) {
           slowFor = 0;
           const p = ctx.pose(spec.id);
           // R4: where it came down it cannot stand (up on a crate, the stack or the tray; against a body): it hops
-          // off on its jets to the nearest free point of its tape (not while a rung plays: it waits)
+          // off on its jets to the nearest free point of its tape
           if (p && !standable(p)) {
-            if (!ctx.bracketed) startHop(p);
+            startHop(p);
             return;
           }
           const tipped = !!p && upOf(p.q) < 0.9;
@@ -1958,7 +1971,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
             z = p.p[2];
             heading = yawOf(p.q);
           }
-          ctx.attach(spec.id, spec.id);
+          takeBody();
           ctx.drive(spec.id, bodyPose(), true);
           s = nearest(x, z);
           // shipped and thrown home, on its back or side, or thrown hard: it shakes itself off first (R2, R4)
@@ -2302,20 +2315,20 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
           if (inState() >= steps(T.salute)) toIdle();
           break;
         case 'return': {
-          // S5 round 3: a route back, round whatever fixed body stands between (`fetch-route.ts`); shut in, it
-          // stays, looks at the visitor with its hands up, and tries again every few seconds
-          if (way === null && now >= wayRetry) {
+          // S5 round 3: a route back, round whatever fixed body stands between (`fetch-route.ts`); (plan L8) shut in,
+          // no way on wheels: it looks at the visitor with its hands up a moment (`shutInFor`), then hops back on its jets
+          // to the nearest free point of its tape, as it hops off anything it cannot stand on (`startHop`)
+          if (way === null && !shutIn) {
             way = route([x, z], at(s), footprint, BODIES, ctx.scene.bench);
-            if (way === null) wayRetry = now + steps(T.routeRetry);
+            shutIn = way === null;
           }
           if (way === null) {
             v = 0;
-            shutIn = true;
             lookAt = spec.outward;
             turnToward(Math.atan2(spec.outward[0] - x, spec.outward[2] - z));
+            if (inState() >= steps(T.shutInFor)) startHop(bodyPose());
             break;
           }
-          shutIn = false;
           const [tx, tz] = way[0] as Pt;
           const dx = tx - x;
           const dz = tz - z;
