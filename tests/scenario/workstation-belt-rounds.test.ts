@@ -119,8 +119,8 @@ describe('plan L4: Fetch\'s rounds behind the machine', () => {
  * Fix round 1, R1 (review 4 item 1): play mode where Fetch MUST take from the stack: the hand takes every crate that lands
  * on the chute's pad and sets it on the open bench far right, never touching the stack. Wanted: he takes from the stack,
  * the stack's untaken crates do not move, no crate comes to rest on his tape. On the workstation's bench it fails (the
- * report: no layout found that is clean without changing how he turns, `crew/`), so it is pinned as a known failure:
- * `test.fails` passes while the defect is there, and fails, asking to be made a plain test, the day it is gone.
+ * report: no layout found that is clean without changing how he turns, `crew/`); the default bench has it too. The tests
+ * below pin the fault itself (KNOWN).
  */
 async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStack: number; moved: Record<string, number>; onTape: string[]; carried: Id[] }> {
   const { w, t } = await wsWorld(seed, scene);
@@ -183,21 +183,23 @@ async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStac
 }
 
 describe('fix round 1, R1: Fetch made to take from the stack in play', () => {
-  // (measured: on the default bench too, under this script, a crate he carries back to the stack drags its bottom crate off
-  // it onto his tape (crate-1 from (2.21, 1.75) to (1.95, 0.41)), and Revert sweeps it away; so it is pinned the same way)
-  test.fails('the default bench, the same script (KNOWN, found in this round): he takes from the stack cleanly', async () => {
+  // KNOWN, on BOTH benches (found in fix round 1; the review of round 2 reproduced it on the default bench): taking from the
+  // stack, or carrying a crate back to it, the crate in his hands drags the stack's bottom crate (the ledger's) off it. The
+  // fix is a plan of its own in `crew/` (how he turns after a take, crew/fetch.ts `turnToward`, and how he carries past
+  // the stack), not a layout. These pin the fault itself: each fails loudly if the script stops making him take from the
+  // stack (`fromStack`), and fails when the fault is fixed (crate-1 no longer dragged): then make it the real assertion
+  // (fromStack > 0, the untaken crates move < 0.02, nothing rests on his tape).
+  test('KNOWN, the default bench: made to take from the stack, he drags the ledger\'s crate off it', async () => {
     const r = await takeFromStack(FULL_BENCH, 'rv-stack');
     process.stderr.write(`\nR1 the default bench: ${JSON.stringify(r)}\n`);
-    expect(r.fromStack).toBeGreaterThan(0);
-    for (const [id, d] of Object.entries(r.moved)) expect(d, id).toBeLessThan(0.02);
-    expect(r.onTape).toEqual([]);
+    expect(r.fromStack, 'the script still makes him take from the stack').toBeGreaterThan(0);
+    expect(r.moved['crate-1'], 'the fault: crate-1 dragged off the stack').toBeGreaterThan(0.3);
   }, 300_000);
 
-  test.fails('the workstation\'s bench (KNOWN, the owner decides): he takes from the stack and nothing of it is dragged off, nothing rests on his tape', async () => {
+  test('KNOWN, the workstation\'s bench: made to take from the stack, he drags the ledger\'s crate off it', async () => {
     const r = await takeFromStack(CREW, 'rv-stack');
     process.stderr.write(`R1 the workstation's bench: ${JSON.stringify(r)}\n`);
-    expect(r.fromStack).toBeGreaterThan(0);
-    for (const [id, d] of Object.entries(r.moved)) expect(d, id).toBeLessThan(0.02);
-    expect(r.onTape).toEqual([]);
+    expect(r.fromStack, 'the script still makes him take from the stack').toBeGreaterThan(0);
+    expect(r.moved['crate-1'], 'the fault: crate-1 dragged off the stack').toBeGreaterThan(0.3);
   }, 300_000);
 });

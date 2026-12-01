@@ -492,6 +492,78 @@ describe('fix round 1, R7: a crate left waiting on the collar, the crew running'
     expect(ws(w).crate).toBeNull();
     w.dispose();
   }, 300_000);
+
+  // (review of round 2, item 2) The DRY case: the hand moves whatever lands on the chute's pad away, so Fetch has nothing he
+  // may carry and the bench runs dry. Then the crate waiting on the collar does not stay: after standing still a long while
+  // (measured: about 77 s) it goes from free on the collar straight to the chute, written by the system as shipped, with no
+  // `revert.sweep` event, lands on the pad, and Fetch carries it round from then on. The writer: Revert's dry-bench heal for
+  // a stray it has no stand to sweep from ("up on a machine's top"), crew/revert.ts `outOfReach` (the `ctx.putAway(id,
+  // { at: 'shipped' })` and `ctx.toChute(id, 'system')` at :1168-1169, after Fetch dry `heal.after` and the stray still
+  // `heal.stir` more; a pile, as a crate up on a machine is, only after `heal.pile`). Crew code and the owner's decision:
+  // pinned here, not changed.
+  test('90 s in play mode with the bench run dry: it leaves the collar only after standing still 60 s at least, by the chute; never lost, never left on the belt', async () => {
+    const { w, t } = await wsWorld('ws-l4-r7', CREW);
+    const pad = CREW.runner.rounds!.pad!;
+    let k = 0;
+    const hand = (): void => {
+      if (w.holding()) return;
+      for (const p of w.parts()) {
+        const m = w.motion(p.id)!;
+        if (p.kind !== 'crate' || p.id === CRATE || m.mode !== 'free' || m.awake) continue;
+        if (Math.hypot(m.pose.p[0] - pad[0], m.pose.p[2] - pad[1]) > 0.6) continue;
+        w.dispatch({ type: 'grab', id: p.id, grip: m.pose.p });
+        t.run(1);
+        w.dispatch({ type: 'place', at: [5.2 - 0.6 * (k % 3), 0, 2.0 + 0.6 * (Math.floor(k / 3) % 2)] });
+        k++;
+        t.run(2);
+        return;
+      }
+    };
+    // docked, then ejected at about 10 s
+    dockLedger(w, t);
+    while (w.step < steps(10)) {
+      t.run(1);
+      hand();
+    }
+    press(w, t, W.eject, 1);
+    expect(until(t, w, () => onCollar(w), 120)).toBe(true);
+    let stillSince = w.step;
+    let leftAfter: number | null = null;
+    let leftBy = '';
+    let sweeps = 0;
+    let lost = 0;
+    let restOnBelt = 0;
+    for (let i = 0; w.step < steps(100) && i < steps(120); i++) {
+      for (const e of t.run(1)) {
+        if (e.type === 'revert.sweep' && e.part === CRATE) sweeps++;
+        if (e.type === 'effect' && e.effect.target === CRATE && e.effect.field === 'location' && leftAfter === null && (e.effect.after as Location).at !== 'rest') {
+          leftAfter = (w.step - stillSince) / 60;
+          leftBy = `${e.effect.cause} -> ${(e.effect.after as Location).at}`;
+        }
+      }
+      if (leftAfter === null && !onCollar(w)) stillSince = w.step; // (moved on the collar: the stillness starts again)
+      hand();
+      const m = w.motion(CRATE);
+      if (!m || (w.mode(CRATE) === 'gone' && loc(w, CRATE).at !== 'shipped')) lost++;
+      if (m && w.mode(CRATE) === 'free' && !m.awake && onBelt(m.pose.p[0], m.pose.p[2]) && m.pose.p[1] < 1.2) restOnBelt++;
+    }
+    const end = loc(w, CRATE);
+    const p = w.motion(CRATE)?.pose.p;
+    process.stderr.write(`R7 dry: left the collar after ${(leftAfter as number | null)?.toFixed(1)} s still (${leftBy}), sweeps ${sweeps}; at 100 s ${end.at} mode ${w.mode(CRATE)} ${p?.map((v) => v.toFixed(2)).join(', ')}\n`);
+    expect(leftAfter, 'it leaves the collar (the dry bench\'s heal)').not.toBeNull();
+    expect(leftAfter!, 'only after standing still a minute at least').toBeGreaterThanOrEqual(60);
+    expect(leftBy).toBe('system -> shipped');
+    expect(sweeps, 'not by a sweep: by the chute where it lies').toBe(0);
+    expect(lost, 'steps it was out of the world without being shipped').toBe(0);
+    expect(restOnBelt, 'steps it lay still on the belt').toBe(0);
+    expect(ws(w).crate).toBeNull();
+    // where it is at the end: back in the world, off the machine (on the pad, in Fetch's hands, or riding his round)
+    expect(onCollar(w)).toBe(false);
+    // (measured, seed ws-l4-r7: at 100 s at rest on the stack, (0.30, 0.40, 0.18), set there on his round)
+    expect(end.at).toBe('rest');
+    expect(p && Math.hypot(p[0] - CREW.runner.rounds!.stack[0], p[2] - CREW.runner.rounds!.stack[1]), 'on the stack').toBeLessThan(CREW.runner.rounds!.stackRadius);
+    w.dispose();
+  }, 300_000);
 });
 
 describe('plan L4, M8: durable places come home clear (the crew on their rounds)', () => {
