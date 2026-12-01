@@ -1,13 +1,15 @@
 /**
  * Which pieces exist, for the catalogue and the look page. The kit owns the
  * real registry (`kit/pieces/registry.ts`: every `kit/pieces/<name>/index.ts`
- * exports `catalogue` entries). This file only finds it. Nothing here is a
+ * exports `catalogue` entries). This file only finds it, and until it lands
+ * (or if a folder has no index yet) falls back to scanning the same folders
+ * itself, plus the kit's original single-file test block. Nothing here is a
  * shared list: a builder adds a folder and it appears.
  *
  * Every lookup goes through `import.meta.glob`, so a file that does not exist
  * yet is simply an empty match, never a broken import.
  */
-import type { Piece } from '../kit/types.ts';
+import type { KitOptions, Piece } from '../kit/types.ts';
 import type { BuildOptions, CatalogueEntry } from '../kit/catalogue.ts';
 import type { Labels } from '../types.ts';
 
@@ -23,10 +25,9 @@ interface KitRegistry {
 // eager (B1 round 2): the registry, and through it every piece, is in the bundle the page loads; a lazy
 // glob cost a stub chunk and a round trip before the first piece could be found
 const registry = import.meta.glob<KitRegistry>('../kit/pieces/registry.ts', { eager: true });
-// (plan B1, 2026-12-01) The fallbacks from before the kit's registry existed are gone: a lazy glob of every piece
-// folder, used only when the registry was missing (it is a file in the repository: never), and the kit's single-file
-// test block (`../kit/pieces/test-block.ts`, which has been the folder `test-block/` since: the glob matched nothing).
-// Never called, the folder glob still made a stub chunk per folder, which the budget counted (about 6 KB on the wire).
+// (E1: never a late unit's folder: its pieces are fetched by the late loader, or by the kit registry on a development page)
+const folders = import.meta.glob<{ catalogue?: Entry[] }>(['../kit/pieces/*/index.ts', '!../kit/pieces/pitch/index.ts']);
+const legacy = import.meta.glob<{ testBlock?: (o?: KitOptions) => Piece }>('../kit/pieces/test-block.ts');
 
 /** Where the list came from (shown on the index page, so nobody wonders). */
 export type Source = 'registry' | 'folders' | 'fallback';
@@ -40,6 +41,27 @@ async function discover(): Promise<{ entries: Entry[]; source: Source }> {
   if (reg) {
     entries = await reg.loadCatalogue();
     source = 'registry';
+  } else {
+    for (const key of Object.keys(folders).sort()) {
+      const m = await folders[key]!();
+      entries.push(...(m.catalogue ?? []));
+    }
+    if (entries.length) source = 'folders';
+  }
+  // The kit's test block before it moved into its folder.
+  if (!entries.some((e) => e.name === 'test-block')) {
+    const old = legacy['../kit/pieces/test-block.ts'];
+    if (old) {
+      const m = await old();
+      const make = m.testBlock;
+      if (make) {
+        entries.push({
+          name: 'test-block',
+          build: (o = {}) => make({ ...(o.seed !== undefined ? { seed: o.seed } : {}), ...(o.detail ? { detail: o.detail } : {}) }),
+          variants: { high: { detail: 'high' }, low: { detail: 'low' }, 'seed 2': { seed: 2 } },
+        });
+      }
+    }
   }
   const seen = new Set<string>();
   for (const e of entries) {
