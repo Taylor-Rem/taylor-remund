@@ -3047,11 +3047,11 @@ merged; development only).**
   take stays where it was put, with its slip. A second crate let go on an
   occupied chuck, and what the funnel does not take, are set down on the
   open bench right of the machine, at (3.15, 2.0).
-- **Three values are still his** and are each one line: the UNDO lever
-  0.28 back in this scene only (`UNDO_BACK`; without it Fetch cannot pass:
-  the gap is 1.11 and he needs 1.38; the other way is a machine at most
-  1.17 deep), the phone's place (`PHONE`; not the place on sheet 21, which
-  is beyond his reach from the tape as built), the stack's place (`STACK`).
+- **Three values are each one line:** the UNDO lever 0.28 back in this
+  scene only (`UNDO_BACK`; without it Fetch cannot pass: the gap is 1.11 and
+  he needs 1.38; his yes is in part 13), the phone's place (`PHONE`; by the
+  platen, but not the place on sheet 21, which is beyond his reach from the
+  tape as built), the stack's place (`STACK`).
 - **Known, and held by tests so a fix is seen.** (1) Made to take from the
   stack, Fetch drags the ledger's crate off it with the crate in his hands;
   on the default bench the same sweep happens when he carries a crate back
@@ -3072,6 +3072,49 @@ merged; development only).**
   taking it tosses the upper one to the back. Crates riding the belt pass
   in front of the apron's handwheel and lever. A second crate set aside
   jumps to its place with no flight drawn.
+
+**13. His decisions of 2026-12-01 (late morning), after sheets 20 and 21.**
+His words:
+
+- **The machine at the belt.** "I'm happy with all three decisions from
+  Sheet 21. Phone by the Platen, UNDO moved back and the eject mechanism
+  lifting the crate into the opening." "The clearance behind the
+  workstation looks very tight, so please make sure Fetch can reliably
+  navigate it during actual play." (So the UNDO lever's 0.28 in the
+  workstation's layout, and eject as built, are now on his word. The phone
+  as built is by the platen but not at sheet 21's exact place, which was
+  beyond Fetch's reach; sheet 22 shows where it is.)
+- **The canyon.** "The canyon's lighting is moving in the right direction.
+  I agree with an earlier dusk as our default. I'd love to retain some warm
+  sunlight on the upper mountains while the canyon settles into cooler
+  shadows and the town's lights begin to illuminate." "My remaining concern
+  is that both the surroundings and parts of the interior still feel a
+  little too dark. I want the atmosphere without sacrificing our ability to
+  appreciate the scenery and the rooms themselves." "I'm happy with the
+  geography and agree with your proposed two painting passes." (The
+  geography is settled. The passes: the land and its light; then the rooms
+  in front of it.)
+- **The ledger's tiers.** "For Ledger, I'm leaning toward a mix, but I'd
+  prefer to evaluate the arrangement through actual interaction. The
+  important thing is that manipulating the tokens, introducing
+  inconsistencies and watching the machine repair them feels satisfying and
+  communicates the underlying system." (The mix: the first two tiers are
+  earmarked money that pays only its own kind of charge; general payments
+  pay whatever is left, oldest first. It is to be built so he can play it.
+  It is still not a statement that his engine works so: § F3's row waits
+  for that.)
+- **Frame time.** "Let's keep the 60 FPS target in power saver for now. I'd
+  like us to exhaust optimizations that preserve the visual and interactive
+  experience before considering relaxing that target." (On the laptop as it
+  now is: about 1.7 ms slower since its memory was changed on 2026-11-23,
+  which he accepts. The bench's uncapped mean is 17.0 to 17.4 ms against
+  16.7; the last pass was at 15.0.)
+- **The words.** "We can revisit the names, slips and keyboard destinations
+  once the workstation is functional and we've had a chance to play with
+  it."
+- **Where this leaves the work.** "I think we've settled enough of the
+  major creative decisions that we can shift our attention toward execution
+  and refinement."
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
