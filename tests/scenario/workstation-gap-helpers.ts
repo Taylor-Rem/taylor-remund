@@ -694,7 +694,9 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
       const f = w.crew('fetch')!;
       const s = geo.path.nearest(f.x, f.z);
       const [px, pz] = geo.path.at(s);
-      if (w.mode('fetch') !== 'crew' || (Math.hypot(f.x - px, f.z - pz) > 0.05 && f.state !== 'return')) seen.fetchOff.push(`${seed} ${w.mode('fetch')} ${f.state} at ${where(f.x, f.z)}, ${Math.hypot(f.x - px, f.z - pz).toFixed(2)} off his tape`);
+      // (on his way back, or mid-knock at the last step: a crate lying by his tape that he rolled into, plan L8's soak, gap-53
+      // at 244.35 s, 0.8 s of slide and wobble; stuck in either is a stall, asserted apart)
+      if (w.mode('fetch') !== 'crew' || (Math.hypot(f.x - px, f.z - pz) > 0.05 && f.state !== 'return' && f.state !== 'knocked')) seen.fetchOff.push(`${seed} ${w.mode('fetch')} ${f.state} at ${where(f.x, f.z)}, ${Math.hypot(f.x - px, f.z - pz).toFixed(2)} off his tape`);
     },
   };
 }
