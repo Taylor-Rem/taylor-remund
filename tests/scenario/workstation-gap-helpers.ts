@@ -641,8 +641,11 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
       if (idleCarry >= steps(IDLE_CARRY_S)) stalled('idle with a crate', tt() - IDLE_CARRY_S);
       else if (stall?.why === 'idle with a crate') closeStall();
       lying = mode === 'free' && !held ? lying + 1 : 0;
-      if (lying >= steps(LYING_S)) stalled('lying loose', tt() - LYING_S);
-      else if (stall?.why === 'lying loose') closeStall();
+      // (his body loose and his unit not waiting on it, `held`, but working without it: the known desync after a throw and
+      // the Button, workstation-gap.test.ts KNOWN)
+      const why = f.state === 'held' ? 'lying loose' : 'body loose, unit working';
+      if (lying >= steps(LYING_S)) stalled(why, tt() - LYING_S);
+      else if (stall?.why === 'lying loose' || stall?.why === 'body loose, unit working') closeStall();
       // 3. crates left lying on his tape in the gap; crates in a body; under the bench
       for (const id of CRATES) {
         const m = w.motion(id)!;
