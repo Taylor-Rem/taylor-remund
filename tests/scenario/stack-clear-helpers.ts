@@ -1,7 +1,7 @@
 // Plan L5: what the tests of Fetch at the stack watch. The crate in his hands meeting a crate that stands on the bench
 // (judged by the same footings his rule uses, `crew/fetch-swing.ts`, from the bodies' real poses), and crates knocked off
 // the stack: one that came to rest there and later lies off it without a hand or his having carried it in between.
-import { footingOf, meet } from '../../src/workshop/sim/crew/fetch-swing.ts';
+import { footingOf, gapAcross, meet } from '../../src/workshop/sim/crew/fetch-swing.ts';
 import type { Footing } from '../../src/workshop/sim/crew/fetch-swing.ts';
 import { HZ } from '../../src/workshop/sim/clock.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
@@ -11,20 +11,28 @@ import type { Id, Vec3 } from '../../src/workshop/sim/types.ts';
 /** A footing shrunk by `tol` all round (a touch closer than that is not a meeting: the engine's own skin). */
 const shrunk = (f: Footing, tol: number): Footing => ({ ...f, hx: f.hx - tol, hz: f.hz - tol, lo: f.lo + tol, hi: f.hi - tol });
 
-/** The free crates the crate in Fetch's hands is in now (deeper than `tol`, across and in height). */
+/**
+ * The free parts the crate in Fetch's hands is in now (deeper than `tol`, across and in height): every part his rule
+ * covers (fix round 1, review 5 item 3: not crates only), less his load (a part across his crate with its bottom at or
+ * above its top, less 0.06: resting on it, as the rule reads it).
+ */
 export function carriedMeets(w: World, tol = 0.003): Id[] {
   const c = w.crew('fetch')?.carrying;
   if (!c || w.mode(c) !== 'crew') return [];
   const m = w.motion(c);
   const h = w.halfExtents(c);
   if (!m || !h) return [];
-  const mine = shrunk(footingOf(m.pose, h), tol);
+  const whole = footingOf(m.pose, h);
+  const mine = shrunk(whole, tol);
   const out: Id[] = [];
   for (const p of w.parts()) {
-    if (p.id === c || p.kind !== 'crate' || w.mode(p.id) !== 'free') continue;
+    if (p.id === c || p.id === 'fetch' || w.mode(p.id) !== 'free') continue;
     const o = w.motion(p.id)!;
     const oh = w.halfExtents(p.id);
-    if (oh && meet(mine, shrunk(footingOf(o.pose, oh), tol))) out.push(p.id);
+    if (!oh) continue;
+    const f = footingOf(o.pose, oh);
+    if (gapAcross(whole, f) < 0 && f.lo >= whole.hi - 0.06) continue; // his load
+    if (meet(mine, shrunk(f, tol))) out.push(p.id);
   }
   return out;
 }

@@ -149,7 +149,7 @@ describe('plan L5: the crate in Fetch\'s hands never touches what stands on the 
         all.knocked.push(...r.knocked);
         all.onTape.push(...r.onTape);
       }
-      lines.push(`plan L5 soak, ${name}: ${SESSIONS} sessions of ${SECONDS} s: ${all.takes} takes from the stack, ${all.setDowns} set-downs on it, ${all.feeds} feeds; the crate in his hands in a crate standing there ${all.touches.length} times; knocked off the stack ${all.knocked.length}; at rest on his tape ${all.onTape.length}; the most he lifted a crate ${all.lift.toFixed(3)}`);
+      lines.push(`plan L5 soak, ${name}: ${SESSIONS} sessions of ${SECONDS} s: ${all.takes} takes from the stack, ${all.setDowns} set-downs on it, ${all.feeds} feeds; the crate in his hands in a part standing on the bench ${all.touches.length} times; knocked off the stack ${all.knocked.length}; at rest on his tape ${all.onTape.length}; the most he lifted a crate ${all.lift.toFixed(3)}`);
       lines.push(`  ${JSON.stringify({ touches: all.touches.slice(0, 5), knocked: all.knocked.slice(0, 5), onTape: all.onTape.slice(0, 5) })}`);
       totals.push([name, all]);
     }
@@ -157,7 +157,7 @@ describe('plan L5: the crate in Fetch\'s hands never touches what stands on the 
     for (const [name, all] of totals) {
       expect(all.takes, `${name}: he took from the stack`).toBeGreaterThan(0);
       expect(all.setDowns, `${name}: he set onto the stack`).toBeGreaterThan(0);
-      expect(all.touches, `${name}: the crate in his hands in a crate standing there`).toEqual([]);
+      expect(all.touches, `${name}: the crate in his hands in a part standing on the bench`).toEqual([]);
     }
   }, 1_800_000);
 
