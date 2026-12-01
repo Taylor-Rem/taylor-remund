@@ -28,19 +28,15 @@ const registry = import.meta.glob<KitRegistry>('../kit/pieces/registry.ts', { ea
 // test block (`../kit/pieces/test-block.ts`, which has been the folder `test-block/` since: the glob matched nothing).
 // Never called, the folder glob still made a stub chunk per folder, which the budget counted (about 6 KB on the wire).
 
-/** Where the list came from (shown on the index page, so nobody wonders). */
-export type Source = 'registry' | 'folders' | 'fallback';
+/** Where the list came from (shown on the index page): the kit's registry, the only source since the fallbacks went. */
+export type Source = 'registry';
 
 let cached: Promise<{ entries: Entry[]; source: Source }> | null = null;
 
 async function discover(): Promise<{ entries: Entry[]; source: Source }> {
   const reg = registry['../kit/pieces/registry.ts'];
-  let entries: Entry[] = [];
-  let source: Source = 'fallback';
-  if (reg) {
-    entries = await reg.loadCatalogue();
-    source = 'registry';
-  }
+  const entries: Entry[] = reg ? await reg.loadCatalogue() : [];
+  const source: Source = 'registry';
   const seen = new Set<string>();
   for (const e of entries) {
     if (seen.has(e.name)) throw new Error(`catalogue: two pieces are called '${e.name}'`);

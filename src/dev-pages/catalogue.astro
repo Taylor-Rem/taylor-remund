@@ -65,7 +65,7 @@
       async function index(): Promise<void> {
         canvas.style.display = 'none';
         document.body.style.overflow = 'auto';
-        const { entries, source } = await listPieces();
+        const { entries } = await listPieces();
         const rows = entries.map((e) => {
           let tris = '?';
           try {
@@ -82,7 +82,7 @@
         });
         const div = document.createElement('div');
         div.id = 'index';
-        div.innerHTML = `<h1>Parts catalogue</h1><p>${entries.length} piece(s), from the ${source === 'registry' ? 'kit registry' : source === 'folders' ? 'piece folders (no registry yet)' : 'fallback list'}.</p><table>${rows.join('')}</table>`;
+        div.innerHTML = `<h1>Parts catalogue</h1><p>${entries.length} piece(s), from the kit registry.</p><table>${rows.join('')}</table>`;
         document.body.appendChild(div);
         window.__ready = true;
       }
