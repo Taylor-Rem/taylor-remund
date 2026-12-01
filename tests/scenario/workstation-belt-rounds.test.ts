@@ -9,6 +9,7 @@ import { FULL_BENCH } from './line-helpers.ts';
 import { wsWorld, ws } from './workstation-helpers.ts';
 import { startPlay } from './fetch-helpers.ts';
 import { betweenMachineAndVisitor, onBelt, overlaps } from './workstation-belt-helpers.ts';
+import { carriedMeets, stackWatch } from './stack-clear-helpers.ts';
 import { withWorkstation } from '../../src/workshop/sim/scenes/bench.ts';
 import { HZ, steps } from '../../src/workshop/sim/clock.ts';
 import { lanePath } from '../../src/workshop/sim/path.ts';
@@ -118,11 +119,12 @@ describe('plan L4: Fetch\'s rounds behind the machine', () => {
 /**
  * Fix round 1, R1 (review 4 item 1): play mode where Fetch MUST take from the stack: the hand takes every crate that lands
  * on the chute's pad and sets it on the open bench far right, never touching the stack. Wanted: he takes from the stack,
- * the stack's untaken crates do not move, no crate comes to rest on his tape. On the workstation's bench it fails (the
- * report: no layout found that is clean without changing how he turns, `crew/`); the default bench has it too. The tests
- * below pin the fault itself (KNOWN).
+ * the stack's untaken crates do not move, no crate comes to rest on his tape. Until plan L5 both benches failed it (the
+ * crate in his hands swung into the stack's bottom crate: turning about after the take on the workstation's bench, round
+ * the corner past the stack carrying one back on the default bench); plan L5's rule (crew/fetch.ts `liftClear`: he lifts
+ * it over first) cured it.
  */
-async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStack: number; moved: Record<string, number>; onTape: string[]; carried: Id[] }> {
+async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStack: number; setDowns: number; moved: Record<string, number>; onTape: string[]; carried: Id[]; touches: string[]; knocked: string[] }> {
   const { w, t } = await wsWorld(seed, scene);
   startPlay(w);
   const rounds = scene.runner.rounds!;
@@ -138,9 +140,17 @@ async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStac
   const lying = new Map<string, number>();
   const moved: Record<string, number> = {};
   const path = lanePath(scene.runner.lane.points, FETCH_TUNING.cornerRadius * (scene.crewScale ?? 1));
+  // (plan L5) the crate in his hands in a crate standing on the bench, step by step; crates knocked off the stack; set-downs on it
+  const touches: string[] = [];
+  const watch = stackWatch(w, scene);
+  let setDowns = 0;
   for (let i = 0; i < steps(120); i++) {
+    const held = w.crew('fetch')?.carrying ?? null;
     t.run(1);
     const f = w.crew('fetch');
+    for (const id of carriedMeets(w)) touches.push(`${w.step} ${f?.carrying} in ${id}`);
+    watch.step();
+    if (held && !f?.carrying && f?.state === 'place' && w.mode(held) === 'free' && Math.hypot(w.motion(held)!.pose.p[0] - sx, w.motion(held)!.pose.p[2] - sz) <= rounds.stackRadius) setDowns++;
     if (f?.carrying && f.carrying !== was) {
       carried.add(f.carrying);
       const l = w.part(f.carrying)?.location;
@@ -179,27 +189,23 @@ async function takeFromStack(scene: SceneDesc, seed: string): Promise<{ fromStac
     }
   }
   w.dispose();
-  return { fromStack, moved, onTape: [...onTape], carried: [...carried] };
+  return { fromStack, setDowns, moved, onTape: [...onTape], carried: [...carried], touches: touches.slice(0, 10), knocked: watch.knocked };
 }
 
 describe('fix round 1, R1: Fetch made to take from the stack in play', () => {
-  // KNOWN, on BOTH benches (found in fix round 1; the review of round 2 reproduced it on the default bench): taking from the
-  // stack, or carrying a crate back to it, the crate in his hands drags the stack's bottom crate (the ledger's) off it. The
-  // fix is a plan of its own in `crew/` (how he turns after a take, crew/fetch.ts `turnToward`, and how he carries past
-  // the stack), not a layout. These pin the fault itself: each fails loudly if the script stops making him take from the
-  // stack (`fromStack`), and fails when the fault is fixed (crate-1 no longer dragged): then make it the real assertion
-  // (fromStack > 0, the untaken crates move < 0.02, nothing rests on his tape).
-  test('KNOWN, the default bench: made to take from the stack, he drags the ledger\'s crate off it', async () => {
-    const r = await takeFromStack(FULL_BENCH, 'rv-stack');
-    process.stderr.write(`\nR1 the default bench: ${JSON.stringify(r)}\n`);
-    expect(r.fromStack, 'the script still makes him take from the stack').toBeGreaterThan(0);
-    expect(r.moved['crate-1'], 'the fault: crate-1 dragged off the stack').toBeGreaterThan(0.3);
-  }, 300_000);
-
-  test('KNOWN, the workstation\'s bench: made to take from the stack, he drags the ledger\'s crate off it', async () => {
-    const r = await takeFromStack(CREW, 'rv-stack');
-    process.stderr.write(`R1 the workstation's bench: ${JSON.stringify(r)}\n`);
-    expect(r.fromStack, 'the script still makes him take from the stack').toBeGreaterThan(0);
-    expect(r.moved['crate-1'], 'the fault: crate-1 dragged off the stack').toBeGreaterThan(0.3);
-  }, 300_000);
+  // Plan L5 (was KNOWN on both benches): taking from the stack, turning with what he took, carrying a crate back past it
+  // and setting it on it, the crate in his hands never meets a crate standing there. The stack's crates he never took do
+  // not move more than a jostle: 0.02 (setting a crate down on the one below lands it 0.005 over the seat, which may
+  // settle it a hair; measured 0.000 on both benches); none is knocked off the stack; nothing comes to rest on his tape.
+  // `fromStack` > 0 keeps the script honest: it must still make him take from the stack.
+  for (const [name, scene] of [['the default bench', FULL_BENCH], ['the workstation\'s bench', CREW]] as const)
+    test(`${name}: made to take from the stack, the crate in his hands never touches what stands on it`, async () => {
+      const r = await takeFromStack(scene, 'rv-stack');
+      process.stderr.write(`\nR1 ${name}: ${JSON.stringify(r)}\n`);
+      expect(r.fromStack, 'the script still makes him take from the stack').toBeGreaterThan(0);
+      expect(r.touches, 'the crate in his hands in a crate standing on the bench').toEqual([]);
+      for (const [id, d] of Object.entries(r.moved)) expect(d, `${id} (never taken) moved on the stack`).toBeLessThan(0.02);
+      expect(r.knocked, 'knocked off the stack').toEqual([]);
+      expect(r.onTape, 'at rest on his tape').toEqual([]);
+    }, 300_000);
 });
