@@ -28,4 +28,23 @@ describe('wasm glue', () => {
     expect(await linkedGlue(glue.replace('__wbg_set_wasm(wasm);', 'wasm.__wbindgen_start(); __wbg_set_wasm(wasm);'), id)).toBeNull();
     expect(await linkedGlue('export const x = 1;\n', id)).toBeNull();
   });
+
+  it('(review 8, G1) leaves it to Vite when the namespace is used after it is handed over (newer wasm-bindgen: `wasm.__wbindgen_start()`)', async () => {
+    const newer = glue.replace('__wbg_set_wasm(wasm);\n', '__wbg_set_wasm(wasm);\nwasm.__wbindgen_start();\n');
+    expect(newer).not.toBe(glue);
+    expect(await linkedGlue(newer, id)).toBeNull();
+    // and anywhere later in the file, not only on the next line
+    expect(await linkedGlue(`${glue}\nexport const raw = wasm;\n`, id)).toBeNull();
+    // a word that only contains the name, or a property of that name, is not a use of it (anything else that
+    // looks like one is: the check errs towards leaving it to Vite)
+    expect(await linkedGlue(`${glue}\nexport const rapier_wasm = 1, x = globalThis.wasm;\n`, id)).not.toBeNull();
+  });
+
+  it('(review 8, G2) leaves it to Vite when the glue names one of the wasm’s global exports (a WebAssembly.Global here, a number from Vite)', async () => {
+    const bg = readFileSync(fileURLToPath(new URL('../../node_modules/@dimforge/rapier3d/rapier_wasm3d_bg.js', import.meta.url)), 'utf8');
+    // the engine's glue today names neither of the two
+    expect(await linkedGlue(glue, id, bg)).not.toBeNull();
+    expect(await linkedGlue(glue, id, `${bg}\nexport function aborted() { return wasm.__abort_handler; }\n`)).toBeNull();
+    expect(await linkedGlue(glue, id, `${bg}\nexport const t = () => wasm.__instance_terminated;\n`)).toBeNull();
+  });
 });
