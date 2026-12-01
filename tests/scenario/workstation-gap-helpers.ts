@@ -89,11 +89,16 @@ export function gapGeo(scene: SceneDesc): GapGeo {
     return best;
   };
   const wall = (s: number, side: 1 | -1, max = 1.6): number => wallRay(s, side, max).d;
-  let s0 = -1, s1 = -1;
-  for (let s = 0.3; s <= path.length - 0.3; s += 0.05) {
-    if (wall(s, 1, NEAR) <= NEAR && wall(s, -1, NEAR) <= NEAR) {
-      if (s0 < 0) s0 = s;
-      s1 = s;
+  // the longest unbroken stretch with both walls near (the workstation's: the corner and the lever; the default's: the
+  // belt and the phone)
+  let s0 = -1, s1 = -1, from = -1;
+  for (let s = 0.3; s <= path.length - 0.3 + 1e-9; s += 0.05) {
+    const both = wall(s, 1, NEAR) <= NEAR && wall(s, -1, NEAR) <= NEAR;
+    if (both && from < 0) from = s;
+    if ((!both || s + 0.05 > path.length - 0.3 + 1e-9) && from >= 0) {
+      const to = both ? s : s - 0.05;
+      if (to - from > s1 - s0) [s0, s1] = [from, to];
+      from = -1;
     }
   }
   if (s0 < 0) throw new Error(`no gap on ${scene.id}'s tape`);
@@ -324,6 +329,11 @@ export interface Seen {
   body: Record<string, number>;
   bodyWorst: string;
   bodyAt: Record<string, string>;
+  /** ...on his tape (not getting up or hurrying back after a throw or a set-down, not knocked). */
+  bodyTape: Record<string, number>;
+  bodyTapeAt: Record<string, string>;
+  /** Times the crate in his hands went into a fixed body (each entry, by body and size). */
+  crateEpisodes: Record<string, number>;
   /** The crate in his hands': the same. */
   crate: Record<string, number>;
   crateWorst: string;
@@ -365,15 +375,19 @@ export interface Seen {
   inBody: string[];
   under: string[];
   blockingAtEnd: string[];
+  /** Crates lying on his tape anywhere at the end of the quiet tail. */
+  onTapeAtEnd: string[];
   /** Fetch, at the end of the quiet tail: not on his tape, not on his wheels. */
   fetchOff: string[];
   offTape: string[];
   attractLaps: number;
 }
-export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
+export const fresh = (): Seen => ({ sessions: 0, seconds: 0, feeds: 0, body: {}, bodyWorst: '', bodyAt: {}, bodyTape: {}, bodyTapeAt: {}, crateEpisodes: {}, crate: {}, crateWorst: '', crateAt: {}, crateOver: {}, crateOverDeep: {}, gapBodyAt: '', gapCrateAt: '', gapBody: Infinity, gapCrate: Infinity, passes: 0, passesCarrying: 0, gapSeconds: 0, stalls: [], acts: {}, recover: [], cards: {}, nudged: 0, knocked: 0, gaveUp: 0, sweeps: 0, sweepsFromGap: 0, leftOnTape: [], shoves: 0, shovedFar: 0, shoved: [], stackKnocked: [], collarSweeps: 0, inBody: [], under: [], blockingAtEnd: [], onTapeAtEnd: [], fetchOff: [], offTape: [], attractLaps: 0 });
 
 /** States in which he means to be moving: still in one this long is a stall. */
 const MOVING = new Set(['roll', 'skid', 'return', 'knocked', 'jetpack']);
+/** States off his tape on purpose: getting up after a throw or a set-down, hurrying back, knocked. */
+const AFTER_THROW = new Set(['shrug', 'return', 'knocked']);
 export const STALL_S = 3;
 /** Idle with a crate in his hands longer than this (his own watchdog sets it down at 7 s): a stall. */
 export const IDLE_CARRY_S = 9;
@@ -405,6 +419,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
   const onTape = new Map<Id, number>();
   const inBodyFor = new Map<Id, number>();
   const contact = new Map<Id, Vec3>();
+  const inside = new Set<string>();
   const pushed = new Map<Id, { from: Vec3; until: number }>();
   const onStack = new Map<Id, { p: Vec3; since: number }>();
   const tt = (): number => (w.step - t0) / HZ;
@@ -479,6 +494,10 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
           if (!close(me, ft)) continue;
           const c = Math.round(clearance(me, ft) * 1000) / 1000;
           const said = (): string => `${c.toFixed(3)} at ${where(f.x, f.z)} heading ${f.heading.toFixed(2)} ${f.state}${f.carrying ? ` +${f.carrying}` : ''} (${seed} t ${tt().toFixed(1)})`;
+          if (!AFTER_THROW.has(f.state) && c < (seen.bodyTape[ft.id] ?? Infinity)) {
+            seen.bodyTape[ft.id] = c;
+            seen.bodyTapeAt[ft.id] = said();
+          }
           if (c < (seen.body[ft.id] ?? Infinity)) {
             seen.body[ft.id] = c;
             seen.bodyAt[ft.id] = said();
@@ -489,6 +508,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
             seen.gapBodyAt = `${ft.id} ${said()}`;
           }
         }
+        const nowInside = new Set<string>();
         if (f.carrying && w.mode(f.carrying) === 'crew') {
           const cp = w.motion(f.carrying)!.pose;
           const hx = w.halfExtents(f.carrying)!;
@@ -499,6 +519,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
             const c = Math.round(clearance(cb, ft) * 1000) / 1000;
             const key = `${ft.id} ${size}`;
             if (c < 0) seen.crateOver[key] = (seen.crateOver[key] ?? 0) + 1;
+            if (c < 0 && !inside.has(key)) seen.crateEpisodes[key] = (seen.crateEpisodes[key] ?? 0) + 1;
+            if (c < 0) nowInside.add(key);
             if (c < 0 && c < (seen.crateOverDeep[key] ?? 0)) seen.crateOverDeep[key] = c;
             const said = (): string => `${c.toFixed(3)}: ${f.carrying} (${size}) at ${where(cp.p[0], cp.p[2])} y ${cp.p[1].toFixed(2)} yaw ${yawOf(cp.q).toFixed(2)} up ${(1 - 2 * (cp.q[0] ** 2 + cp.q[2] ** 2)).toFixed(2)}, ${((w.step - tookAt) / HZ).toFixed(2)} s after he took it from ${tookFrom}; he at ${where(f.x, f.z)} heading ${f.heading.toFixed(2)} ${f.state} (${seed} t ${tt().toFixed(1)})`;
             if (c < (seen.crate[ft.id] ?? Infinity)) {
@@ -512,6 +534,8 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
             }
           }
         }
+        inside.clear();
+        for (const k2 of nowInside) inside.add(k2);
         // his box over a loose crate's: a shove (how far it went while touching him)
         for (const id of CRATES) {
           if (w.mode(id) !== 'free') {
@@ -547,7 +571,7 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
         }
         // off his tape on his wheels and not on his way back to it
         const [px, pz] = geo.path.at(s);
-        if (Math.hypot(f.x - px, f.z - pz) > 0.1 && f.state !== 'return' && f.state !== 'knocked' && f.state !== 'shrug') seen.offTape.push(`${seed} t ${tt().toFixed(1)} ${f.state} ${where(f.x, f.z)}`);
+        if (Math.hypot(f.x - px, f.z - pz) > 0.1 && f.state !== 'return' && f.state !== 'knocked' && f.state !== 'shrug' && f.state !== 'frozen') seen.offTape.push(`${seed} t ${tt().toFixed(1)} ${f.state} ${where(f.x, f.z)}`);
       } else {
         inGapNow = false;
         entered = null;
@@ -621,9 +645,18 @@ export function watcher(w: World, geo: GapGeo, seen: Seen, seed: string, t0: num
       }
     },
     end() {
+      if (stall) seen.fetchOff.push(`${seed} stalled at the end: ${stall.why} ${stall.state} at ${stall.at} since t ${stall.t}`);
       closeStall();
       for (const s of pending) seen.recover.push(null);
       for (const [id, since] of onTape) seen.blockingAtEnd.push(`${seed} ${id} on his tape in the gap since t ${((since - t0) / HZ).toFixed(1)} at ${where(w.motion(id)!.pose.p[0], w.motion(id)!.pose.p[2])}`);
+      // anywhere on his tape (still, in his footprint of it): he will shove it on every pass
+      for (const id of CRATES) {
+        const m = w.motion(id)!;
+        if (m.mode !== 'free' || m.pose.p[1] > 1.5) continue;
+        const sv = geo.path.nearest(m.pose.p[0], m.pose.p[2]);
+        const [qx, qz] = geo.path.at(sv);
+        if (Math.hypot(m.pose.p[0] - qx, m.pose.p[2] - qz) < Math.hypot(fetchHalf[0], fetchHalf[2])) seen.onTapeAtEnd.push(`${seed} ${id} at ${where(m.pose.p[0], m.pose.p[2])} (s ${sv.toFixed(2)}${w.touched(id) ? ', touched' : ''})`);
+      }
       const f = w.crew('fetch')!;
       const s = geo.path.nearest(f.x, f.z);
       const [px, pz] = geo.path.at(s);

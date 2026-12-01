@@ -17,6 +17,7 @@ import { withWorkstation } from '../../src/workshop/sim/scenes/bench.ts';
 import { HZ, steps } from '../../src/workshop/sim/clock.ts';
 import { rng } from '../../src/workshop/sim/rng.ts';
 import type { SceneDesc } from '../../src/workshop/sim/scene.ts';
+import type { Vec3 } from '../../src/workshop/sim/types.ts';
 
 const SESSIONS = Number(process.env.GAP_SOAK ?? 6);
 const FROM = Number(process.env.GAP_SOAK_FROM ?? 1);
@@ -71,10 +72,12 @@ const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
   passes: x.passes,
   passesCarrying: x.passesCarrying,
   gapSeconds: Math.round(x.gapSeconds),
+  bodyOnTape: pick(x.bodyTape),
   body: pick(x.body),
   bodyWorst: x.bodyWorst,
   crate: pick(x.crate),
   crateWorst: x.crateWorst,
+  crateEpisodes: x.crateEpisodes,
   crateOver: x.crateOver,
   crateOverDeep: x.crateOverDeep,
   gapBody: x.gapBody,
@@ -103,6 +106,7 @@ const summary = (x: Seen, geo: GapGeo): Record<string, unknown> => ({
   inBody: x.inBody.length,
   under: x.under.length,
   blockingAtEnd: x.blockingAtEnd.length,
+  onTapeAtEnd: x.onTapeAtEnd.length,
   fetchOff: x.fetchOff.length,
   offTape: x.offTape.length,
 });
@@ -121,7 +125,8 @@ describe('the gap behind the workstation, in play', () => {
         for (const st of x.seen.stalls) process.stderr.write(`stall ${JSON.stringify(st)}\n`);
         for (const l of x.seen.leftOnTape) process.stderr.write(`left on tape ${JSON.stringify(l)}\n`);
         for (const l of x.seen.stackKnocked) process.stderr.write(`stack knocked: ${l}\n`);
-        for (const l of [...x.seen.inBody, ...x.seen.under, ...x.seen.blockingAtEnd, ...x.seen.fetchOff, ...x.seen.offTape.slice(0, 20)]) process.stderr.write(`lost/off: ${l}\n`);
+        for (const [k, v] of Object.entries(x.seen.bodyTapeAt)) if (NEAR_IDS.includes(k)) process.stderr.write(`body on tape vs ${k}: ${v}\n`);
+        for (const l of [...x.seen.inBody, ...x.seen.under, ...x.seen.blockingAtEnd, ...x.seen.onTapeAtEnd, ...x.seen.fetchOff, ...x.seen.offTape.slice(0, 20)]) process.stderr.write(`lost/off: ${l}\n`);
       }
     }
     expect(ws.seen.sessions).toBe(SESSIONS);
@@ -174,4 +179,64 @@ describe('the crate in his hands at the corners either side of the gap', () => {
     // his body stays clear of every fixed body, the crate in his hands or not
     expect(Math.min(...Object.values(seen.body))).toBeGreaterThan(0);
   }, 120_000);
+});
+
+/**
+ * Fetch set down (or thrown, landing) right of the machine. Back on his wheels he heads for the nearest point of his
+ * tape by a route round the fixed bodies, his footprint (0.69) clear of them (crew/fetch-route.ts); none can be found
+ * from much of the open bench right of the machine (the machine's right end and the platen's plinth are 0.63 apart behind
+ * it, its base 0.12 off the belt in front, and the striker and the platen close the rest; from some spots there the
+ * planner finds a way and from their neighbours it does not: GAP_MAP=1 draws them). He stands
+ * there in `return`, hands up at the visitor, and tries again every 3 s, for good: only a hand (or the Button's rewind,
+ * or "Reset the workshop") gets him out. Found by the soak: gap-57 (Fetch thrown at (1.98, 0.78), landed at
+ * (3.53, 2.35), there 200 s, to the session's end); gap-1 and gap-5 until the hand next took him. The spots are in
+ * x 2.7 to 5.4, z 0.9 to 3.3: where t-components' crate starts and the funnel's rejects are set down, the open bench a
+ * visitor plays on; set down at (3.0, 2.1) he is shut in. The default bench has no such spot (its map is all clear). KNOWN: pins the fault
+ * (it fails when the fault is fixed: then assert he is back at work within a few seconds, as on the default bench).
+ */
+async function setDownAt(scene: SceneDesc, at: Vec3, seconds: number): Promise<{ state: string; moved: number; back: number }> {
+  const { w, t } = await wsWorld('gap-shut', scene);
+  startPlay(w);
+  setDown(w, (n) => void t.run(n), 'fetch', at);
+  const p0 = w.motion('fetch')!.pose.p;
+  let back = -1;
+  for (let i = 0; i < steps(seconds); i++) {
+    t.run(1);
+    const f = w.crew('fetch')!;
+    if (back < 0 && w.mode('fetch') === 'crew' && !['return', 'shrug', 'jetpack', 'held'].includes(f.state)) back = i / HZ;
+  }
+  const f = w.crew('fetch')!;
+  const r = { state: f.state, moved: Math.hypot(f.x - p0[0], f.z - p0[2]), back };
+  w.dispose();
+  return r;
+}
+
+describe('Fetch set down right of the machine', () => {
+  test('the default bench: from the same spot he is back at work within a few seconds', async () => {
+    const r = await setDownAt(FULL_BENCH, [3.0, 0, 2.1], 10);
+    expect(r.back).toBeGreaterThan(0);
+    expect(r.back).toBeLessThan(6);
+  }, 60_000);
+  test('KNOWN, the workstation\'s bench: shut in, he stays where he was set down, in return, for good', async () => {
+    const r = await setDownAt(WS, [3.0, 0, 2.1], 60);
+    process.stderr.write(`\nFetch set down at (3.0, 2.1) on the workstation's bench, a minute later: ${JSON.stringify(r)}\n`);
+    expect(r.back, 'the fault: never back at work').toBe(-1);
+    expect(r.state).toBe('return');
+    expect(r.moved, 'the fault: he has not moved').toBeLessThan(0.05);
+  }, 120_000);
+  test.runIf(process.env.GAP_MAP === '1')('the map: set down on a grid, is he back at work within 20 s?', async () => {
+    for (const scene of [WS, FULL_BENCH]) {
+      const rows: string[] = [];
+      for (let z = 3.3; z >= 0.9 - 1e-9; z -= 0.3) {
+        let row = `z ${z.toFixed(1)} `;
+        for (let x = -3.6; x <= 5.4 + 1e-9; x += 0.3) {
+          const r = await setDownAt(scene, [x, 0, z], 20);
+          // . back at work within 6 s, o within 20 s, X still in return (shut in), ? anything else
+          row += r.back >= 0 ? (r.back < 6 ? '.' : 'o') : r.state === 'return' ? 'X' : '?';
+        }
+        rows.push(row);
+      }
+      process.stderr.write(`\n${scene.id}, Fetch set down at x -3.6 to 5.4 by 0.3 (left to right), z 3.3 to 0.9 (front to back):\n${rows.join('\n')}\n`);
+    }
+  }, 30 * 60_000);
 });
