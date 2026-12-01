@@ -63,6 +63,8 @@ import { MATERIAL, massOf } from '../parts.ts';
 import { KNOCK_TUNING, classify, clearRun, distanceTo, obstacles, toyBounce } from './fetch-knock.ts';
 import { lanePath } from '../path.ts';
 import { bodiesOf, route } from './fetch-route.ts';
+import { footingOf, meet, gapAcross } from './fetch-swing.ts';
+import type { Footing } from './fetch-swing.ts';
 import { JET_TUNING, jetAt, planHop, planJet } from './fetch-jet.ts';
 import type { JetPhase, JetPlan, TallBody } from './fetch-jet.ts';
 import type { Pt } from './fetch-route.ts';
@@ -174,6 +176,17 @@ export const FETCH_TUNING = {
   hands: { down: 0.12, close: 0.1, back: 0.3, backAfterPlace: 0.18, stretchOut: 0.4 } as const,
   /** S5 round 3: a way back that is shut in is tried again this often (seconds). */
   routeRetry: 3,
+  // ── plan L5: the crate in its hands never swings into a part standing on the bench ──
+  /**
+   * Where a turn or a run would carry the crate in its hands into a part standing on the bench (the stack's crates,
+   * as it turns about after a take, rounds a corner past the stack or turns to set a crate on it), it lifts the crate
+   * over first: the crate's bottom this far (units) above that part's top (measured against the stack's bottom crate's
+   * top, 0.8 at P1 size ×1.5: a hair over it, so the crate passes over and is never set on it), no faster than its hand
+   * goes (`handSpeed`), and it holds the turn until the crate is up. Clear again, the crate comes back down.
+   */
+  liftClear: 0.04,
+  /** ...and on a run it looks this far ahead (seconds of the run at its speed now) for what the crate would meet. */
+  liftAhead: 0.3,
 } as const;
 
 export type { FetchState } from '../types.ts';
@@ -206,6 +219,7 @@ function scaled(t: typeof FETCH_TUNING, k: number): typeof FETCH_TUNING {
     cornerRadius: t.cornerRadius * k,
     cornerSpeed: t.cornerSpeed * k,
     handSpeed: t.handSpeed * k,
+    liftClear: t.liftClear * k,
   } as typeof FETCH_TUNING;
 }
 
@@ -578,7 +592,15 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   const turnToward = (yaw: number): boolean => {
     const d = wrap(yaw - heading);
     const max = T.turnRate / HZ;
-    heading = Math.abs(d) <= max ? yaw : heading + Math.sign(d) * max;
+    const next = Math.abs(d) <= max ? yaw : heading + Math.sign(d) * max;
+    if (inCarry()) {
+      // plan L5: the crate in its hands never swings into a part standing on the bench: the turn waits while the
+      // crate goes up over it (`liftFor`, at the grip), and goes on once it is clear
+      swingTo = yaw;
+      const y = T.handHeight + carryLift;
+      if (crateMeets(x, z, next, y) && !crateMeets(x, z, heading, y)) return false;
+    }
+    heading = next;
     return Math.abs(d) <= max;
   };
   const yawTo = (p: Vec3): number => Math.atan2(p[0] - x, p[2] - z);
@@ -678,6 +700,68 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   const drawBack = (from: Vec3 | null, now: number, dur: number = T.hands.back): void => {
     armBack = from ? { from, at: now, dur: Math.max(dur, (2 * dist3(from, home())) / T.handSpeed) } : null; // eased out: it peaks at twice its mean
   };
+
+  // ── plan L5: the crate in its hands never swings into a part standing on the bench ──
+
+  /** How far (units) the crate in its hands is lifted above the carry pose now, and the way a turn asked for this step (if any). */
+  let carryLift = 0;
+  let swingTo: number | null = null;
+  /** The crate is in its hands in the carry pose: not coming in (the gather has its own way over), not going out to be set down. */
+  const inCarry = (): boolean => carrying !== null && gather === null && !placing?.from && (state === 'idle' || state === 'roll' || state === 'skid' || state === 'place' || state === 'pickup' || state === 'shrug' || state === 'salute' || state === 'return');
+  /** The parts standing on the bench (loose and free: what the crate in its hands could push), as footings, read once a step. */
+  let standingAt = -1;
+  let standingNow: Footing[] = [];
+  function standing(): Footing[] {
+    if (standingAt === ctx.clock.step) return standingNow;
+    standingAt = ctx.clock.step;
+    standingNow = [];
+    for (const id of ctx.parts()) {
+      if (id === carrying || id === spec.id || ctx.mode(id) !== 'free') continue;
+      const p = ctx.pose(id);
+      const h = ctx.halfExtents(id);
+      if (p && h) standingNow.push(footingOf(p, h));
+    }
+    return standingNow;
+  }
+  /** The crate in its hands, carried facing `h` from (px, pz) with its middle at height `y`: its footing. */
+  function carriedAt(px: number, pz: number, h: number, y: number): Footing {
+    const half = (carrying && ctx.halfExtents(carrying)) || [0.225, 0.225, 0.225];
+    const reach = T.bodyHalfDepth + T.handGap + half[2];
+    return { x: px + Math.sin(h) * reach, z: pz + Math.cos(h) * reach, yaw: h, hx: half[0], hz: half[2], lo: y - half[1], hi: y + half[1] };
+  }
+  const crateMeets = (px: number, pz: number, h: number, y: number): boolean => {
+    const c = carriedAt(px, pz, h, y);
+    return standing().some((f) => meet(c, f));
+  };
+  /**
+   * How far the crate in its hands must be lifted (above the carry pose) to pass over every part standing under where it
+   * is now, where the turn asked for this step would swing it (the whole way round, as `turnToward` goes), and where a
+   * run carries it in the next `liftAhead` seconds: the highest such part's top, plus `liftClear`, under its bottom.
+   */
+  function liftFor(): number {
+    const half = (carrying && ctx.halfExtents(carrying)) || [0.225, 0.225, 0.225];
+    const at0: [number, number, number][] = [[x, z, heading]];
+    if (swingTo !== null) {
+      const d = wrap(swingTo - heading);
+      const n = Math.ceil(Math.abs(d) / (Math.PI / 18));
+      for (let i = 1; i <= n; i++) at0.push([x, z, heading + (d * i) / n]);
+    }
+    if (state === 'roll' && Math.abs(v) > 0.01) {
+      for (let i = 1; i <= 6; i++) {
+        const sv = onPath(s + v * (T.liftAhead * i) / 6);
+        const [px, pz] = at(sv);
+        at0.push([px, pz, v > 0 ? pathYaw(sv) : pathYaw(sv) + Math.PI]);
+      }
+    }
+    // what stands in its way at the carry band, or under it as it rises (never what floats above it)
+    const top = T.handHeight + carryLift + half[1];
+    let need = 0;
+    for (const [px, pz, h] of at0) {
+      const c = carriedAt(px, pz, h, T.handHeight);
+      for (const f of standing()) if (f.lo < top && f.hi + T.liftClear + half[1] > T.handHeight && gapAcross(c, f) < 0) need = Math.max(need, f.hi + T.liftClear + half[1] - T.handHeight);
+    }
+    return need;
+  }
 
   /** Let go of the crate in its hands (the visitor took Fetch, or a knock): it falls, its rest charged to `cause`. */
   function letGo(linvel: Vec3, angvel: Vec3, cause: Cause | null): Id | null {
@@ -794,6 +878,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       return;
     }
     s = nextS;
+    laneXZ(); // (plan L5: where it is now, for the turn's look at what the crate in its hands would meet)
     // into the run, and round each corner: an eased turn to the way the path runs (never a snap, so a crate in its hands swings rather than jumps)
     // (round 3) leaving a stand at a path's very end it backs off before it turns, so its corners never swing
     // into whatever it stood nose-up to
@@ -1683,6 +1768,7 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       startsInside();
       const now = ctx.clock.step;
       lookAt = null;
+      swingTo = null;
       /** The grip this step, if a state puts its hands somewhere (else the gather, the set-down or the ease back decides). */
       let grip: Vec3 | null = null;
       let gripQ: Quat | null = null;
@@ -2060,7 +2146,9 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
               toIdle();
               break;
             }
-            placing.from = handPose();
+            // (plan L5: from where the crate is, lifted over what it would have met, if it was)
+            const hp = handPose();
+            placing.from = { p: [hp.p[0], hp.p[1] + carryLift, hp.p[2]], q: hp.q };
             placing.out = now;
             placing.dur = [legTime(T.place.out, placing.from.p, placing.above.p), legTime(T.place.lower, placing.above.p, placing.to.p)];
             break;
@@ -2154,6 +2242,17 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       if (!grip && carrying) {
         const g = gatherGrip(now) ?? placeGrip(now);
         if (g) [grip, gripQ] = [g.p, g.q];
+      }
+      // plan L5: in the carry pose, the crate goes up over what it would meet (no faster than the hand), and back down
+      if (!carrying) carryLift = 0;
+      else if (!grip && inCarry()) {
+        const want = liftFor();
+        const rate = T.handSpeed / 1.5 / HZ;
+        carryLift += Math.max(-rate, Math.min(rate, want - carryLift));
+        if (carryLift > 1e-9) {
+          const h = home();
+          grip = [h[0], h[1] + carryLift, h[2]];
+        } else carryLift = 0;
       }
       if (!grip) grip = armBackGrip(now);
       if (state === 'knocked') grip = null;
