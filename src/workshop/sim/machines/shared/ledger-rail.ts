@@ -56,11 +56,12 @@ export interface LedgerArrangement {
  * two's designated-credit charge (there is no credit that month) with nothing wrong; and so that a bounced credit
  * leaves a hole general money fills.
  */
-export const LEDGER_MIX: LedgerArrangement = { rail: [[0, 1, 2], [0, 2], [0, 1, 2], [0]], general: [2] };
+// (the rail a literal of its own, and the arrangement built from it with no member access: so a shipped chunk that
+// carries this module, and reads neither, keeps nothing of them)
+export const LEDGER_RAIL: Rail = [[0, 1, 2], [0, 2], [0, 1, 2], [0]];
+export const LEDGER_MIX: LedgerArrangement = { rail: LEDGER_RAIL, general: [2] };
 /** The lanes (plan L1 as built): every tier earmarked, on the rail of yesterday. For comparison only (plan L7, X5). */
 export const LEDGER_LANES: LedgerArrangement = { rail: [[0, 1, 2], [0, 1, 2], [0, 1], [0]], general: [] };
-/** The default arrangement's rail. */
-export const LEDGER_RAIL: Rail = LEDGER_MIX.rail;
 export const MONTHS = 4;
 export const RANKS = 3;
 
