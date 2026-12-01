@@ -205,6 +205,13 @@ export const FETCH_TUNING = {
    * crate over the stack's large one) takes 0.28 s, clear of that crate's top after 0.17 s; the whole `liftMax` 0.57 s,
    * clear of what it is for after 0.45 s. With nothing riding on its crate it lifts as fast as its hand goes (0.23 in
    * 0.05 s, `liftMax` in 0.17 s), starting and stopping in a step: there is nothing there to throw.
+   *
+   * KNOWN, left by plan L5 (review 5, third read): a part let go onto its crate while an unloaded lift is rising is thrown.
+   * The lift is already at the hand's speed (6 units/s) when the load is seen; slowing at 0.8 g from there needs about 2.3
+   * units, so "never past where it is going" stops it within a step, and that stop throws the load (seed `rv-stack`, the
+   * review's one move, crate-3 let go 0.03 over crate-2 at 31.27 s: thrown about 1 over his crate, landing across the
+   * bench; at the base it rides and slides off). The cure: let the lift overshoot, bounded by `liftMax`, while it brakes;
+   * or one eased speed for every lift. Pinned by tests/scenario/fetch-load.test.ts, "KNOWN (left by plan L5)".
    */
   liftBrake: 0.8,
   /** (Fix round 2) ...and gathers speed at no more than this part of gravity (a kick from under bounces what rides on it). */
@@ -781,7 +788,10 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   /**
    * (Fix round 1) What it lifts over: the parts standing on the bench that a lift of at most `liftMax` clears, less its
    * load (a part across the crate in its hands as it is now, with its bottom at or above that crate's top, less
-   * `liftClear`: resting on it, it rides up with it, and lifting over it would never end).
+   * `liftClear`: resting on it, it rides up with it, and lifting over it would never end). (The last fixes, T4: this
+   * counts as load anything across the crate above its top, falling or bouncing too, because lifting toward a part over
+   * the crate only meets it sooner; `touchingCrate` counts only a part resting within `liftClear` of the top, because only
+   * that one is carried up by the lift and can be thrown by its stop.)
    */
   function inTheWay(): Footing[] {
     const c0 = carriedAt(x, z, heading, T.handHeight + carryLift);
@@ -789,7 +799,8 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
   }
   /**
    * (Fix round 2) Is anything riding on the crate in its hands (a free part across it with its bottom within `liftClear`
-   * of its top: its load)? Then its lift eases (`liftBrake`, `liftRise`), so the load is not thrown.
+   * of its top: its load)? Then its lift eases (`liftBrake`, `liftRise`), so the load is not thrown. (Narrower than the
+   * load `inTheWay` sets aside, on purpose: see there.)
    */
   function touchingCrate(): boolean {
     const c = carriedAt(x, z, heading, T.handHeight + carryLift);
@@ -823,7 +834,9 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
       }
     }
     // (fix round 2) rolling or skidding up to a set-down within `liftAhead`: the turn it will make there to the seat, so the
-    // eased lift is up when it turns (it takes 0.57 s to the ceiling; the set-down's turn is 0.3 s)
+    // eased lift is up when it turns (it takes 0.57 s to the ceiling; the set-down's turn is 0.3 s). These samples copy what
+    // the `place` state does (its turn to the seat, its reach out to it, the run's overshoot and skid back before it):
+    // whoever changes how it sets a crate down must change this look-ahead with it.
     const seat = placeAt ?? drop();
     if (state === 'place' && seat) {
       // (and in the set-down's own turn, before it reaches out: from the step it arrives, before the turn is asked for)
@@ -2209,6 +2222,8 @@ export function createFetch(ctx: SimContext, tuning: Partial<typeof FETCH_TUNING
           break;
         }
         case 'place': {
+          // (plan L5) `liftFor` looks ahead to this set-down (its turn to the seat and its reach out to it, from where the
+          // run stops): a change to how it sets a crate down must change that look-ahead with it
           const d = placeAt ?? drop();
           if ((!carrying && !placing?.let) || !d || !rounds) {
             placing = null;
