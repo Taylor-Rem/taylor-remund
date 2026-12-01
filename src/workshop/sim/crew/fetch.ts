@@ -204,7 +204,7 @@ export const FETCH_TUNING = {
    * bench's gravity (0.8 × 9.81 = 7.85 units/s²), so the load stays on it (a stop harder than gravity throws it up); never faster than its hand goes (`handSpeed`). With `liftRise`, on the fixed step: 0.23 (a middle
    * crate over the stack's large one) takes 0.28 s, clear of that crate's top after 0.17 s; the whole `liftMax` 0.57 s,
    * clear of what it is for after 0.45 s. With nothing riding on its crate it lifts as fast as its hand goes (0.23 in
-   * 0.04 s, `liftMax` in 0.16 s), starting and stopping in a step: there is nothing there to throw.
+   * 0.05 s, `liftMax` in 0.17 s), starting and stopping in a step: there is nothing there to throw.
    */
   liftBrake: 0.8,
   /** (Fix round 2) ...and gathers speed at no more than this part of gravity (a kick from under bounces what rides on it). */
