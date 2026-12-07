@@ -19,14 +19,18 @@ import { sourceFiles, under } from './lib/source.ts';
 // src/dev-pages is review scaffolding that never ships (throwaway lights and
 // test geometry live there), so it is not scanned.
 export const SCAN_DIRS: readonly string[] = ['src/workshop'];
-export const KIT_DIRS: readonly string[] = ['src/workshop/view/kit'];
-export const MATERIAL_DIRS: readonly string[] = ['src/workshop/view/materials'];
+// (2026-12-07) The world round the bench keeps the same three rules inside its own tree (src/workshop/view/world:
+// geometry in its kit/, materials in its materials/, colours in its palette/), so several builders can work on it
+// without sharing the bench's palette file, and none of its colours is carried by the shipped page.
+export const KIT_DIRS: readonly string[] = ['src/workshop/view/kit', 'src/workshop/view/world/kit'];
+export const MATERIAL_DIRS: readonly string[] = ['src/workshop/view/materials', 'src/workshop/view/world/materials'];
 export const PALETTE_FILES: readonly string[] = ['src/workshop/view/palette.ts'];
+export const PALETTE_DIRS: readonly string[] = ['src/workshop/view/world/palette'];
 // -----------------------------------------------------------------------------
 
 const inKit = (f: string): boolean => KIT_DIRS.some((d) => under(f, d));
 const inMaterials = (f: string): boolean => MATERIAL_DIRS.some((d) => under(f, d));
-const isPalette = (f: string): boolean => PALETTE_FILES.includes(f);
+const isPalette = (f: string): boolean => PALETTE_FILES.includes(f) || PALETTE_DIRS.some((d) => under(f, d));
 
 const MESH_CLASSES = new Set(['Mesh', 'InstancedMesh', 'SkinnedMesh', 'BatchedMesh', 'Points', 'Sprite']);
 const LIGHTS = new Set(['AmbientLight', 'DirectionalLight', 'PointLight', 'SpotLight', 'HemisphereLight', 'RectAreaLight']);

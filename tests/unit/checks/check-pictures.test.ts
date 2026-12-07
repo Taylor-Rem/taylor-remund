@@ -6,7 +6,9 @@ import { inputsHash as posterHash, pageSource } from '../../../scripts/poster.ts
 import { CODE_FILES, codeHash, inputsHash as bakeInputs, TABLE_JSON } from '../../../scripts/bake.ts';
 import { PAPER_ONLY_CONTENT } from '../../../scripts/lib/paper-content.ts';
 import { REPO_ROOT } from '../../../scripts/lib/cli.ts';
-import { readdirSync, readFileSync } from 'node:fs';
+import { isWorldFile, WORLD_TREE } from '../../../scripts/lib/world-only.ts';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, relative, resolve } from 'node:path';
 
 /** A fake repository that holds every set SETS names, rendered from the scene as it is, and a current bake table. */
 function fakeRepo(): string {
@@ -54,6 +56,48 @@ describe('check-pictures', () => {
     walk(join(REPO_ROOT, 'src/workshop'));
     expect(files.length).toBeGreaterThan(100);
     expect(files.filter((f) => reads.test(readFileSync(f, 'utf8'))).map((f) => f.slice(REPO_ROOT.length + 1))).toEqual([]);
+  });
+
+  it('a change to the world round the bench marks nothing stale (scripts/lib/world-only.ts)', () => {
+    const root = fakeRepo();
+    write(join(root, WORLD_TREE, 'house/index.ts'), 'export const changed = true;\n');
+    write(join(root, WORLD_TREE, 'contract.ts'), '// changed\n');
+    expect(checkPictures(root).failures).toEqual([]);
+    expect(isWorldFile('src/workshop/view/world/sky/index.ts')).toBe(true);
+    expect(isWorldFile('src/workshop/view/worldly.ts')).toBe(false);
+    expect(isWorldFile('src/workshop/sim/world.ts')).toBe(false);
+  });
+
+  it('nothing the shipped pages or the bench\'s own pages load imports the world (the exclusion is true of the real repository)', () => {
+    // every source file outside the world's tree, but for the development pages that exist to draw the world
+    const WORLD_PAGES = /^src\/dev-pages\/(world|sky|things)(\.astro$|\/)/;
+    const files: string[] = [];
+    const walk = (dir: string): void => {
+      if (!existsSync(dir)) return;
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(ts|astro|mjs)$/.test(e.name)) files.push(p);
+      }
+    };
+    for (const d of ['src', 'integrations', 'scripts']) walk(join(REPO_ROOT, d));
+    const outside = files.filter((f) => {
+      const rel = relative(REPO_ROOT, f).split('\\').join('/');
+      return !isWorldFile(rel) && !WORLD_PAGES.test(rel) && rel !== 'scripts/lib/world-only.ts';
+    });
+    expect(outside.length).toBeGreaterThan(300);
+    const spec = /(?:from|import)\s*\(?\s*['"]([^'"]+)['"]|glob(?:<[^>]*>)?\(\s*['"]([^'"]+)['"]/g;
+    const reaching: string[] = [];
+    for (const f of outside) {
+      const text = readFileSync(f, 'utf8');
+      for (const m of text.matchAll(spec)) {
+        const s = (m[1] ?? m[2])!;
+        if (!s.startsWith('.')) continue;
+        const target = relative(REPO_ROOT, resolve(dirname(f), s)).split('\\').join('/');
+        if (isWorldFile(target)) reaching.push(`${relative(REPO_ROOT, f)} -> ${s}`);
+      }
+    }
+    expect(reaching).toEqual([]);
   });
 
   it('fails every picture when the scene changes and the pictures do not, naming the command that re-renders each', () => {

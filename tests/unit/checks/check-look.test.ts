@@ -74,9 +74,23 @@ describe('check-look', () => {
     const r = checkLook({ root });
     expect(r.failures).toEqual([
       `src/workshop/ui/Stage.astro:2 colour-in-palette: colour string literal outside src/workshop/view/palette.ts — const bg = '#000000';`,
-      `src/workshop/ui/Stage.astro:7 mesh-from-kit: new BoxGeometry() outside src/workshop/view/kit — new BoxGeometry();`,
+      `src/workshop/ui/Stage.astro:7 mesh-from-kit: new BoxGeometry() outside src/workshop/view/kit, src/workshop/view/world/kit — new BoxGeometry();`,
     ]);
     expect(r.render()).toMatch(/2 source files under src\/workshop;/);
     expect(r.render()).toMatch(/not checked: src\/dev-pages/);
+  });
+
+  it('the world round the bench keeps the three rules in folders of its own (view/world/kit, materials, palette)', () => {
+    const root = tmp('look-');
+    write(join(root, 'src/workshop/view/world/kit/dome.ts'), `import { SphereGeometry } from 'three';\nexport const g = new SphereGeometry();`);
+    write(join(root, 'src/workshop/view/world/materials/glass.ts'), `import { ShaderMaterial } from 'three';\nexport const m = new ShaderMaterial();`);
+    write(join(root, 'src/workshop/view/world/palette/sky.ts'), `export const dusk = '#e8a07a';`);
+    expect(checkLook({ root }).failures).toEqual([]);
+    // and nowhere else in the world's tree
+    write(join(root, 'src/workshop/view/world/house/hall.ts'), `import { BoxGeometry } from 'three';\nexport const wall = new BoxGeometry();\nexport const c = '#3a2a1c';`);
+    const f = checkLook({ root }).failures;
+    expect(f).toHaveLength(2);
+    expect(f.join('\n')).toMatch(/hall\.ts:2 mesh-from-kit/);
+    expect(f.join('\n')).toMatch(/hall\.ts:3 colour-in-palette/);
   });
 });

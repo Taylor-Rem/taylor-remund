@@ -134,6 +134,14 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
   development, `WORKSHOP_PITCH=1` makes a build with him on, never one to
   deploy. The budget check counts what loads before the bench is usable
   and what loads after as two rows (§ E7).
+- **The world round the bench** (the house, the canyon, the hour and the
+  weather) lives in one tree, `src/workshop/view/world/`, and is drawn only
+  by development pages (`/dev/world/`; `/dev/sky/` and `/dev/things/` for
+  its parts). `contract.ts` there is the seam between its makers. The tree
+  keeps the look's three rules in folders of its own (`kit/`, `materials/`,
+  `palette/`). Nothing outside the tree imports it, which a test holds, so
+  it is left out of the pictures' and the bake table's hashes
+  (`scripts/lib/world-only.ts`) and no build ships it.
 - The loading pictures and the bake table are recorded from the real scene
   and go stale when it changes: `node scripts/bake.ts` first, then
   `node scripts/poster.ts` for each set (`node scripts/check-pictures.ts`
@@ -196,7 +204,8 @@ is compared against.
 - Every mesh comes from a kit function (`src/workshop/view/kit/`); nothing
   is built from raw primitives at the point of use. Materials are made only
   in `view/materials/`. Colour literals exist only in `view/palette.ts`.
-  `scripts/check-look.ts` enforces all three.
+  `scripts/check-look.ts` enforces all three. (The world's tree has its own
+  `kit/`, `materials/` and `palette/` under `view/world/`, same rules.)
 - No visible primitive. Three scales of detail on every hero object.
   Nothing is perfect, and the imperfection is seeded. One warm lamp, a cool
   fill, soft shadows under everything. Five materials that read as
