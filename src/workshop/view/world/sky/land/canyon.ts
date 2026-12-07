@@ -196,7 +196,9 @@ export type CanyonWorld = World & { canyon: CanyonInfo };
 
 const SAG = 0.035;
 
-export function makeCanyon(id: SchemeId): CanyonWorld {
+/** The canyon's map. `coarse` samples its height on grids about twice as wide (a quarter of the work): the same
+ *  canyon, a little softer, for the first picture while the full one is made. */
+export function makeCanyon(id: SchemeId, coarse = false): CanyonWorld {
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   const S = SCHEMES[id]();
 
@@ -581,9 +583,10 @@ export function makeCanyon(id: SchemeId): CanyonWorld {
     return { x0, y0, x1, y1, s, w, h: hh, H, S: SS, E };
   };
   const ext = extentOf(S, cl, lake);
-  const FN = mk(-700, -700, 700, 700, 6, true, false);
-  const NG = mk(ext[0], ext[1], ext[2], ext[3], 28, true, true);
-  const FG = mk(-60000, -60000, 60000, 60000, 300, false, false);
+  const G = coarse ? 4 : 1;
+  const FN = mk(-700, -700, 700, 700, 6 * G, true, false);
+  const NG = mk(ext[0], ext[1], ext[2], ext[3], 28 * G, true, true);
+  const FG = mk(-60000, -60000, 60000, 60000, 300 * G, false, false);
 
   const bil = (G: Grid, A: Float32Array, x: number, y: number): number => {
     const gx = (x - G.x0) / G.s, gy = (y - G.y0) / G.s;

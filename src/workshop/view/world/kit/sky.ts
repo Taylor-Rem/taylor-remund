@@ -105,7 +105,7 @@ export function paneMesh(p: PaneSpec, material: Material): Mesh {
   const A = new Vector3(...p.along).normalize();
   const N = new Vector3(...p.normal).normalize();
   const U = new Vector3().crossVectors(N, A).normalize();
-  const geo = p.kind === 'round' ? new CircleGeometry(Math.min(p.width, p.height) / 2, 72) : new PlaneGeometry(p.width, p.height);
+  const geo = p.kind === 'round' ? new CircleGeometry(p.width / 2, 72) : new PlaneGeometry(p.width, p.height);
   const m = new Mesh(geo, material);
   m.matrixAutoUpdate = false;
   m.matrix.makeBasis(A, U, N).setPosition(...p.centre);

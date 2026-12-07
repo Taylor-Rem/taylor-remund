@@ -9,6 +9,12 @@ uniform sampler2D uL0;
 uniform sampler2D uL1;
 uniform sampler2D uL2;
 uniform vec4 uPano;
+uniform sampler2D uM0;
+uniform sampler2D uM1;
+uniform sampler2D uM2;
+uniform vec4 uPanoM;
+uniform float uMix;
+uniform float uFogDist;
 uniform float uLand;
 uniform vec3 uEye;
 uniform float uUnit;
@@ -59,6 +65,10 @@ uniform float uSnowCover;
 uniform float uDark;
 uniform float uFlash;
 uniform float uBoltAz;
+// the fall's spray: where each cloud of it hangs (house space, radius in house units), its height in metres
+uniform vec4 uSpray[4];
+uniform vec4 uSprayM[4];
+uniform vec3 uFoam;
 uniform float uDebug;
 
 uniform vec3 uFogCol;
@@ -83,6 +93,11 @@ float vnoise(vec2 p) {
   float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
   return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
+float fbm3(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
+  return s / 0.875;
+}
 float fbm4(vec2 p) {
   float s = 0.0, a = 0.5;
   for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; }
@@ -90,12 +105,34 @@ float fbm4(vec2 p) {
 }
 `;
 
+/** The air between the eye and anything d metres off: one rule for the land, the cable and the cabin (the shader's
+ *  `hazeOf` is written from the same numbers). */
+const AIR = { top: 0.86, far: 30000, farK: 0.95, near: 2600, nearK: 0.1, gone0: 7000, gone1: 14000 } as const;
+export function hazeOf(d: number): number {
+  const t = Math.min(1, Math.max(0, (d - AIR.gone0) / (AIR.gone1 - AIR.gone0)));
+  const gone = t * t * (3 - 2 * t);
+  return Math.min(AIR.top, (1 - Math.exp(-d / AIR.far)) * AIR.farK + AIR.nearK * (1 - Math.exp(-d / AIR.near)) * (1 - gone));
+}
+const f = (x: number): string => x.toFixed(2);
+export const HAZE = /* glsl */ `
+float hazeOf(float d) { return min(${f(AIR.top)}, (1.0 - exp(-d / ${f(AIR.far)})) * ${f(AIR.farK)} + ${f(AIR.nearK)} * (1.0 - exp(-d / ${f(AIR.near)})) * (1.0 - smoothstep(${f(AIR.gone0)}, ${f(AIR.gone1)}, d))); }
+`;
+
+/** How far fog, rain and snow let one see (metres): the distance over which they close in. One source for the
+ *  land, the cable, the cabin and the lights (the shaders take it as a uniform). */
+export function fogDistance(w: { fog: number; rain: number; snow: number }): number {
+  let d = 200000 + (240 - 200000) * Math.pow(w.fog, 0.6);
+  d = Math.min(d, 1e6 + (2600 - 1e6) * w.rain, 1e6 + (1300 - 1e6) * w.snow);
+  return d;
+}
+
 export const OUTSIDE_FN = /* glsl */ `
+${HAZE}
 vec3 toMap(vec3 d) { return vec3(d.x, -d.z, d.y); }
 float azOf(vec3 m) { float a = atan(m.x, m.y) / DEG; return a < 0.0 ? a + 360.0 : a; }
 float elOf(vec3 m) { return asin(clamp(m.z, -1.0, 1.0)) / DEG; }
 float angDiff(float a, float b) { return abs(mod(a - b + 540.0, 360.0) - 180.0); }
-vec2 panoUV(vec3 m) { return vec2(azOf(m) / 360.0, (elOf(m) - uPano.z) / (uPano.w - uPano.z)); }
+vec2 panoUV(vec3 m, vec4 pano) { return vec2(azOf(m) / 360.0, (elOf(m) - pano.z) / (pano.w - pano.z)); }
 float depthOf(vec4 b) { float q = (b.g * 255.0 * 256.0 + b.b * 255.0) / 65535.0; return uDepthMin * exp(q * uDepthLog); }
 
 // ---- the sky, without cloud
@@ -128,29 +165,42 @@ vec3 skyBase(vec3 m) {
   return col;
 }
 
-// ---- cloud: a layer over the canyon, posterised into a painter's tones
+// ---- cloud: a layer over the canyon, painted in gouache: lumps with a crisp brushed edge, each in three tones (the
+// side away from the light, its body, the rim facing it), warm on the sun's side at dusk, taken by the air toward the
+// horizon rather than thinning into dashes
 vec4 clouds(vec3 m) {
   if (m.z < 0.0) return vec4(0.0);
   float cover = uWeather.x;
-  vec2 p = m.xy / (m.z + 0.07) * 0.8;
-  vec2 drift = vec2(1.0, 0.35) * uTime * (0.002 + 0.01 * uWeather2.x) * (uReduced > 0.5 ? 0.0 : 1.0);
-  p += drift;
-  float n = fbm4(p * 1.1 + vec2(3.1, 7.7));
-  n += (vnoise(p * vec2(5.0, 13.0)) - 0.5) * 0.10;
-  float th = mix(0.74, 0.22, cover);
-  float a = smoothstep(th, th + 0.07 + 0.12 * cover, n);
-  float thick = smoothstep(th, th + 0.32, n);
-  thick = floor(thick * 3.0 + 0.5) / 3.0 * 0.6 + thick * 0.4;
-  vec3 base = mix(uCloudCol, uCloudDark, thick * 0.75);
-  base = mix(base, mix(uOverCloud, uOverCloudDark, thick), uOvercast);
+  // the layer's plane, its perspective held back near the horizon so far cloud stays a cloud
+  vec2 p = m.xy / (m.z + 0.18) * 0.9;
+  p += vec2(1.0, 0.35) * uTime * (0.002 + 0.01 * uWeather2.x) * (uReduced > 0.5 ? 0.0 : 1.0);
+  vec2 q = p * 1.75 + vec2(3.1, 7.7);
+  float n = fbm4(q);
+  float brush = (vnoise(p * vec2(4.0, 11.0)) - 0.5) * 0.05;
+  float th = mix(0.64, 0.2, cover);
+  float a = smoothstep(th - 0.012, th + 0.012, n + brush);
+  if (a < 0.002) return vec4(0.0);
+  // the light: is the cloud thinner a little toward the sun (or the moon by night)? then this is its lit side
+  vec3 L = uBodies.y > -4.0 ? uSunMap : uMoonMap;
+  vec2 toL = L.xy / max(length(L.xy), 1e-3);
+  float n2 = fbm4(q + toL * 0.12);
+  float side = clamp((n - n2) * 10.0 + 0.5, 0.0, 1.0);
+  float thick = smoothstep(th, th + 0.3, n);
+  float tone = side * (1.0 - 0.45 * thick) + 0.15 * (1.0 - thick);
+  float t3 = tone < 0.36 ? 0.1 : (tone < 0.66 ? 0.5 : 0.95);
+  tone = mix(tone, t3, 0.75);
+  vec3 shade = mix(uCloudDark, uCloudCol, 0.3);
+  vec3 base = tone < 0.5 ? mix(shade, uCloudCol, tone * 2.0) : mix(uCloudCol, uCloudLit, (tone - 0.5) * 2.0);
+  // nearer the sun the whole cloud glows
   float dist = acos(clamp(dot(m, uSunMap), -1.0, 1.0)) / DEG;
-  float lit = exp(-dist / 55.0) * (1.0 - thick) * 0.9 + uTwilight * 0.55 * (1.0 - thick);
-  base = mix(base, uCloudLit, clamp(lit, 0.0, 1.0) * (1.0 - uOvercast * 0.75) * smoothstep(-8.0, 0.0, uBodies.y));
+  base = mix(base, uCloudLit, exp(-dist / 40.0) * 0.45 * smoothstep(-8.0, 0.0, uBodies.y) * (1.0 - uOvercast));
+  base = mix(base, mix(uOverCloud, uOverCloudDark, thick * (1.0 - side * 0.5)), uOvercast);
   // moonlight on cloud by night
   float md = acos(clamp(dot(m, uMoonMap), -1.0, 1.0)) / DEG;
-  base += uMoonCol * exp(-md / 25.0) * 0.08 * uMoonK * (1.0 - thick);
-  base += uFlashCol * uFlash * (0.7 + 0.6 * thick);
-  return vec4(base, a * smoothstep(0.0, 0.05, m.z));
+  base += uMoonCol * (exp(-md / 25.0) * 0.08 + side * 0.04) * uMoonK;
+  // toward the horizon a cloud is far: the air takes it
+  base = mix(base, skyGrad(elOf(m)), (1.0 - smoothstep(0.02, 0.25, m.z)) * 0.55);
+  return vec4(base, a * smoothstep(0.01, 0.1, m.z));
 }
 
 // ---- the sun, the moon and the stars
@@ -193,10 +243,10 @@ vec3 bodies(vec3 col, vec3 m) {
 }
 
 // ---- the land, from the panorama
-vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
-  vec4 a = texture2D(uL0, uv);
-  vec4 b = texture2D(uL1, uv);
-  vec4 c = texture2D(uL2, uv);
+vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
+  vec4 a = texture2D(L0, uv);
+  vec4 b = texture2D(L1, uv);
+  vec4 c = texture2D(L2, uv);
   cov = c.b;
   d = depthOf(b);
   vec3 alb = pow(a.rgb, vec3(2.2));
@@ -217,6 +267,7 @@ vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
   float tone = mix(tone3, 0.3 + 0.7 * amb, 0.45);
   float bright = dot(alb, vec3(0.3, 0.5, 0.2));
   vec3 col = alb * uAmbCol * uAmbK * tone * 2.0;
+  col *= 1.0 + 0.45 * smoothstep(0.6, 0.82, bright) * (1.0 - water);
   // in the shade, a face turned toward where the sun is (or was) takes more of the sky's light: two values, so
   // buttresses and gullies read at every hour
   vec2 sunSide = normalize(uSunMap.xy + vec2(1e-4));
@@ -251,7 +302,8 @@ vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
     vec4 rc = clouds(r);
     refl = mix(refl, rc.rgb, rc.a);
     float graze = 1.0 - smoothstep(1.0, 14.0, -elOf(m));
-    vec3 wc = mix(refl * 1.05, uWaterDark, 0.5 - 0.32 * graze + 0.2 * uWeather.y);
+    // at a glancing angle water is nearly a mirror: the far lake glows with the low sky
+    vec3 wc = mix(refl * (1.0 + 0.12 * graze), uWaterDark, 0.48 - 0.4 * graze + 0.2 * uWeather.y);
     float az = azOf(m), rEl = -elOf(m);
     float sparkle = 0.35 + 0.65 * step(0.55, vnoise(uv * vec2(9000.0, 2600.0) + vec2(uTime * 0.7 * (1.0 - uReduced), 0.0)));
     float dm = uBodies.w - rEl, daz = angDiff(az, uBodies.z);
@@ -271,7 +323,7 @@ vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
   float wallK = smoothstep(900.0, 1800.0, d) * (1.0 - smoothstep(5500.0, 9000.0, d)) * smoothstep(uLake + 150.0, uLake + 550.0, z);
   col = mix(col, uWallCool * (0.7 + 0.3 * tone), 0.3 * wallK * (1.0 - lit * 0.6));
   // the air: thicker low down far away; what is in the sun keeps more of its colour
-  float hz = min(0.86, (1.0 - exp(-d / 30000.0)) * 0.95 + 0.1 * (1.0 - exp(-d / 2600.0)) * (1.0 - smoothstep(7000.0, 14000.0, d)));
+  float hz = hazeOf(d);
   float feet = d > 5000.0 ? (1.0 - smoothstep(uLake, uLake + 1100.0, z)) * 0.22 * (1.0 - hz) : 0.0;
   float hzK = 1.0 - (d > 9000.0 ? 0.6 : 0.4) * lit;
   col = mix(col, uHaze, (hz + feet) * hzK);
@@ -296,7 +348,7 @@ vec3 air(vec3 col, vec3 m, float landD) {
   if (rain < 0.01 && snow < 0.01) return col;
   float az = atan(m.x, m.y);
   float el = asin(clamp(m.z, -0.99, 0.99));
-  float slow = uReduced > 0.5 ? 0.3 : 1.0;
+  // (under reduced motion the clock itself runs slow: nothing here slows it again)
   // a pixel's angular size (radians), taken before any branch
   float pa = max(length(fwidth(m)), 1e-5);
   for (int i = 0; i < 3; i++) {
@@ -306,7 +358,7 @@ vec3 air(vec3 col, vec3 m, float landD) {
     if (rain > 0.01) {
       float slant = 0.15 + 0.55 * uWeather2.x;
       vec2 cs = vec2(0.07, 1.1) * (1.0 + float(i) * 0.5);
-      vec2 p = vec2(x + y * slant, y + uTime * 8.0 * slow) / cs;
+      vec2 p = vec2(x + y * slant, y + uTime * 8.0) / cs;
       vec2 cl = floor(p), f = fract(p);
       float h = hash12(cl + float(i) * 17.0);
       float on = step(1.0 - rain * 0.3, h);
@@ -318,17 +370,63 @@ vec3 air(vec3 col, vec3 m, float landD) {
     }
     if (snow > 0.01) {
       vec2 cs = vec2(0.22, 0.22) * (1.0 + float(i) * 0.6);
-      vec2 p = vec2(x + uTime * (0.3 + 1.2 * uWeather2.x) * slow, y + uTime * 0.9 * slow) / cs;
+      vec2 p = vec2(x + uTime * (0.3 + 1.2 * uWeather2.x), y + uTime * 0.9) / cs;
       vec2 cl = floor(p), f = fract(p);
       float h = hash12(cl + float(i) * 31.0);
       float on = step(1.0 - snow * 0.55, h);
       vec2 c = vec2(0.25 + 0.5 * hash12(cl + 5.3), 0.25 + 0.5 * hash12(cl + 7.9));
-      c.x += sin(uTime * 0.8 * slow + h * 30.0) * 0.12;
+      c.x += sin(uTime * 0.8 + h * 30.0) * 0.12;
       float px = max(pa * R / cs.x, 0.01);
       float rr = max(0.07, px * 1.1);
       float dot1 = smoothstep(rr, rr * 0.4, length(f - c));
       col = mix(col, uSnowCol * (0.35 + 0.65 * (1.0 - uDark)), dot1 * on * (0.85 - float(i) * 0.2));
     }
+  }
+  return col;
+}
+
+// ---- the land in a direction from the camera (map space), from one panorama: found by its depth (so it shifts with
+// the camera as a real place does), coloured for the hour, then the fog and the veil of rain or snow
+vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 off, out float cov, out float d) {
+  vec3 u = m;
+  for (int k = 0; k < 3; k++) {
+    vec4 b = texture2D(L1, panoUV(u, pano));
+    float dd = depthOf(b) / max(0.06, cos(elOf(u) * DEG));
+    u = normalize(off + m * dd);
+  }
+  float lit;
+  vec3 lc = shadeLand(L0, L1, L2, panoUV(u, pano), u, cov, d, lit);
+  float fa = 1.0 - exp(-d / uFogDist);
+  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), fa);
+}
+
+// ---- spray: a soft wash where the fall strikes the rock, taller than wide, its edge broken; hidden by nearer land
+vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
+  for (int i = 0; i < 4; i++) {
+    vec4 sp = uSpray[i];
+    if (sp.w <= 0.0) continue;
+    vec3 rel = sp.xyz - camHouse;
+    float dist = length(rel);
+    float dm = dist * uUnit;
+    if (dm > landD + 25.0) continue;
+    vec3 o = dn - rel / dist;
+    float sz = sp.w / dist;
+    float oy = o.y;
+    float ox = length(vec2(o.x, o.z));
+    float dy = oy - sz * 0.3;
+    // far outside it: nothing to do (most of the picture)
+    float e = (ox * ox) / (sz * sz) + (dy * dy) / (1.69 * sz * sz);
+    if (e > 6.0) continue;
+    float t = uReduced > 0.5 ? 0.0 : uTime;
+    float g = exp(-e * (0.9 + 0.2 * vnoise(vec2(float(i) * 7.0, t * 0.3))));
+    g *= 0.7 + 0.6 * (vnoise(vec2(ox, oy) / sz * 2.2 + float(i) * 3.1 + vec2(0.0, t * 0.15)) - 0.5);
+    float z = uSprayM[i].x;
+    vec3 lc = uFoam * uAmbCol * uAmbK * 2.0 * 1.4;
+    float sunLit = smoothstep(uLitLine - 60.0, uLitLine + 120.0, z) * smoothstep(0.08, 0.6, uSunK);
+    lc = mix(lc, uFoam * uSunCol * 1.25 * (0.35 + 0.65 * uSunK) + lc * 0.3, sunLit * 0.9);
+    lc += uFoam * uMoonCol * 0.3 * uMoonK + uFlashCol * uFlash * 0.4;
+    lc = mix(lc, uHaze, hazeOf(dm));
+    col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.7 - 0.25 * sunLit) * uLand);
   }
   return col;
 }
@@ -351,29 +449,27 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   float landD = 1e9;
   if (uLand > 0.001) {
     vec3 off = toMap(camHouse - uEye) * uUnit;
-    vec3 u = m;
-    for (int k = 0; k < 3; k++) {
-      vec4 b = texture2D(uL1, panoUV(u));
-      float dd = depthOf(b) / max(0.06, cos(elOf(u) * DEG));
-      u = normalize(off + m * dd);
+    float cov, d;
+    vec3 lc = landAt(uL0, uL1, uL2, uPano, m, off, cov, d);
+    // the first, coarse picture giving way to the full one
+    if (uMix < 0.999) {
+      float cov2, d2;
+      vec3 lc2 = landAt(uM0, uM1, uM2, uPanoM, m, off, cov2, d2);
+      lc = mix(lc2, lc, uMix);
+      cov = mix(cov2, cov, uMix);
+      d = mix(d2, d, uMix);
     }
-    float cov, d, lit;
-    vec3 lc = shadeLand(panoUV(u), u, cov, d, lit);
-    // fog, and the veil of rain and snow, close in on the land
-    float fogDist = mix(200000.0, 240.0, pow(uWeather.w, 0.6));
-    fogDist = min(fogDist, mix(1e6, 2600.0, uWeather.y));
-    fogDist = min(fogDist, mix(1e6, 1300.0, uWeather.z));
-    float fa = 1.0 - exp(-d / fogDist);
-    lc = mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), fa);
     col = mix(col, lc, cov * uLand);
     if (cov > 0.5) landD = d;
   }
+  // the spray at the fall's feet: soft and see-through, lit as the land round it, drifting a little
+  if (uLand > 0.001) col = spray(col, normalize(dHouse), camHouse, landD);
   // fog over the sky too
   col = mix(col, uFogCol, uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5));
   if (uDebug > 0.5) return col;
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on
-  col *= 1.0 + (vnoise(panoUV(m) * vec2(5200.0, 1900.0)) - 0.5) * 0.05;
+  col *= 1.0 + (vnoise(panoUV(m, uPano) * vec2(5200.0, 1900.0)) - 0.5) * 0.05;
   return col;
 }
 `;

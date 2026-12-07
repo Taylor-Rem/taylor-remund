@@ -9,20 +9,22 @@
 
 export const thingPalette = {
   // timber
-  walnut: '#5a3b26', // dark furniture: the piano, the rocking chair, the side table
+  walnut: '#654431', // dark furniture (2026-12-07: a step lighter, so a walnut chair keeps its shape by lamp and fire): the piano, the rocking chair, the side table
   oak: '#9a7048', // pale furniture: the daybed, the bookshelf, the hammock's stand
   ash: '#b89466', // the lightest wood: the stool's seat, tool handles, the bass's neck
   birch: '#cdb48c', // split firewood's faces, raw ends
   bark: '#2f251d', // firewood's bark
   // cloth
-  wool: '#97815f', // the oatmeal of a sofa and a cushion
+  wool: '#7f6a4e', // the oatmeal of a sofa (two steps darker: in a sun patch and at dusk it read as a pale block)
   'wool-rust': '#9a5236', // a blanket, the rug's ground
   'wool-moss': '#5e6b45', // a cushion, the rug's border
   'wool-cream': '#d6c6a4', // a blanket's stripe, the rug's field
   'wool-blue': '#3e5469', // the daybed's cover, the rug's figure
-  linen: '#b5a283', // lamp shades, the daybed's mattress
-  canvas: '#a8946c', // the hammock, the golf bag
+  linen: '#b5a283', // lamp shades
+  ticking: '#9a8a70', // the daybed's mattress: a woven ticking, a step under linen so it does not blow out in a sun patch
+  canvas: '#9c8862', // the hammock, the golf bag
   'canvas-green': '#4f5a3c', // the golf bag's body
+  coir: '#8c6b40', // the doormat's pile
   // leather
   leather: '#6e3f24', // the armchair, a strap
   'leather-dark': '#3b2519', // the boxing gloves' trim, the bass strap, the camera's grip

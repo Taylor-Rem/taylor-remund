@@ -181,11 +181,24 @@ let last = performance.now();
 let frames = 0;
 let landUp = false;
 const times: number[] = [];
-void outside.ready.then(() => (landUp = true));
-// what a frame costs the card, where the browser lets a page time it
+outside.ready.then(
+  () => (landUp = true),
+  (e: unknown) => console.warn('sky page: the outside did not come up', e),
+);
+// what a frame costs the card, where the browser lets a page time it (asked again when a lost context comes back:
+// a query from the old one means nothing to the new)
 const gl = renderer.getContext() as WebGL2RenderingContext;
-const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+type Timer = { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
+let timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
 let query: WebGLQuery | null = null;
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  query = null;
+  timer = null;
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  query = null;
+  timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as Timer | null;
+});
 const gpuTimes: number[] = [];
 const gpuMs = (): number | null => (gpuTimes.length ? gpuTimes.reduce((a, b) => a + b, 0) / gpuTimes.length : null);
 const w = window as unknown as Record<string, unknown>;
@@ -241,7 +254,7 @@ function loop(now: number): void {
   }
   times.push(performance.now() - t0, dt * 1000);
   if (times.length > 240) times.splice(0, 2);
-  if (landUp && outside.shown >= 1 && ++frames === 3) w.__ready = true;
+  if (landUp && outside.shown >= 1 && outside.fine >= 1 && ++frames === 3) w.__ready = true;
   if (!hud.hidden && frames % 10 === 0) {
     let cpu = 0, ft = 0;
     for (let i = 0; i < times.length; i += 2) {
@@ -254,7 +267,7 @@ function loop(now: number): void {
     const b = bearingOf(houseDir(view.az, view.el));
     hud.textContent =
       `${(ft / n).toFixed(1)} ms a frame · ${(cpu / n).toFixed(2)} ms to submit · ${gpuMs()?.toFixed(2) ?? '?'} ms on the card · ${renderer.info.render.calls} calls\n` +
-      (st ? `land: bake ${st.bakeMs.toFixed(0)} ms (worker) · paint ${st.paintMs.toFixed(0)} ms · ${st.marks} marks · ${(st.gpuBytes / 1048576).toFixed(0)} MB on the GPU\n` : 'land: baking…\n') +
+      (st ? `land: first up at ${st.firstMs?.toFixed(0) ?? '?'} ms, full at ${st.fullMs?.toFixed(0) ?? '…'} ms · bake ${st.bakeMs.toFixed(0)} ms (worker) · paint ${st.paintMs.toFixed(0)} ms · ${st.marks} marks · ${(st.gpuBytes / 1048576).toFixed(0)} MB on the GPU\n` : 'land: baking…\n') +
       (lk ? `sun ${lk.sunAz.toFixed(0)}° ${lk.sunEl.toFixed(1)}° · moon ${lk.moonAz.toFixed(0)}° ${lk.moonEl.toFixed(1)}° · dark ${s.dark.toFixed(2)} · wet ${s.wet.toFixed(2)} · flash ${s.flash.toFixed(2)}\n` : '') +
       `looking ${b.az.toFixed(0)}° ${b.el.toFixed(0)}° from ${view.pos.map((x) => x.toFixed(1)).join(', ')} · fov ${view.fov.toFixed(0)}`;
   }

@@ -7,7 +7,7 @@ import type { Piece } from '../../kit/types.ts';
 import { rng } from '../../kit/rng.ts';
 import { transform } from '../../kit/deform.ts';
 import { chain } from '../../kit/compose.ts';
-import { tp, clothSheet, colourBy, rgbOf, mixRgb, woven } from '../kit/things.ts';
+import { tp, clothSheet, colourBy, rgbOf, mixRgb, woven, tintThing, wear, ramp } from '../kit/things.ts';
 import { begin, stand, box, cbox, rbox, turned, tube, Tm, m, pillow } from './shared.ts';
 
 /** A flat-woven wool rug: a rust ground, a cream field with a stepped blue figure, a moss border, fringed ends. */
@@ -16,7 +16,7 @@ export function rug(seed = 1): Piece {
   const b = begin('rug', seed, 0.05);
   const W = 2.4, D = 1.6, T = 0.008;
   const ground = rgbOf('wool-rust'), field = rgbOf('wool-cream'), fig = rgbOf('wool-blue'), border = rgbOf('wool-moss');
-  const NU = 40, NV = 25;
+  const NU = 40, NV = 24;
   // the pattern, cell by cell (woven: hard steps)
   const pattern = (i: number, j: number): readonly [number, number, number] => {
     const u = (i + 0.5) / NU, v = (j + 0.5) / NV;
@@ -45,17 +45,67 @@ export function rug(seed = 1): Piece {
   const strand = rgbOf('wool-cream'), gap = mixRgb(rgbOf('wool-cream'), rgbOf('leather-dark'), 0.45);
   for (const s of [-1, 1]) {
     const len = 0.05 + R.range(0, 0.015);
-    const fringe = woven({ w: m(len), d: m(D - 0.04), t: m(0.003), nu: 1, nv: 12, cell: (_i, j) => (j % 2 ? gap : strand) });
+    const fringe = woven({ w: m(len), d: m(D - 0.04), t: m(0.003), nu: 1, nv: 24, cell: (_i, j) => (j % 2 ? gap : strand) });
     b.add(tp('cloth', transform(fringe, Tm(s * (W / 2 + len / 2), 0, 0))));
+  }
+  return stand(b);
+}
+
+/**
+ * The doormat: plain coir for inside a door, its edge bound in dark cloth, the pile rough and worn down and darker
+ * along the middle where feet land. No pattern at all (nothing that could read as a word or a picture).
+ */
+export function doormat(seed = 1): Piece {
+  const R = rng(seed);
+  const b = begin('doormat', seed, 0.05);
+  const W = 0.75, D = 0.45, T = 0.016, bind = 0.025;
+  const NU = 16, NV = 10;
+  const coir = rgbOf('coir'), trodden = mixRgb(rgbOf('coir'), rgbOf('soil'), 0.4);
+  // the middle, where feet land: an oval across the mat a little off centre (seeded)
+  const mx = R.spread(0.06), mz = R.spread(0.03);
+  const worn = (x: number, z: number): number => Math.max(0, 1 - Math.hypot((x - mx) / 0.26, (z - mz) / 0.15));
+  const p1 = R.range(0, 6.3), p2 = R.range(0, 6.3);
+  const pile = woven({
+    w: m(W - bind * 2), d: m(D - bind * 2), t: m(T), nu: NU, nv: NV,
+    cell: () => coir,
+    // the pile rough (seeded bristle-height noise), pressed down where it is trodden
+    lift: (x, z) => {
+      const xm = x * 0.3, zm = z * 0.3;
+      return m(0.0025 * Math.sin(xm * 97 + zm * 31 + p1) * Math.sin(zm * 83 - xm * 19 + p2) - 0.005 * worn(xm, zm));
+    },
+  });
+  // the colour smooth across the corners (not cell by cell): a slow mottle in the fibre, darker where it is trodden
+  colourBy(pile, (x, _y, z) => {
+    const xm = x * 0.3, zm = z * 0.3;
+    const k = 1 + 0.045 * Math.sin(xm * 23 + zm * 7 + p1) * Math.sin(zm * 29 - xm * 5 + p2);
+    const c = mixRgb(coir, trodden, Math.min(1, worn(xm, zm) * 1.2));
+    return [c[0] * k, c[1] * k, c[2] * k];
+  });
+  b.add(tp('cloth', transform(pile, Tm(0, 0.002, 0))));
+  // the binding round the edge: a band of dark cloth folded over the cut pile
+  for (const s of [-1, 1]) {
+    b.add(tp('cloth', box(0, 0, s * (D / 2 - bind / 2), W, T + 0.004, bind, 0.004), 'leather-dark', { seed: seed + 1 + s, shade: 1.1 }));
+    b.add(tp('cloth', box(s * (W / 2 - bind / 2), 0, 0, bind, T + 0.004, D - bind * 2 + 0.002, 0.004), 'leather-dark', { seed: seed + 3 + s, shade: 1.1 }));
   }
   return stand(b);
 }
 
 /** A round side table: a walnut top on a turned pedestal with three splayed feet. */
 export function sideTable(seed = 1): Piece {
+  const R = rng(seed);
   const b = begin('sideTable', seed, 0.15);
   const H = 0.56, r = 0.25;
-  b.add(tp('wood', transform(turned([[0, 0], [r - 0.01, 0, { fillet: 0.006 }], [r, 0.012, { fillet: 0.012 }], [r, 0.022, { fillet: 0.008 }], [0, 0.026]], { segs: 40 }), Tm(0, H - 0.026, 0)), 'walnut', { seed: seed + 1, jitter: 0.03 }));
+  // the top; its rounded edge rubbed paler where hands and knees have passed it, more on the side that faces the
+  // room (+z) than at the back, in patches round it (seeded)
+  const top = tintThing(turned([[0, 0], [r - 0.01, 0, { fillet: 0.006 }], [r, 0.012, { fillet: 0.012 }], [r, 0.022, { fillet: 0.008 }], [0, 0.026]], { segs: 40 }), 'walnut', { seed: seed + 1, jitter: 0.03 });
+  const ph = R.range(0, 6.3);
+  wear(top, 'oak', (x, y, z) => {
+    const rr = Math.hypot(x, z);
+    if (rr < m(r - 0.012)) return 0;
+    const a = Math.atan2(z, x);
+    return ramp(m(0.004), m(0.014), y) * (0.18 + 0.14 * Math.sin(a) + 0.1 * Math.sin(a * 3 + ph));
+  });
+  b.add(tp('wood', transform(top, Tm(0, H - 0.026, 0))));
   // an apron under the top
   b.add(tp('wood', transform(turned([[0, 0], [r * 0.6, 0, { sharp: true }], [r * 0.6, 0.05, { fillet: 0.006 }], [0, 0.05]], { segs: 28 }), Tm(0, H - 0.076, 0)), 'walnut', { seed: seed + 2, shade: 0.9 }));
   // the pedestal, turned: a vase, a ring, a column
@@ -104,7 +154,13 @@ export function stool(seed = 1): Piece {
   for (let k = 0; k < 3; k++) {
     const a = (k / 3) * Math.PI * 2 + Math.PI / 2 + R.spread(0.05);
     const x = Math.cos(a), z = Math.sin(a);
-    b.add(tp('wood', tube([[x * 0.09, H - 0.03, z * 0.09], [x * 0.2, 0.012, z * 0.2]], 0.017, { ends: 'round' }), 'oak', { seed: seed + 2 + k }));
+    const leg = tintThing(tube([[x * 0.09, H - 0.03, z * 0.09], [x * 0.2, 0.012, z * 0.2]], 0.017, { ends: 'round' }), 'oak', { seed: seed + 2 + k });
+    // the feet greyed by the floor
+    b.add(tp('wood', wear(leg, 'soil', (_x, y) => 0.35 * (1 - ramp(m(0.01), m(0.05), y)))));
+    // the leg's tenon comes through the seat, wedged across the grain: end grain, a dark kerf
+    const ty = H - 0.035 + 0.0327;
+    b.small(tp('wood', transform(turned([[0, 0], [0.0165, 0, { sharp: true }], [0.0165, 0.0012, { fillet: 0.0006 }], [0, 0.0014]], { segs: 12 }), Tm(x * 0.09, ty - 0.0008, z * 0.09)), 'oak', { seed: seed + 8 + k, shade: 0.78 }));
+    b.small(tp('wood', transform(rbox(0, 0, 0, 0.03, 0.0012, 0.0016, 0.0004), chain(Tm(x * 0.09, ty - 0.0002, z * 0.09), new Matrix4().makeRotationY(-a))), 'bark', { seed: seed + 11 + k }));
     const a2 = a + (Math.PI * 2) / 3;
     const p = (t: number, aa: number): [number, number, number] => [Math.cos(aa) * (0.09 + 0.11 * t), H - 0.03 - (H - 0.042) * t, Math.sin(aa) * (0.09 + 0.11 * t)];
     b.add(tp('wood', tube([p(0.72, a), p(0.72, a2)], 0.009), 'oak', { seed: seed + 5 + k, shade: 0.95 }));

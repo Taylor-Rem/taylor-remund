@@ -8,6 +8,9 @@
 
 import { DEFAULT_PRESENTATION, WEATHERS, type Presentation, type Weather } from '../../workshop/view/world/contract.ts';
 
+/** Somewhere a visitor types (the repository's rule, as in ui/controls/list.ts and shell/boot.ts). */
+const editable = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+
 export interface SkyControl {
   readonly presentation: Presentation;
   set(p: Partial<Presentation>): void;
@@ -152,8 +155,8 @@ export function mountSkyControl(host: HTMLElement, outside: { set(p: Presentatio
   });
 
   const onKey = (e: KeyboardEvent): void => {
-    if (e.target instanceof HTMLInputElement && e.target.type === 'text') return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // as the bench's own keys (ui/controls/list.ts): not while typing, not a key someone else has taken
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || editable(e.target)) return;
     if (e.key === '[' || e.key === '{') apply({ hour: p.hour - (e.shiftKey ? 1 : 0.25) });
     else if (e.key === ']' || e.key === '}') apply({ hour: p.hour + (e.shiftKey ? 1 : 0.25) });
     else if (e.key === 'w' || e.key === 'W') {

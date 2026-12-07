@@ -1,12 +1,14 @@
-// The world round the bench: the contract between its three makers (REWRITE.md § G, the direction, part 18).
+// The world round the bench: the contract between its makers (REWRITE.md § G, the direction, part 18).
 //
 //   the house    view/world/house/    the building, its areas, the fixed views and the travel between them, the room's
 //                                     own lights; it mounts the live bench and asks the sky for its glass
 //   the sky      view/world/sky/      the hour and the weather: the canyon outside under any of them, what falls and
 //                                     runs on the glass, and the one value (SkyState) the house lights itself from
 //   the things   view/world/things/   what stands in the rooms: furniture, lamps, plants and Taylor's own things
+//   the sound    view/world/sound/    what the house sounds like from where one stands, following the sky's state
+//                                     (the tree holds the world's whole presentation, so its sound lives here too)
 //
-// Each maker owns its folder and imports the other two only through this file. Types and names only: no code here
+// Each maker owns its folder and imports the others only through this file. Types and names only: no code here
 // decides how anything looks.
 //
 // HOUSE SPACE is the bench stage's own space, unchanged: the bench top at y = 0 where /dev/bench/ has it, +x east,
@@ -80,8 +82,12 @@ export interface PaneSpec {
   centre: V3;
   /** unit vector pointing out of the house */
   normal: V3;
-  /** unit vector along the glass's width (its height is normal × along, upward for a wall's pane) */
+  /** unit vector along the glass's width. For every pane `normal × along` points up the glass: straight up for a
+   *  wall's pane and a round one, up the roof's slope for a skylight, so water runs toward `-(normal × along)` and
+   *  pools at that edge. */
   along: V3;
+  /** The box the opening fills, along `along` and along `normal × along`. The glass itself may be any shape in that
+   *  plane and inside that box (a gable's glazing follows the roof; a round pane is the disc of diameter `width`). */
   width: number;
   height: number;
   /** a skylight lies in the roof: water pools and runs down its slope; a round pane is the Vibe Corner's window */
@@ -104,15 +110,20 @@ export interface Outside {
   /** Added to the scene once by the house. It draws everything beyond the glass: sky, sun, moon, stars, cloud, the
    *  canyon and its lights, the fall beside the building, rain and snow in the air. */
   readonly object: Object3D;
-  /** Resolves when the first picture of the land is up. The page may show before it does. */
+  /** Resolves when the first picture of the land is up. The page may show before it does and never waits on it.
+   *  It always settles: it resolves on `dispose`, and if the land cannot be made it resolves with the sky alone
+   *  (and says so on the console), so nothing that awaits it can hang. */
   readonly ready: Promise<void>;
   /** What to show. May be called every frame (a slider being dragged). */
   set(p: Presentation): void;
-  /** Once a frame, after `set`. Returns the state the house lights itself from this frame. */
+  /** Once a frame, after `set`. Returns the state the house lights itself from this frame. `dt` is wall time in
+   *  seconds (capped by the caller); the camera may hang from a rig, so its place is read in world space. */
   update(dt: number, camera: Camera): SkyState;
   /** The material for one pane, seen from indoors: clear when dry; drops and running water in rain; mist at the
    *  edges in the cold; by night a faint reflection of the lit room. One material a pane, made once. */
   glass(pane: PaneSpec): Material;
+  /** Frees everything it made (targets, textures, materials, the worker, listeners). After it, `set`, `update` and
+   *  `glass` do nothing and make nothing. */
   dispose(): void;
 }
 
@@ -155,7 +166,7 @@ export const THINGS = [
   'hammock', 'rockingChair', 'sofa', 'daybed', 'blanket', 'gameController', 'television', 'laptop',
   // furniture
   'armchair', 'rug', 'sideTable', 'bookshelf', 'stool', 'floorLamp', 'tableLamp', 'pendantGlobe', 'lantern',
-  'plantTall', 'plantBroad', 'plantTrailing', 'firewood', 'fireTools', 'cushion', 'tripod',
+  'plantTall', 'plantBroad', 'plantTrailing', 'firewood', 'fireTools', 'cushion', 'tripod', 'doormat',
 ] as const;
 export type ThingId = (typeof THINGS)[number];
 
@@ -194,3 +205,29 @@ export interface ThingMaterials extends Materials {
 
 /** Implemented in view/world/things/index.ts as `thingMaterials`. */
 export type ThingMaterialsOf = (base: Materials, opts: { tier: Tier }) => ThingMaterials;
+
+// ---------------------------------------------------------------- the sound
+
+/** What makes sound near the listener, in house space. */
+export interface SoundScene {
+  /** every glazed opening: rain is heard on glass, nearest loudest, and overhead under a skylight */
+  panes: readonly PaneSpec[];
+  /** the fire's place in the hearth */
+  hearth: V3;
+}
+
+export interface WorldSound {
+  /** Silent until switched on, and only from a click, a tap or a key (a browser allows sound only then). On and off
+   *  fade; nothing cuts or clicks. */
+  setOn(on: boolean): void;
+  readonly on: boolean;
+  /** Once a frame: the sky's state, where the listener stands and which way they face. Presentation only: it follows
+   *  `SkyState` (rain, snow, wind, wet, dark, and thunder some seconds after a rise in `flash`) and decides nothing.
+   *  `dt` is wall time in seconds. */
+  update(dt: number, sky: SkyState, listener: V3, facing: V3): void;
+  /** Stops and frees everything. After it, `setOn` and `update` do nothing. */
+  dispose(): void;
+}
+
+/** Implemented in view/world/sound/index.ts as `createWorldSound`. */
+export type CreateWorldSound = (scene: SoundScene) => WorldSound;

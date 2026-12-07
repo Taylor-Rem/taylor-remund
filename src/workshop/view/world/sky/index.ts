@@ -8,24 +8,37 @@
 // darken. The depth in the panorama lets the land shift with the camera as a real place would. Things near enough to
 // need it (the cable, its cabin, the town's lights) are drawn at their true directions.
 
-import { Group, LinearFilter, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector3 } from 'three';
+import { Group, LinearFilter, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, Vector3, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector4 } from 'three';
 import { DEFAULT_PRESENTATION, UNIT_M, type Outside, type OutsideOptions, type PaneSpec, type Presentation, type Rgb, type SkyState } from '../contract.ts';
 import { cabinMesh, cableLine, coverQuad, domeMesh, lightPoints, marksMesh } from '../kit/sky.ts';
-import { cabinMaterial, cableMaterial, copyMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, type Uniforms } from '../materials/sky.ts';
+import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, type Uniforms } from '../materials/sky.ts';
 import { glassMaterial } from '../materials/sky-glass.ts';
 import type { LandBake } from './land/bake.ts';
+import { fogDistance, hazeOf } from './glsl.ts';
 import { DEPTH_LOG, DEPTH_MIN, MARK_FLOATS, Z0, Z1 } from './land/paint.ts';
 import { houseDir, houseToMap, mapToHouse } from './space.ts';
-import { SkyModel, type Look } from './state.ts';
+import { SkyModel, linHex, type Look } from './state.ts';
+import { SPRAYS, SPRAY_FLOATS } from './land/fall.ts';
+import { LAND } from '../palette/sky.ts';
 
-/** The panorama's resolution, pixels a degree. */
+/** The panorama's resolution, pixels a degree; and the first, coarse picture's, made in about a second. */
 export const PPD = 10;
+export const COARSE_PPD = 3;
+/** How long a worker that says nothing is given before the land is let go (ms). */
+const WAIT = { coarse: 30000, full: 120000 };
+/** Seconds the land takes to fade in, and the full picture to take the coarse one's place. */
+const FADE = { land: 0.6, fine: 1.2 };
 
 export interface OutsideStats {
+  /** the full picture's bake in its worker, and its painting on the GPU (ms) */
   bakeMs: number;
   paintMs: number;
   marks: number;
   gpuBytes: number;
+  /** from `createOutside` to the coarse picture up, and to the full one up (ms); the coarse bake's own share */
+  firstMs: number | null;
+  firstBake: { map: number; survey: number; layIn: number; marks: number } | null;
+  fullMs: number | null;
 }
 
 export interface OutsideDev extends Outside {
@@ -35,24 +48,55 @@ export interface OutsideDev extends Outside {
   readonly look: Look | null;
   /** 0..1, how far the land's picture has faded in */
   readonly shown: number;
+  /** 0..1, how far the full picture has taken the coarse one's place */
+  readonly fine: number;
   /** go to a presentation at once, with no easing (development pages' stills) */
   jump(p: Presentation): void;
 }
 
-function bakeOffThread(eye: { x: number; y: number; z: number }, ppd: number): { promise: Promise<LandBake>; stop: () => void } {
+/** One bake in a worker, coarse or full. It settles whatever happens: the bake, or an error (the worker failed to
+ *  load, threw, or said nothing for `wait` ms), and the worker is ended either way. */
+function bakeOffThread(eye: { x: number; y: number; z: number }, ppd: number, coarse: boolean, wait: number): { promise: Promise<LandBake>; stop: () => void } {
   if (typeof Worker === 'undefined') {
-    return { promise: import('./land/bake.ts').then((m) => m.bakeLand(eye, ppd)), stop: () => {} };
+    // no workers (a test, a script): baked in this thread, unless stopped before it starts
+    let stopped = false;
+    const promise = import('./land/bake.ts').then((m) => {
+      if (stopped) throw new Error('land bake: stopped');
+      return m.bakeLand(eye, ppd, undefined, coarse);
+    });
+    return { promise, stop: () => (stopped = true) };
   }
-  const w = new Worker(new URL('./land/bake.worker.ts', import.meta.url), { type: 'module' });
+  let w: Worker | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const stop = (): void => {
+    clearTimeout(timer);
+    w?.terminate();
+    w = null;
+  };
   const promise = new Promise<LandBake>((res, rej) => {
-    w.onmessage = (e: MessageEvent<LandBake>): void => {
-      res(e.data);
-      w.terminate();
+    const fail = (e: Error): void => {
+      stop();
+      rej(e);
     };
-    w.onerror = (e): void => rej(new Error(e.message));
+    try {
+      w = new Worker(new URL('./land/bake.worker.ts', import.meta.url), { type: 'module' });
+    } catch (e) {
+      fail(e instanceof Error ? e : new Error(String(e)));
+      return;
+    }
+    w.onmessage = (e: MessageEvent<LandBake>): void => {
+      stop();
+      res(e.data);
+    };
+    w.onerror = (e): void => {
+      e.preventDefault();
+      fail(new Error(`land bake worker: ${e.message || 'failed'}`));
+    };
+    w.onmessageerror = (): void => fail(new Error('land bake worker: unreadable message'));
+    timer = setTimeout(() => fail(new Error(`land bake worker: no answer in ${wait} ms`)), wait);
+    w.postMessage({ eye, ppd, coarse });
   });
-  w.postMessage({ eye, ppd });
-  return { promise, stop: () => w.terminate() };
+  return { promise, stop };
 }
 
 const setV = (u: Uniforms, k: string, c: Rgb): void => {
@@ -60,6 +104,7 @@ const setV = (u: Uniforms, k: string, c: Rgb): void => {
 };
 
 export function createOutside(o: OutsideOptions): OutsideDev {
+  const born = performance.now();
   const u = outsideUniforms();
   u.uReduced!.value = o.reducedMotion ? 1 : 0;
   u.uUnit!.value = UNIT_M;
@@ -67,6 +112,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   u.uDepthLog!.value = DEPTH_LOG;
   u.uDepthMin!.value = DEPTH_MIN;
   u.uZ!.value.set(Z0, Z1);
+  (u.uFoam!.value as Vector3).set(...linHex(LAND.foam));
 
   const object = new Group();
   object.name = 'sky:outside';
@@ -80,12 +126,14 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   let opened = false;
   let time = 0;
   let look: Look | null = null;
-  let stats: OutsideStats | null = null;
+  let last: SkyState | null = null;
+  let stats: OutsideStats = { bakeMs: 0, paintMs: 0, marks: 0, gpuBytes: 0, firstMs: null, firstBake: null, fullMs: null };
   const owned: Array<{ dispose(): void }> = [domeMat, dome.geometry];
   const glasses = new Map<string, ShaderMaterial>();
-  let targets: WebGLRenderTarget[] = [];
+  const inert = inertMaterial();
+  owned.push(inert);
 
-  // what is drawn at its true place
+  // what is drawn at its true place: the town's lights, the cable, its cabin (from whichever picture is up)
   const lightsMat = lightsMaterial();
   const cableMat = cableMaterial();
   const cabinMats = { body: cabinMaterial('cabin'), roof: cabinMaterial('cabinRoof'), window: cabinMaterial('cabinWindow') };
@@ -93,30 +141,100 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   const cabin = cabinMesh(cabinMats.body, cabinMats.roof, cabinMats.window);
   cabin.visible = false;
   object.add(cabin);
+  const things = new Group();
+  object.add(things);
   let cablePts: Float32Array | null = null;
 
+  // ---- the land: a coarse picture first (about a second), then the full one fading in over it. The coarse bake is
+  // kept (a few megabytes) so a lost graphics context gets its land back at once; the full one is baked again.
   const eyeMap = houseToMap(o.eye);
-  const baking = bakeOffThread(eyeMap, PPD);
-
   let disposed = false;
-  const ready = baking.promise.then((b) => {
-    if (disposed) return;
+  let gen = 0;
+  let jobs: Array<{ stop(): void }> = [];
+  let coarseBake: LandBake | null = null;
+  let stage: 'none' | 'coarse' | 'full' = 'none';
+  let shownT: WebGLRenderTarget[] = [];
+  let fromT: WebGLRenderTarget[] = [];
+  let landK = 0;
+  let mixK = 1;
+
+  let settle!: () => void;
+  const ready = new Promise<void>((r) => (settle = r));
+
+  function bake(coarse: boolean): void {
+    const g = gen;
+    const job = bakeOffThread(eyeMap, coarse ? COARSE_PPD : PPD, coarse, coarse ? WAIT.coarse : WAIT.full);
+    jobs.push(job);
+    job.promise.then(
+      (b) => {
+        jobs = jobs.filter((j) => j !== job);
+        if (disposed || g !== gen) return;
+        if (coarse) {
+          coarseBake = b;
+          if (stage === 'none') show(b, false);
+        } else show(b, true);
+      },
+      (e: unknown) => {
+        jobs = jobs.filter((j) => j !== job);
+        if (disposed || g !== gen) return;
+        console.warn(`sky: the land's ${coarse ? 'first' : 'full'} picture could not be made`, e);
+        if (jobs.length === 0 && stage === 'none') {
+          console.warn('sky: showing the sky alone, without the land');
+          settle();
+        }
+      },
+    );
+  }
+
+  /** A bake painted on the GPU and put up: the first picture at once, the full one over the coarse. */
+  function show(b: LandBake, full: boolean): void {
     const t0 = performance.now();
-    targets = paintLand(o.renderer, b);
+    const fresh = paintLand(o.renderer, b);
     const paintMs = performance.now() - t0;
-    u.uL0!.value = targets[0]!.texture;
-    u.uL1!.value = targets[1]!.texture;
-    u.uL2!.value = targets[2]!.texture;
-    u.uPano!.value.set(b.pano.w, b.pano.h, b.pano.e0, b.pano.e1);
+    if (full && stage === 'coarse' && shownT.length) {
+      for (const t of fromT) t.dispose();
+      fromT = shownT;
+      setLayers('uM', fromT);
+      (u.uPanoM!.value as Vector4).copy(u.uPano!.value as Vector4);
+      mixK = 0;
+    } else {
+      for (const t of shownT) t.dispose();
+      mixK = 1;
+    }
+    shownT = fresh;
+    setLayers('uL', shownT);
+    (u.uPano!.value as Vector4).set(b.pano.w, b.pano.h, b.pano.e0, b.pano.e1);
+    u.uMix!.value = mixK;
     u.uLake!.value = b.lakeLevel;
-    // the sun is behind our own wall where the bake says
+    placeThings(b);
+    const at = performance.now() - born;
+    if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at };
+    if (stats.firstMs === null) stats = { ...stats, firstMs: at, firstBake: full ? null : b.ms };
+    stage = full ? 'full' : 'coarse';
+    settle();
+  }
+
+  function setLayers(k: 'uL' | 'uM', t: WebGLRenderTarget[]): void {
+    for (let i = 0; i < 3; i++) u[`${k}${i}`]!.value = t[i]?.texture ?? null;
+  }
+
+  /** The skyline the sun sets behind, the town's lights and the cable, from a bake. */
+  function placeThings(b: LandBake): void {
     const sk = b.skyline, n = sk.length;
     model.skyline = (az: number): number => {
       const x = ((((az % 360) + 360) % 360) / 360) * n - 0.5;
       const i = Math.floor(x), f = x - i;
       return sk[((i % n) + n) % n]! * (1 - f) + sk[(((i + 1) % n) + n) % n]! * f;
     };
-    // the town's lights
+    clearThings();
+    // the fall's spray, drawn live by the outside's shader
+    const sp = u.uSpray!.value as Vector4[], spm = u.uSprayM!.value as Vector4[];
+    for (let i = 0; i < SPRAYS; i++) {
+      const o = i * SPRAY_FLOATS, rad = b.spray[o + 3] ?? 0;
+      const h = mapToHouse({ x: b.spray[o]!, y: b.spray[o + 1]!, z: b.spray[o + 2]! });
+      sp[i]!.set(h[0], h[1], h[2], rad / UNIT_M);
+      spm[i]!.set(b.spray[o + 2]!, 0, 0, 0);
+    }
     const L = b.lights, nl = L.length / 5;
     const pos = new Float32Array(nl * 3), on = new Float32Array(nl), size = new Float32Array(nl);
     for (let i = 0; i < nl; i++) {
@@ -125,9 +243,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       on[i] = L[i * 5 + 3]!;
       size[i] = L[i * 5 + 4]!;
     }
-    const lights = lightPoints(pos, on, size, lightsMat);
-    object.add(lights);
-    owned.push(lights.geometry);
+    things.add(lightPoints(pos, on, size, lightsMat));
     // the cable, in the runs the land does not hide
     cablePts = new Float32Array(b.cable.length);
     for (let i = 0; i < b.cableSeen.length; i++) cablePts.set(mapToHouse({ x: b.cable[i * 3]!, y: b.cable[i * 3 + 1]!, z: b.cable[i * 3 + 2]! }), i * 3);
@@ -136,44 +252,91 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       const seen = i < b.cableSeen.length && b.cableSeen[i] === 1;
       if (seen && start < 0) start = i;
       if (!seen && start >= 0) {
-        if (i - start >= 2) {
-          const line = cableLine(cablePts.slice(start * 3, i * 3), cableMat);
-          object.add(line);
-          owned.push(line.geometry);
-        }
+        if (i - start >= 2) things.add(cableLine(cablePts.slice(start * 3, i * 3), cableMat));
         start = -1;
       }
     }
     cabin.visible = true;
-    const W = b.pano.w, H = b.pano.h;
-    stats = { bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: W * H * 4 * 3 };
-  });
+  }
 
-  // the land fades in when its picture is up
-  let landK = 0;
-  let landUp = false;
-  void ready.then(() => {
-    landUp = true;
-  });
+  /** `free` false after a lost context: what was on the card went with it, and freeing it again only complains. */
+  function clearThings(free = true): void {
+    for (const c of [...things.children]) {
+      if (free) (c as unknown as { geometry: { dispose(): void } }).geometry.dispose();
+      things.remove(c);
+    }
+  }
+
+  function startBakes(): void {
+    gen++;
+    for (const j of jobs) j.stop();
+    jobs = [];
+    if (!coarseBake) bake(true);
+    bake(false);
+  }
+
+  // a lost graphics context takes the painted layers with it; when it comes back, the kept coarse picture is painted
+  // again at once and the full one baked again (the old targets died with the context: they are let go, not freed)
+  const canvas = o.renderer.domElement as HTMLCanvasElement | undefined;
+  const onLost = (): void => {
+    gen++;
+    for (const j of jobs) j.stop();
+    jobs = [];
+  };
+  const onRestored = (): void => {
+    if (disposed) return;
+    shownT = [];
+    fromT = [];
+    for (const k of ['uL0', 'uL1', 'uL2', 'uM0', 'uM1', 'uM2']) u[k]!.value = null;
+    mixK = 1;
+    u.uMix!.value = 1;
+    stage = 'none';
+    clearThings(false);
+    if (coarseBake) show(coarseBake, false);
+    startBakes();
+  };
+  canvas?.addEventListener?.('webglcontextlost', onLost);
+  canvas?.addEventListener?.('webglcontextrestored', onRestored);
+  startBakes();
+
+  const camW = new Vector3();
+  const fogC = new Vector3();
+  const hazeC = new Vector3();
+  const tint = new Vector3();
 
   function update(dt: number, camera: Camera): SkyState {
+    if (disposed) return last ?? model.step(0).state;
     if (!opened) {
       model.settle();
       opened = true;
     }
+    // under reduced motion the outside's clock runs slow (rain, snow, the cabin); the shaders do not slow it again
     time += o.reducedMotion ? dt * 0.3 : dt;
     const { state, look: lk } = model.step(dt);
     look = lk;
-    if (landUp && landK < 1) landK = Math.min(1, landK + dt / 0.6);
+    last = state;
+    if (stage !== 'none' && landK < 1) landK = Math.min(1, landK + dt / FADE.land);
+    if (mixK < 1) {
+      mixK = Math.min(1, mixK + dt / FADE.fine);
+      u.uMix!.value = mixK;
+      if (mixK >= 1) {
+        for (const t of fromT) t.dispose();
+        fromT = [];
+        setLayers('uM', []);
+      }
+    }
     writeLook(u, lk, time, landK);
+    const fogD = fogDistance(lk.weather);
+    u.uFogDist!.value = fogD;
     const pc = camera as PerspectiveCamera;
     const far = typeof pc.far === 'number' ? pc.far : 1000;
     const R = Math.min(far * 0.9, 4000);
-    dome.position.copy(pc.position);
+    // the camera may hang from a rig: its place in the world
+    camera.getWorldPosition(camW);
+    dome.position.copy(camW);
     dome.scale.setScalar(R);
     // what stands at its true place stays well inside the dome
     const span = { near: Math.min(120, R * UNIT_M * 0.3), max: R * UNIT_M * 0.7 };
-    const fogD = fogDistance(lk);
     for (const m of [lightsMat, cableMat]) {
       m.uniforms.uUnitM!.value = UNIT_M;
       m.uniforms.uSpan!.value.set(span.near, span.max);
@@ -181,9 +344,13 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     }
     lightsMat.uniforms.uDark!.value = lk.dark;
     lightsMat.uniforms.uPix!.value = o.renderer.getPixelRatio();
+    // the colour fog closes in with, as on the land
+    hazeC.set(...lk.haze);
+    fogC.set(...lk.fogCol).lerp(hazeC, 1 - Math.max(lk.weather.fog, 0.5));
     setV(cableMat.uniforms as Uniforms, 'uHaze', lk.haze);
+    (cableMat.uniforms.uFogC!.value as Vector3).copy(fogC);
     setV(cableMat.uniforms as Uniforms, 'uAmb', lk.amb.map((c) => c * lk.ambK) as unknown as Rgb);
-    if (cablePts) placeCabin(time, pc.position, span, lk, fogD);
+    if (cablePts) placeCabin(time, camW, span, lk, fogD);
     return state;
   }
 
@@ -208,14 +375,17 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     // a little larger than life far off, so it reads as a cabin and not a speck
     cabin.scale.setScalar((k / UNIT_M) * (1 + 1.4 * Math.min(1, d / 1200)));
     cabin.rotation.y = Math.atan2(pts[(i + 1) * 3]! - pts[i * 3]!, pts[(i + 1) * 3 + 2]! - pts[i * 3 + 2]!);
-    const hz = Math.min(0.85, 1 - Math.exp(-d / 9000) + (1 - Math.exp(-d / fogD)));
+    // the air as on the land: haze by distance, then the fog, as one mix toward one colour
+    const hz = hazeOf(d), fa = 1 - Math.exp(-d / fogD);
+    const A = 1 - (1 - hz) * (1 - fa);
+    tint.copy(hazeC).multiplyScalar(hz * (1 - fa)).addScaledVector(fogC, fa).divideScalar(Math.max(A, 1e-4));
     for (const m of [cabinMats.body, cabinMats.roof, cabinMats.window]) {
       const U = m.uniforms as Uniforms;
       (U.uSunH!.value as Vector3).set(...houseDir(lk.sunAz, lk.sunEl));
       setV(U, 'uSunCol', lk.sun.map((c) => c * lk.sunK * 2.2) as unknown as Rgb);
       setV(U, 'uAmb', lk.amb.map((c) => c * lk.ambK * 1.6) as unknown as Rgb);
-      setV(U, 'uHaze', lk.haze);
-      U.uHz!.value = hz;
+      (U.uHaze!.value as Vector3).copy(tint);
+      U.uHz!.value = A;
     }
     cabinMats.window.uniforms.uGlow!.value = Math.max(0, (lk.dark - 0.4) / 0.6) * 1.2;
   }
@@ -224,7 +394,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     object,
     ready,
     get stats() {
-      return stats;
+      return stage === 'none' ? null : stats;
     },
     get look() {
       return look;
@@ -232,15 +402,20 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     get shown() {
       return landK;
     },
+    get fine() {
+      return stage === 'full' ? mixK : 0;
+    },
     set(p: Presentation): void {
-      model.set(p);
+      if (!disposed) model.set(p);
     },
     jump(p: Presentation): void {
+      if (disposed) return;
       model.set(p);
       model.settle();
     },
     update,
     glass(pane: PaneSpec): Material {
+      if (disposed) return glasses.get(pane.id) ?? inert;
       let m = glasses.get(pane.id);
       if (!m) {
         m = glassMaterial(pane, u, glasses.size * 1.37 + 0.5, UNIT_M);
@@ -249,22 +424,25 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       return m;
     },
     dispose(): void {
+      if (disposed) return;
       disposed = true;
-      baking.stop();
+      gen++;
+      for (const j of jobs) j.stop();
+      jobs = [];
+      coarseBake = null;
+      canvas?.removeEventListener?.('webglcontextlost', onLost);
+      canvas?.removeEventListener?.('webglcontextrestored', onRestored);
+      clearThings();
       for (const x of owned) x.dispose();
       for (const g of glasses.values()) g.dispose();
-      for (const t of targets) t.dispose();
+      for (const t of [...shownT, ...fromT]) t.dispose();
+      shownT = [];
+      fromT = [];
       for (const c of cabin.children) (c as unknown as { geometry: { dispose(): void } }).geometry.dispose();
       object.removeFromParent();
+      settle();
     },
   };
-}
-
-function fogDistance(lk: Look): number {
-  const w = lk.weather;
-  let f = 24000 + (160 - 24000) * Math.pow(w.fog, 0.6);
-  f = Math.min(f, 1e6 + (2600 - 1e6) * w.rain, 1e6 + (1300 - 1e6) * w.snow);
-  return f;
 }
 
 /** The state's look into the shared uniforms. */
