@@ -51,7 +51,7 @@ export interface World {
   fall?: Array<P3 & { w: number }>;
   lake: P2[];
   island: P2 & { r: number; z: number };
-  peaks: Array<P3 & { r: number; label: string }>;
+  peaks: Array<P3 & { r: number; label: 'ours' | 'farWall' | 'beyondLake' }>;
   town: { centre: P3; houses: House[]; lamps: P3[]; road: P3[] };
   gondola: { top: P3; bottom: P3; pylons: Pylon[]; supports: P3[] };
   height(x: number, y: number): number;

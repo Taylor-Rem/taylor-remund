@@ -15,7 +15,8 @@ interface Cone {
   y: number;
   z: number;
   r: number;
-  label?: string;
+  /** which peak it is, for the map (ids, not words) */
+  label?: 'ours' | 'farWall';
 }
 
 interface Side {
@@ -27,7 +28,6 @@ interface Side {
 
 interface Spec {
   id: SchemeId;
-  name: string;
   /** the centreline of the canyon floor, upstream to downstream, on past the lake */
   centre: P2[];
   /** which side of the flow the workshop is on: +1 left, -1 right */
@@ -61,8 +61,6 @@ interface Spec {
   /** the treeline and the snowline (absolute, after the shift) */
   treeline: number;
   snowline: number;
-  /** the lines written for this scheme before it was drawn */
-  line: string;
 }
 
 const len2 = (a: number, b: number): number => Math.sqrt(a * a + b * b);
@@ -119,7 +117,6 @@ function schemeA(): Spec {
   const sway = (k: number, s: number): P2 => add(add(c0, D, k), N, s);
   return {
     id: 'a',
-    name: 'A · the trough',
     centre: [sway(-11000, 300), sway(-7000, -150), sway(-3500, 120), sway(0, 0), sway(3500, -120), sway(7000, 80), sway(10500, 0), sway(16000, 0)],
     ours: 1,
     L: 1925,
@@ -137,10 +134,10 @@ function schemeA(): Spec {
     town: { bearing: 186, drop: 80 },
     meander: { a: 340, l: 1700 },
     peaks: [
-      { ...add(add(c0, N, 2500), D, -400), z: 3420, r: 2200, label: 'our mountain' },
+      { ...add(add(c0, N, 2500), D, -400), z: 3420, r: 2200, label: 'ours' },
       { ...add(add(c0, N, 2600), D, 3600), z: 3260, r: 2300 },
       { ...add(add(c0, N, 2400), D, -4600), z: 3300, r: 2400 },
-      { ...add(add(c0, N, -2700), D, -1900), z: 3480, r: 2400, label: 'the far wall\'s peak' },
+      { ...add(add(c0, N, -2700), D, -1900), z: 3480, r: 2400, label: 'farWall' },
       { ...add(add(c0, N, -2800), D, 2600), z: 3300, r: 2500 },
       { ...add(add(c0, N, -2600), D, 6400), z: 2900, r: 2200 },
       { ...add(add(c0, N, 2500), D, 7200), z: 2850, r: 2100 },
@@ -149,11 +146,6 @@ function schemeA(): Spec {
     chain: chainAcross(add(c0, D, 17000), N, [3250, 3700, 3300, 4050, 3500, 3350, 3850, 3250]),
     treeline: 2620,
     snowline: 3120,
-    line:
-      'The trough. A long straight glacial canyon, its floor flat and the river winding on it, running east-north-east to ' +
-      'the lake that fills its mouth under three kilometres off. We are on a ledge low on the north wall; the wall goes up a ' +
-      'kilometre behind us. The long view is down the canyon between its two walls, spur behind spur, to the lake and ' +
-      'the ranges beyond. The town is straight across, at the mouth of a side valley, and the round window looks at it over the river.',
   };
 }
 
@@ -185,8 +177,6 @@ export const SCHEMES: Record<SchemeId, () => Spec> = { a: schemeA };
 
 export interface CanyonInfo {
   id: SchemeId;
-  name: string;
-  line: string;
   /** the centreline as drawn */
   centre: P2[];
   /** metres: the workshop above the river; the canyon wall to wall at the workshop's level; the walls' rim above the shelf */
@@ -717,12 +707,12 @@ export function makeCanyon(id: SchemeId): CanyonWorld {
     pts.forEach((q, i) => fall.push({ x: q.x, y: q.y, z: height(q.x, q.y) + 0.5, w: 0.9 + 1.6 * (i / pts.length) }));
   }
 
-  const ours = S.peaks.find((p) => p.label === 'our mountain')!;
+  const ours = S.peaks.find((p) => p.label === 'ours')!;
   const summit = { x: ours.x, y: ours.y, z: height(ours.x, ours.y) };
   const chainTop = S.chain.reduce((a, b) => (b.z > a.z ? b : a));
   const peaks = [
     ...S.peaks.filter((p) => p.label).map((p) => ({ x: p.x, y: p.y, z: height(p.x, p.y), r: 0, label: p.label! })),
-    { x: chainTop.x, y: chainTop.y, z: height(chainTop.x, chainTop.y), r: 0, label: 'the high peak beyond the lake' },
+    { x: chainTop.x, y: chainTop.y, z: height(chainTop.x, chainTop.y), r: 0, label: 'beyondLake' as const },
   ];
 
   // ── the numbers ──
@@ -758,8 +748,6 @@ export function makeCanyon(id: SchemeId): CanyonWorld {
   }
   const info: CanyonInfo = {
     id: S.id,
-    name: S.name,
-    line: S.line,
     centre: cl,
     lift: Math.round(WORKSHOP_Z - zRiver),
     across: Math.round(across),
