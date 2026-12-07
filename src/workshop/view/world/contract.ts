@@ -69,8 +69,29 @@ export interface SkyState {
   /** 0..1, water on the glass; it lags the rain and outlasts it */
   wet: number;
   /** 0..1 this frame: lightning. Light the rooms cold and briefly with it; never strobe (a slow rise, one or two
-   *  beats, a slow fall), and not at all under reduced motion. */
+   *  beats, a slow fall; never more than three brightenings in any one second), and not at all under reduced
+   *  motion. It is the light of the strikes below, already summed by how big and how near each is. */
   flash: number;
+  /** The newest lightning strike of a storm, or null when there has been none lately. Strikes are small and big,
+   *  far and near, and in a storm they come often enough that thunder is nearly always somewhere (Taylor,
+   *  2026-12-07). The sound rolls once for each `seq`. It is given under reduced motion too: the flash and the bolt
+   *  are not shown then, the thunder is still heard. Optional only until the sky fills it; without it the sound
+   *  falls back on rises in `flash`. */
+  strike?: Strike | null;
+}
+
+/** One lightning strike, as the sky made it. */
+export interface Strike {
+  /** rises by one with every strike, so a listener can tell a new strike from the same one seen again */
+  seq: number;
+  /** 0..1: a flicker inside a far cloud, up to a great bolt to the ground */
+  power: number;
+  /** unit vector from the house's eye toward it, level (y is 0), and how far off it is, in metres: thunder
+   *  follows by that distance at the speed of sound, and comes from that side */
+  toward: V3;
+  distance: number;
+  /** seconds since it struck, wall time, so a listener that first sees it late still times the thunder right */
+  age: number;
 }
 
 // ---------------------------------------------------------------- the glass
