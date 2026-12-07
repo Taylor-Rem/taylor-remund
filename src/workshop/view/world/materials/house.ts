@@ -4,7 +4,7 @@
  * (`outside.glass(pane)`). When the sky's code is absent these stand in: a backdrop that paints its vertex colours
  * and ignores the light, and a faint clear glass.
  */
-import { AdditiveBlending, Color, MeshBasicMaterial, type Material } from 'three';
+import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, type Material } from 'three';
 import { houseLinear } from '../palette/house.ts';
 
 /**
@@ -16,6 +16,18 @@ export function lightPoolMaterial(): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false, toneMapped: true });
   m.color.setScalar(0);
   m.name = 'house-light-pool';
+  return m;
+}
+
+/**
+ * The fire's flames (kit/house-hearth.ts `flameMesh`): their vertex colours, added to what is behind them, seen from
+ * both sides, writing no depth (so they never hide one another). Its colour is a gain the house sets each frame with
+ * the fire's breath: well over 1, so the hot middle of a flame blooms. One for all the flames.
+ */
+export function flameMaterial(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false, toneMapped: true });
+  m.color.setScalar(0);
+  m.name = 'house-flame';
   return m;
 }
 

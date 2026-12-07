@@ -4,20 +4,29 @@
  * (`setGlass(outside)`), lit from the sky's state (`light`). Two steps, so the building can be made and tested in
  * Node and drawn on any stage: `buildHouse` makes the kit pieces; `mountHouse` realises them on a stage.
  */
-import { Group, type Material, type Mesh, type Object3D } from 'three';
+import { Color, Group, type Material, type Mesh, type Object3D } from 'three';
 import type { House, Outside, PaneSpec, Pose, SkyState, Thing, ThingOf, V3, ViewId } from '../contract.ts';
 import type { Piece } from '../../kit/types.ts';
 import { floorsPiece, framePiece, gableRoofPiece, leanToPiece, wallsPiece, type BoardWallOptions, type FrameOptions } from '../kit/house.ts';
 import { doorPiece, dormerRoofPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
-import { fireplace, flamePiece, hearthPiece, logsPiece, rockFacePiece, type HearthOptions } from '../kit/house-hearth.ts';
+import { GRATE_Y, firePiece, fireplace, flameMesh, hearthPiece, rockFacePiece, type HearthOptions } from '../kit/house-hearth.ts';
+import { lightPoolMesh } from '../kit/house-light.ts';
+import { flameMaterial, lightPoolMaterial } from '../materials/house.ts';
 import {
   BAY, BENTS, COLLAR_Y, DECK, DOOR, DORMER, EAST_OPENING, EAVE, EYE, F, FB, GABLE, HALL, HEARTH, LOFT, LOFT_X, OPENINGS, PITCH, POST_W, RAIL_H, RAIL_Z1,
   RIDGE, RIDGE_Z, ROCK_Z, ROUND, SERVICE, SKYLIGHT, STAIR, STEP, dormerY, loftPosts, panes, roofY, type Opening,
 } from './layout.ts';
 import { POSES } from './views.ts';
 import { AREA_FLOOR, GLOW, PLACEMENTS, POOL, VIEW_LIGHTS, lampId, resolvePlacements, type Placement } from './furnish.ts';
-import { HouseLights, lampLevel, type LampSpec } from './light.ts';
+import { HouseLights, fireFlicker, lampLevel, type LampSpec } from './light.ts';
 import { mergeStatic } from '../kit/house-merge.ts';
+import { houseLinear } from '../palette/house.ts';
+
+/**
+ * The fire's strengths: its light (out in front of the opening; it leads the bay at night, the lamps there kept low),
+ * how far that reaches, the flames' gain (over 1: their hot middles bloom), the glow on the firebox's back.
+ */
+const FIRE = { light: 220, reach: 40, flame: 3.2, glow: 0.9 } as const;
 
 export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
@@ -29,8 +38,8 @@ export interface HouseBuild {
   architecture: Piece[];
   /** one piece per glazed opening, with its pane */
   glass: Array<{ pane: PaneSpec; piece: Piece }>;
-  /** the fire: logs (at `floor`), flames (each at its own spot), and where its light is */
-  fire: { logs: Piece; floor: V3; flames: Array<{ piece: Piece; at: V3; phase: number }>; light: V3 };
+  /** the fire: the grate, logs and embers (at `floor`), its flames (each at its own spot), where its light stands, where the firebox's back glows */
+  fire: { logs: Piece; floor: V3; flames: Array<{ seed: number; h: number; w: number; at: V3; phase: number }>; light: V3; glow: V3 };
   /** the things, by placement */
   things: Array<{ placement: Placement; thing: Thing; piece: Piece }>;
   /** the lamps the glowing things give */
@@ -158,19 +167,24 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   architecture.push(doorPiece({ x: HALL.x0 - 0.3, z0: DOOR.a0, z1: DOOR.a1, floor: F, top: DOOR.y1, seed: 891 }));
 
   // ---- the rock and the hearth in it
-  architecture.push(rockFacePiece({ x0: BAY.x0 + 0.6, x1: BAY.x1 + 2, face: ROCK_Z, y0: FB, y1: BAY.roofOut - 1.4, bulge: 0.9, seed: 861, gap: [HEARTH.x - HEARTH.breast / 2 - 0.2, HEARTH.x + HEARTH.breast / 2 + 0.2] }));
-  const hearth: HearthOptions = { x: HEARTH.x, face: ROCK_Z, floor: FB, w: HEARTH.w, h: HEARTH.h, breast: HEARTH.breast, proud: HEARTH.proud, top: HEARTH.top, slab: HEARTH.slab, seed: 862 };
+  // (the rock and the breast stop under the lean-to's boards: nothing of them shows on the roof through the glass)
+  architecture.push(rockFacePiece({ x0: BAY.x0 + 0.6, x1: BAY.x1 + 2, face: ROCK_Z, y0: FB, y1: BAY.roofOut - 1.4, bulge: 0.9, seed: 861, gap: [HEARTH.x - HEARTH.breast / 2 - 0.2, HEARTH.x + HEARTH.breast / 2 + 0.2], ceiling: bayRoof }));
+  const hearth: HearthOptions = { x: HEARTH.x, face: ROCK_Z, floor: FB, w: HEARTH.w, h: HEARTH.h, breast: HEARTH.breast, proud: HEARTH.proud, top: HEARTH.top, ceiling: bayRoof, slab: HEARTH.slab, seed: 862 };
   architecture.push(hearthPiece(hearth));
   const fp = fireplace(hearth);
-  const fire = {
-    logs: logsPiece(871),
+  const on = (dx: number, dy: number, dz: number): V3 => [fp.floor[0] + dx, fp.floor[1] + GRATE_Y + dy, fp.floor[2] + dz];
+  const fire: HouseBuild['fire'] = {
+    logs: firePiece(871),
     floor: fp.floor,
     light: fp.light,
+    glow: fp.glow,
+    // the flames on the logs: one tall in the middle, two either side, two small (one in front, one at the back)
     flames: [
-      { piece: flamePiece(881, 1.9, 0.9), at: [fp.floor[0] - 0.55, fp.floor[1] + 0.45, fp.floor[2] + 0.1] as V3, phase: 0 },
-      { piece: flamePiece(882, 2.5, 1.1), at: [fp.floor[0] + 0.1, fp.floor[1] + 0.5, fp.floor[2] - 0.05] as V3, phase: 1.7 },
-      { piece: flamePiece(883, 1.6, 0.8), at: [fp.floor[0] + 0.75, fp.floor[1] + 0.42, fp.floor[2] + 0.15] as V3, phase: 3.1 },
-      { piece: flamePiece(884, 1.1, 0.6), at: [fp.floor[0] - 0.1, fp.floor[1] + 0.35, fp.floor[2] + 0.45] as V3, phase: 4.6 },
+      { seed: 881, h: 2.1, w: 1.15, at: on(0.05, 0.55, -0.1), phase: 0 },
+      { seed: 882, h: 1.7, w: 0.95, at: on(-0.75, 0.45, 0.1), phase: 1.7 },
+      { seed: 883, h: 1.5, w: 0.85, at: on(0.8, 0.45, -0.25), phase: 3.1 },
+      { seed: 884, h: 1.0, w: 0.7, at: on(-0.15, 0.4, 0.42), phase: 4.6 },
+      { seed: 885, h: 1.25, w: 0.6, at: on(0.45, 0.7, -0.62), phase: 5.9 },
     ],
   };
 
@@ -206,7 +220,7 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
     }
   }
 
-  const triangles = [...architecture, ...glass.map((g) => g.piece), fire.logs, ...fire.flames.map((f) => f.piece), ...things.map((t) => t.piece)].reduce((n, p) => n + p.triangles, 0);
+  const triangles = [...architecture, ...glass.map((g) => g.piece), fire.logs, ...things.map((t) => t.piece)].reduce((n, p) => n + p.triangles, 0);
   return { architecture, glass, fire, things, lamps, panes: ps, triangles };
 }
 
@@ -273,12 +287,22 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
   const logs = realize(build.fire.logs, { castShadow: true });
   logs.position.set(...build.fire.floor);
   areas.relax.add(logs);
+  // the flames, one material for all (its gain breathes with the fire), and the glow on the firebox's back
+  const flameMat = flameMaterial();
   const flames = build.fire.flames.map((f) => {
-    const obj = realize(f.piece, { castShadow: false });
+    const obj = flameMesh(flameMat, f.seed, f.h, f.w);
     obj.position.set(...f.at);
     object.add(obj);
     return { obj, phase: f.phase };
   });
+  const glowMat = lightPoolMaterial();
+  const glow = lightPoolMesh(glowMat, 2.6, 7);
+  glow.position.set(...build.fire.glow);
+  // (the pool stands up against the firebox's back, facing the room)
+  glow.rotation.x = Math.PI / 2;
+  glow.scale.set(1, 1, 0.75);
+  object.add(glow);
+  const glowColour = new Color(...houseLinear('fire-light'));
   for (const t of build.things) {
     const obj = drawThing(t.piece, { castShadow: true });
     obj.position.set(...t.placement.at);
@@ -304,7 +328,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     centre: [(HALL.x0 + BAY.x1) / 2, (F + RIDGE) / 2, RIDGE_Z],
     reach: 52,
     lamps: build.lamps,
-    fire: { at: build.fire.light, intensity: 140, distance: 30 },
+    fire: { at: build.fire.light, intensity: FIRE.light, distance: FIRE.reach },
     reducedMotion: o.reducedMotion,
     views: speed.lights === 'views' ? VIEW_LIGHTS : null,
     shadow: speed.shadow,
@@ -345,13 +369,17 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
       lit = lit < 0 ? target : lit + (target - lit) * (1 - Math.exp(-2.5 * Math.min(0.1, dt)));
       lights.apply(sky, t, share, lit, dt);
       o.things?.setLit?.(lit);
-      // the flames: each breathes on its own phase; steady under reduced motion
+      // the flames: each licks up and falls on its own phase, leans, and turns slowly (so their cards never line up);
+      // all of them as bright as the fire's breath. Under reduced motion they stand still and glow steadily.
+      const breath = fireFlicker(t, o.reducedMotion);
+      flameMat.color.setScalar(FIRE.flame * breath);
       for (const f of flames) {
-        const k = o.reducedMotion ? 1 : 0.85 + 0.15 * Math.sin(t * 5.3 + f.phase) + 0.08 * Math.sin(t * 11.7 + f.phase * 2.1);
-        const sway = o.reducedMotion ? 0 : 0.06 * Math.sin(t * 2.1 + f.phase);
-        f.obj.scale.set(1 - (k - 1) * 0.4, k, 1 - (k - 1) * 0.4);
-        f.obj.rotation.z = sway;
+        const k = o.reducedMotion ? 1 : 0.86 + 0.13 * Math.sin(t * 4.1 + f.phase) + 0.07 * Math.sin(t * 9.3 + f.phase * 2.1) + 0.04 * Math.sin(t * 15.7 + f.phase * 0.7);
+        const sway = o.reducedMotion ? 0 : 0.07 * Math.sin(t * 1.9 + f.phase) + 0.03 * Math.sin(t * 4.7 + f.phase * 1.3);
+        f.obj.scale.set(1 - (k - 1) * 0.5, k, 1 - (k - 1) * 0.5);
+        f.obj.rotation.set(0, o.reducedMotion ? f.phase : f.phase + t * 0.35, sway, 'YXZ');
       }
+      glowMat.color.copy(glowColour).multiplyScalar(FIRE.glow * breath);
     },
   };
 }

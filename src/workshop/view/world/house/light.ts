@@ -108,6 +108,7 @@ export class HouseLights {
   readonly points: PointLight[] = [];
   readonly sources: Source[] = [];
   private readonly fireSrc: Source;
+  private readonly fireAt: Vector3;
   private readonly fireBase: number;
   private readonly centre: Vector3;
   private readonly reach: number;
@@ -175,6 +176,7 @@ export class HouseLights {
       }
       this.sources.push({ id: spec.id, at: new Vector3(...spec.at), colour: spec.light ? new Color().fromArray(spec.light) : col(spec.colour), distance: spec.distance, power: 0, pool });
     }
+    this.fireAt = new Vector3(...o.fire.at);
     this.fireSrc = { id: 'fire', at: new Vector3(...o.fire.at), colour: col('fire-light'), distance: o.fire.distance, power: 0, pool: null };
     this.sources.push(this.fireSrc);
     this.byId = new Map(this.sources.map((s) => [s.id, s]));
@@ -227,6 +229,8 @@ export class HouseLights {
     const level = lit ?? lampLevel(sky.dark);
     for (let i = 0; i < this.sources.length - 1; i++) this.sources[i]!.power = this.specPower[i]! * Math.max(level, this.specDay[i]!) * w;
     this.fireSrc.power = this.fireBase * fireFlicker(t, this.reducedMotion) * (0.45 + 0.55 * level) * Math.max(0.15, w);
+    // the fire's light wanders a little as the flames lean (so the light on the stone moves); still under reduced motion
+    if (!this.reducedMotion) this.fireSrc.at.set(this.fireAt.x + 0.16 * Math.sin(t * 1.7) + 0.06 * Math.sin(t * 4.3), this.fireAt.y + 0.1 * Math.sin(t * 2.3 + 1), this.fireAt.z);
     this.real.clear();
     if (!this.views) {
       for (let i = 0; i < this.points.length; i++) {

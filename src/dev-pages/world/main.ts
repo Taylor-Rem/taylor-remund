@@ -185,6 +185,8 @@ export async function bootWorld(): Promise<void> {
   let view: ViewId = 'bench';
   let trip: { tr: Travel; t: number; from: ViewId; to: ViewId } | null = null;
   let pose: Pose | null = null; // the house's camera this frame (null: the rig's)
+  // a development look from anywhere (`__world.peek(pose)`, for close stills), held in place of the view's pose
+  let peek: Pose | null = null;
   const lean = { x: 0, y: 0, gx: 0, gy: 0 };
   const aspect = (): number => canvas.clientWidth / Math.max(1, canvas.clientHeight);
   /** The bench's own camera at home, as a pose (asked of the rig). */
@@ -261,7 +263,7 @@ export async function bootWorld(): Promise<void> {
       lookB = trip.to;
       lookK = smoother(k);
       if (k >= 1) arrive(trip.to);
-    } else if (view !== 'bench') pose = poseFor(view, aspect());
+    } else if (view !== 'bench') pose = peek ?? poseFor(view, aspect());
     // the lean, eased; none under reduced motion, none in the bench's view
     const ease = 1 - Math.exp(-3.5 * Math.min(0.1, dt));
     const on = !reducedMotion && view !== 'bench' && !trip;
@@ -301,6 +303,7 @@ export async function bootWorld(): Promise<void> {
   }
 
   function go(to: ViewId, how: How = reducedMotion ? 'dissolve' : 'travel'): void {
+    peek = null;
     if (to === view && !trip) return;
     // whatever the bench holds is let go before the camera leaves it (the canvas has the pointer captured)
     if (!trip) releaseOnLeave(view, to, ws!.gestures, performance.now());
@@ -410,6 +413,9 @@ export async function bootWorld(): Promise<void> {
     stats: () => ({ stage: stage.stats(), house: H.stats, build: Math.round(tBuild) }),
     frames: (n = 300) => times.slice(-n),
     camera: () => ({ pos: cam.position.toArray(), fov: cam.fov }),
+    peek: (p: Pose | null) => {
+      peek = p;
+    },
   };
   // a few frames so the first picture is the settled one, and the land painted (or failed)
   const t1 = performance.now();
