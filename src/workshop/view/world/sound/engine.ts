@@ -15,7 +15,7 @@
 import type { SkyState, SoundScene, V3 } from '../contract.ts';
 import { dbToGain, ease, seedOf, seeded, softCeiling, wobble, type Buf } from './dsp.ts';
 import { hear, targets, TUNING, type SkyHeard } from './levels.ts';
-import { renderBed, renderGrain, VARIANTS, BED_IDS, GRAIN_IDS, type BedId, type GrainId } from './render.ts';
+import { VARIANTS, GRAIN_IDS, type GrainId, type Rendered } from './render.ts';
 import { Crackle, Stream, Thunder, type Grain } from './schedule.ts';
 
 /** Grains start this far ahead of `now` (s): late enough never to be in the past, early enough to be with the frame. */
@@ -50,35 +50,7 @@ export const GRAIN_SPREAD = {
   drip: (r: readonly number[]) => ({ gain: 0.4 + 0.6 * r[1]!, pan: (r[2]! - 0.5) * 0.6, rate: 0.9 + 0.2 * r[2]! }),
 } as const;
 
-/** Everything rendered, ready to be made into buffers. */
-export interface Rendered {
-  beds: Record<BedId, Buf>;
-  grains: Record<GrainId, Buf[]>;
-}
-
-/** Render every bed and grain at `sr` (pure; about a tenth of a second of work each for the beds). */
-export function renderAll(sr: number): Rendered {
-  const beds = {} as Record<BedId, Buf>;
-  for (const id of BED_IDS) beds[id] = renderBed(id, sr);
-  const grains = {} as Record<GrainId, Buf[]>;
-  for (const id of GRAIN_IDS) grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
-  return { beds, grains };
-}
-
-/** The same work in pieces, yielding between them, so a page stays responsive while it renders. */
-export async function renderAllSoftly(sr: number, yieldFn: () => Promise<void>): Promise<Rendered> {
-  const beds = {} as Record<BedId, Buf>;
-  for (const id of BED_IDS) {
-    beds[id] = renderBed(id, sr);
-    await yieldFn();
-  }
-  const grains = {} as Record<GrainId, Buf[]>;
-  for (const id of GRAIN_IDS) {
-    grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
-    await yieldFn();
-  }
-  return { beds, grains };
-}
+export { renderAll, renderAllSoftly, type Rendered } from './render.ts';
 
 const toBuffer = (ctx: BaseAudioContext, b: Buf): AudioBuffer => {
   const ab = ctx.createBuffer(1, b.length, ctx.sampleRate);

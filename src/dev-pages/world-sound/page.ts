@@ -250,7 +250,8 @@ function live(main: HTMLElement): void {
             .map(([k, v]) => `  ${k.padEnd(8)} ${f(v)}`)
             .join('\n') +
           `\nrates /s   crackle ${m.rate.crackle.toFixed(1)}  drop ${m.rate.drop.toFixed(1)}  drip ${m.rate.drip.toFixed(1)}` +
-          `\nhush ${Math.round(m.hushHz)} Hz   strikes ${m.strikes}   rolls ${m.rolls}   grains sounding ${m.grains}`
+          `\nhush ${Math.round(m.hushHz)} Hz   strikes ${m.strikes}   rolls ${m.rolls}   grains sounding ${m.grains}`+
+          `\nstart: ${sound.startup.gesture.toFixed(1)} ms in the click, samples by the ${sound.startup.rendered} in ${Math.round(sound.startup.render)} ms, graph ${sound.startup.engine.toFixed(1)} ms`
         : '\n(switch it on: nothing is made before)');
     requestAnimationFrame(frame);
   };

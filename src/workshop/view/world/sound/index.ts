@@ -17,7 +17,7 @@
  * nothing (Lifecycle: none).
  */
 import type { CreateWorldSound, SkyState, SoundScene, V3, WorldSound } from '../contract.ts';
-import { Engine, renderAllSoftly, FADE_TAU, type Meter } from './engine.ts';
+import { Engine, renderAllSoftly, FADE_TAU, type Meter, type Rendered } from './engine.ts';
 
 export { Engine, renderAll, type Meter, type Rendered } from './engine.ts';
 export { hear, targets, TUNING } from './levels.ts';
@@ -41,6 +41,40 @@ export interface WorldSoundDev extends WorldSound {
   readonly status: string;
   /** the context, once made (the measuring page renders its own offline) */
   readonly context: AudioContext | null;
+  /** how the start went: the page thread's pieces (ms) and where the rendering ran */
+  readonly startup: Readonly<Startup>;
+}
+
+export interface Startup {
+  /** in the switch's own click: making the context */
+  gesture: number;
+  /** building the graph once the samples are in (the longest piece on the page's thread) */
+  engine: number;
+  /** where the samples were rendered, and how long that took from the click (off the thread when 'worker') */
+  rendered: 'worker' | 'page';
+  render: number;
+}
+
+/** Render everything in a worker; rejects if there is none to be had. */
+function renderOffThread(sr: number): Promise<Rendered> {
+  return new Promise((resolve, reject) => {
+    let w: Worker;
+    try {
+      w = new Worker(new URL('./render-worker.ts', import.meta.url), { type: 'module' });
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    w.onmessage = (e: MessageEvent<Rendered>) => {
+      w.terminate();
+      resolve(e.data);
+    };
+    w.onerror = (e) => {
+      w.terminate();
+      reject(e);
+    };
+    w.postMessage({ sr });
+  });
 }
 
 export function createWorldSound(scene: SoundScene): WorldSoundDev {
@@ -89,18 +123,34 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
   doc?.addEventListener('visibilitychange', onVisibility);
   globalThis.addEventListener?.('storage', onStorage);
 
+  /** How long each piece of the start took on the page's own thread (ms), and where the rendering ran. */
+  const startup: Startup = { gesture: 0, engine: 0, rendered: 'worker', render: 0 };
+  const clock = (): number => globalThis.performance?.now() ?? 0;
+
   const start = (): void => {
-    // inside the gesture: the context is made and resumed here, the rendering follows a moment later
+    // inside the gesture: the context is made and resumed here; the rendering runs off the page's thread
+    const t0 = clock();
     ctx = new AudioContext({ latencyHint: 'playback' });
     void ctx.resume().catch(() => {});
     starting = true;
     const c = ctx;
-    void renderAllSoftly(c.sampleRate, () => new Promise((r) => setTimeout(r, 0))).then((rendered) => {
-      starting = false;
-      if (disposed) return;
-      engine = new Engine(c, rendered, scene);
-      apply();
-    });
+    startup.gesture = clock() - t0;
+    const t1 = clock();
+    void renderOffThread(c.sampleRate)
+      .catch(() => {
+        // no worker (an old browser, a blocked script): on this thread then, one bed or one grain's variants at a time
+        startup.rendered = 'page';
+        return renderAllSoftly(c.sampleRate, () => new Promise((r) => setTimeout(r, 0)));
+      })
+      .then((rendered) => {
+        startup.render = clock() - t1;
+        starting = false;
+        if (disposed) return;
+        const t2 = clock();
+        engine = new Engine(c, rendered, scene);
+        startup.engine = clock() - t2;
+        apply();
+      });
   };
 
   let settled = false;
@@ -112,6 +162,7 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
     get context() {
       return ctx;
     },
+    startup,
     get status() {
       if (!on) return 'off';
       if (!engine) return 'starting';

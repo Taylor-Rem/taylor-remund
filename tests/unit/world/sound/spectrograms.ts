@@ -7,7 +7,9 @@
 //     node tests/unit/world/sound/spectrograms.ts http://100.124.43.125:4394/dev/world-sound/?measure=1 shots/wd/sound
 //
 // Exits 1 if a state breaks a line: a peak above -12 dBFS, a loudest 100 ms above the bench's reference minus 6
-// (-36), DC above 1e-3, or more than 1 % of the energy above 8 kHz.
+// (-36), more than 4 dB of it lost to a 200 Hz high-pass (a laptop's speakers), DC above 1e-3, or more than 0.1 % of
+// the energy above 8 kHz; or if a line measured from parts of a mix falls short (the crackle 6 dB over the rain by the
+// hearth in a storm; the wash over the drops under the skylight).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -24,6 +26,7 @@ interface StateNumbers {
   peak: number;
   dc: number;
   loudness: number;
+  small: number;
   quarters: number[];
   above8k: number;
   median: number;
@@ -38,23 +41,30 @@ try {
   });
   await page.goto(url);
   await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 180_000 });
-  const numbers = await page.evaluate(() => (window as unknown as { __measure: StateNumbers[] }).__measure);
-  writeFileSync(join(out, 'levels.json'), JSON.stringify(numbers, null, 2));
+  const measured = await page.evaluate(() => (window as unknown as { __measure: { states: StateNumbers[]; lines: { id: string; value: number; atLeast: number }[] } }).__measure);
+  const numbers = measured.states;
+  writeFileSync(join(out, 'levels.json'), JSON.stringify(measured, null, 2));
   await page.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
   for (const n of numbers) {
     await page.locator(`.m-cell[data-id="${n.id}"]`).screenshot({ path: join(out, `${n.id}.png`) });
   }
-  console.log('state                 peak   loud   quarters                      DC        >8k%   median');
+  console.log('state                 peak   loud  small  diff   quarters                      DC        >8k%   median');
   for (const n of numbers) {
     const bad: string[] = [];
     if (n.peak > -12) bad.push('peak');
     if (n.loudness > -36) bad.push('loudness');
+    if (n.loudness - n.small > 4) bad.push('small speakers');
     if (Math.abs(n.dc) > 1e-3) bad.push('dc');
-    if (n.above8k > 1) bad.push('hiss');
+    if (n.above8k > 0.1) bad.push('hiss');
     if (bad.length) failed = true;
     console.log(
-      `${n.id.padEnd(20)} ${n.peak.toFixed(1).padStart(6)} ${n.loudness.toFixed(1).padStart(6)}   ${n.quarters.map((q) => q.toFixed(1).padStart(6)).join(' ')}   ${n.dc.toExponential(1).padStart(8)} ${n.above8k.toFixed(3).padStart(7)} ${Math.round(n.median).toString().padStart(6)}${bad.length ? '   FAIL ' + bad.join(', ') : ''}`,
+      `${n.id.padEnd(20)} ${n.peak.toFixed(1).padStart(6)} ${n.loudness.toFixed(1).padStart(6)} ${n.small.toFixed(1).padStart(6)} ${(n.loudness - n.small).toFixed(1).padStart(5)}   ${n.quarters.map((q) => q.toFixed(1).padStart(6)).join(' ')}   ${n.dc.toExponential(1).padStart(8)} ${n.above8k.toFixed(3).padStart(7)} ${Math.round(n.median).toString().padStart(6)}${bad.length ? '   FAIL ' + bad.join(', ') : ''}`,
     );
+  }
+  for (const l of measured.lines) {
+    const ok = l.value >= l.atLeast;
+    if (!ok) failed = true;
+    console.log(`${l.id}: ${l.value.toFixed(1)} (at least ${l.atLeast})${ok ? '' : '   FAIL'}`);
   }
   console.log(`pictures in ${out}/`);
 } finally {

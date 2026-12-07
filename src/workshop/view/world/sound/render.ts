@@ -251,3 +251,33 @@ export function renderGrain(id: GrainId, v: number, sr: number): Buf {
   }
   return toPeak(b, GRAIN_PEAK_DB);
 }
+
+/** Everything rendered, ready to be made into buffers. */
+export interface Rendered {
+  beds: Record<BedId, Buf>;
+  grains: Record<GrainId, Buf[]>;
+}
+
+/** Render every bed and grain at `sr` (pure; about a tenth of a second of work each for the beds). */
+export function renderAll(sr: number): Rendered {
+  const beds = {} as Record<BedId, Buf>;
+  for (const id of BED_IDS) beds[id] = renderBed(id, sr);
+  const grains = {} as Record<GrainId, Buf[]>;
+  for (const id of GRAIN_IDS) grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
+  return { beds, grains };
+}
+
+/** The same work in pieces, yielding between them, so a page stays responsive while it renders. */
+export async function renderAllSoftly(sr: number, yieldFn: () => Promise<void>): Promise<Rendered> {
+  const beds = {} as Record<BedId, Buf>;
+  for (const id of BED_IDS) {
+    beds[id] = renderBed(id, sr);
+    await yieldFn();
+  }
+  const grains = {} as Record<GrainId, Buf[]>;
+  for (const id of GRAIN_IDS) {
+    grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
+    await yieldFn();
+  }
+  return { beds, grains };
+}
