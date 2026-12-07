@@ -70,7 +70,7 @@ describe('check-pictures', () => {
 
   it('nothing the shipped pages or the bench\'s own pages load imports the world (the exclusion is true of the real repository)', () => {
     // every source file outside the world's tree, but for the development pages that exist to draw the world
-    const WORLD_PAGES = /^src\/dev-pages\/(world|sky|things|sound)(\.astro$|\/)/;
+    const WORLD_PAGES = /^src\/dev-pages\/(world|sky|things|world-sound)(\.astro$|\/)/;
     const files: string[] = [];
     const walk = (dir: string): void => {
       if (!existsSync(dir)) return;

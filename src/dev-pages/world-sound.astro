@@ -1,15 +1,15 @@
 ---
 // The world's sound (plan WD4): what the house sounds like from where one stands, under the hour and the weather.
-// Development only; never shipped. (/dev/sound/ is the bench's own sound audition, so this page is /dev/sound/world/.)
+// Development only; never shipped. (/dev/sound/ is the bench's own sound audition, so this page is /dev/world-sound/.)
 //
-//   /dev/sound/world/              the switch, the sliders the sound follows (rain, snow, wind, wet, dark), a strike,
+//   /dev/world-sound/              the switch, the sliders the sound follows (rain, snow, wind, wet, dark), a strike,
 //                                  the six weathers, and the five views' places on a plan of the house: click the plan
 //                                  to stand there, shift-click to face that way
-//   /dev/sound/world/?measure=1    six states rendered offline (ten seconds each, the real graph in an
+//   /dev/world-sound/?measure=1    six states rendered offline (ten seconds each, the real graph in an
 //                                  OfflineAudioContext), measured, with a spectrogram of each; sets window.__ready
 //
 // Pictures and numbers for the lead (from the repo root, the server on 4394):
-//   node tests/unit/world/sound/spectrograms.ts http://100.124.43.125:4394/dev/sound/world/?measure=1 shots/wd/sound
+//   node tests/unit/world/sound/spectrograms.ts http://100.124.43.125:4394/dev/world-sound/?measure=1 shots/wd/sound
 ---
 <!doctype html>
 <html lang="en">
@@ -46,7 +46,7 @@
   <body>
     <main id="main"></main>
     <script>
-      import { start } from './page.ts';
+      import { start } from './world-sound/page.ts';
       start(document.getElementById('main')!);
     </script>
   </body>

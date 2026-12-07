@@ -11,8 +11,8 @@ import { renderAll } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { hear, panOf, solidAngle, targets, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
 import { BED_IDS, BED_RMS_DB, GRAIN_IDS, GRAIN_PEAK_DB, VARIANTS, renderBed, renderGrain } from '../../../../src/workshop/view/world/sound/render.ts';
 import { Crackle, Stream, THUNDER, Thunder } from '../../../../src/workshop/view/world/sound/schedule.ts';
-import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/sound/house.ts';
-import { MEASURED, WEATHER_SKY, strikeFlash } from '../../../../src/dev-pages/sound/presets.ts';
+import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/world-sound/house.ts';
+import { MEASURED, WEATHER_SKY, strikeFlash } from '../../../../src/dev-pages/world-sound/presets.ts';
 import { mixdown } from './mixdown.ts';
 
 const SR = 48000;

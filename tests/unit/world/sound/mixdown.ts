@@ -9,7 +9,7 @@ import { Crackle, Stream, Thunder } from '../../../../src/workshop/view/world/so
 import { VARIANTS } from '../../../../src/workshop/view/world/sound/render.ts';
 import { seedOf } from '../../../../src/workshop/view/world/sound/dsp.ts';
 import type { SoundScene, V3 } from '../../../../src/workshop/view/world/contract.ts';
-import type { SoundSky } from '../../../../src/dev-pages/sound/presets.ts';
+import type { SoundSky } from '../../../../src/dev-pages/world-sound/presets.ts';
 
 export interface Mix {
   L: Buf;

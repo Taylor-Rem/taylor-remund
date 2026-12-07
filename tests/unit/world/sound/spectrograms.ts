@@ -4,7 +4,7 @@
 // and the numbers as JSON. Sound needs no GPU: headless system Chrome.
 //
 //   /home/tweenson/taylorremund.com/shots/p2/lead/browser-run.sh \
-//     node tests/unit/world/sound/spectrograms.ts http://100.124.43.125:4394/dev/sound/world/?measure=1 shots/wd/sound
+//     node tests/unit/world/sound/spectrograms.ts http://100.124.43.125:4394/dev/world-sound/?measure=1 shots/wd/sound
 //
 // Exits 1 if a state breaks a line: a peak above -12 dBFS, a loudest 100 ms above the bench's reference minus 6
 // (-36), DC above 1e-3, or more than 1 % of the energy above 8 kHz.
@@ -14,7 +14,7 @@ import { chromium } from '@playwright/test';
 
 const [url, out = 'shots/wd/sound'] = process.argv.slice(2);
 if (!url) {
-  console.error('usage: node tests/unit/world/sound/spectrograms.ts <url of /dev/sound/world/?measure=1> [out dir]');
+  console.error('usage: node tests/unit/world/sound/spectrograms.ts <url of /dev/world-sound/?measure=1> [out dir]');
   process.exit(2);
 }
 mkdirSync(out, { recursive: true });
