@@ -1,10 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { buildHouse, standInThing } from '../../../../src/workshop/view/world/house/index.ts';
+import { buildHouse, soundScene, standInThing } from '../../../../src/workshop/view/world/house/index.ts';
 import { THINGS } from '../../../../src/workshop/view/world/contract.ts';
 import { PLACEMENTS, resolvePlacements } from '../../../../src/workshop/view/world/house/furnish.ts';
-import { BAY, HALL } from '../../../../src/workshop/view/world/house/layout.ts';
+import { BAY, FB, HALL, HEARTH, ROCK_Z, panes } from '../../../../src/workshop/view/world/house/layout.ts';
 
 describe('the house builds in Node', () => {
+  it('gives the sound every pane the sky gets (the skylight and the round window included) and the fire in its firebox', () => {
+    const b = buildHouse(standInThing);
+    const s = soundScene(b);
+    expect(s.panes).toBe(b.panes);
+    expect(s.panes.map((p) => p.id).sort()).toEqual(panes().map((p) => p.id).sort());
+    expect(s.panes.map((p) => p.kind)).toEqual(expect.arrayContaining(['skylight', 'round', 'wall']));
+    expect(Math.abs(s.hearth[0] - HEARTH.x)).toBeLessThan(HEARTH.w / 2);
+    // inside the firebox: behind the rock's face, over the bay's floor
+    expect(s.hearth[2]).toBeLessThan(ROCK_Z + 0.5);
+    expect(s.hearth[2]).toBeGreaterThan(ROCK_Z - 2);
+    expect(s.hearth[1]).toBeGreaterThan(FB);
+  });
+
   it('makes its pieces, its glass and its lamps from the stand-in things', () => {
     const b = buildHouse(standInThing);
     expect(b.architecture.length).toBeGreaterThan(10);

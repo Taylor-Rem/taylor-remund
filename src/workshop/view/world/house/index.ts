@@ -5,7 +5,7 @@
  * Node and drawn on any stage: `buildHouse` makes the kit pieces; `mountHouse` realises them on a stage.
  */
 import { Color, Group, type Material, type Mesh, type Object3D } from 'three';
-import type { House, Outside, PaneSpec, Pose, SkyState, Thing, ThingOf, V3, ViewId } from '../contract.ts';
+import type { House, Outside, PaneSpec, Pose, SkyState, SoundScene, Thing, ThingOf, V3, ViewId } from '../contract.ts';
 import type { Piece } from '../../kit/types.ts';
 import { floorsPiece, framePiece, gableRoofPiece, leanToPiece, wallsPiece, type BoardWallOptions, type FrameOptions } from '../kit/house.ts';
 import { doorPiece, dormerRoofPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
@@ -237,6 +237,15 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
 }
 
 
+/**
+ * What the world's sound hears the house by: every glazed opening the sky is given (the skylight and the round window
+ * among them), and the fire's place: in the firebox, over the grate, among the flames.
+ */
+export function soundScene(build: Pick<HouseBuild, 'panes' | 'fire'>): SoundScene {
+  const f = build.fire.floor;
+  return { panes: build.panes, hearth: [f[0], f[1] + GRATE_Y + 0.8, f[2]] };
+}
+
 /** What realises a piece on a stage (a station's `ctx.realize`). */
 export type Realize = (p: Piece, o?: { castShadow?: boolean }) => Object3D;
 
@@ -257,6 +266,8 @@ export interface MountedHouse extends House {
   setViews(a: ViewId, b: ViewId, k: number): void;
   /** The house's lights (for the page's look and its tests). */
   readonly lights: HouseLights;
+  /** What the world's sound hears the house by (contract.ts SoundScene): every pane, and the fire's place. */
+  readonly sound: SoundScene;
   readonly stats: { triangles: number; pieces: number; things: number; lamps: number; standIn: boolean; draws: { before: number; after: number } };
 }
 
@@ -356,6 +367,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
   return {
     object,
     panes: build.panes,
+    sound: soundScene(build),
     views,
     eye: EYE,
     lights,

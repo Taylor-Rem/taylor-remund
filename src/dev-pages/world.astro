@@ -33,7 +33,8 @@
         border: 1px solid rgba(233, 223, 200, 0.28); border-radius: 3px; padding: 7px 10px; cursor: pointer;
       }
       #views button[aria-pressed='true'] { background: rgba(233, 223, 200, 0.85); color: #12292c; }
-      #sky { position: fixed; right: 8px; top: 8px; z-index: 5; }
+      /* the sound's switch beside the sky's control, top right */
+      #controls { position: fixed; right: 8px; top: 8px; z-index: 5; display: flex; gap: 6px; align-items: flex-start; }
       #hud {
         position: fixed; left: 8px; top: 6px; font: 11px/1.4 ui-monospace, Menlo, monospace; color: #bfe3d8;
         opacity: 0.8; white-space: pre; pointer-events: none; text-shadow: 0 0 3px #000; z-index: 4;
@@ -51,7 +52,7 @@
       <button data-view="relax" aria-pressed="false">4 relax</button>
       <button data-view="loft" aria-pressed="false">5 loft</button>
     </nav>
-    <div id="sky"></div>
+    <div id="controls"><div id="sound"></div><div id="sky"></div></div>
     <div id="hud"></div>
     <script>
       import { startEarly } from '../workshop/shell/early.ts';

@@ -22,7 +22,9 @@ import { LEAN, poseFor } from '../../workshop/view/world/house/views.ts';
 import { smoother, travel, type Travel } from '../../workshop/view/world/house/travel.ts';
 import { standInSky } from '../../workshop/view/world/house/stand-in.ts';
 import { SERVICE } from '../../workshop/view/world/house/layout.ts';
+import { createWorldSound } from '../../workshop/view/world/sound/index.ts';
 import { discover } from './discover.ts';
+import { mountSoundSwitch } from './sound-switch.ts';
 import { createLook } from './look.ts';
 import { releaseOnLeave } from './leave-bench.ts';
 import { BENCH_POSTERS } from '../../workshop/shell/bench-pictures.ts';
@@ -178,6 +180,19 @@ export async function bootWorld(): Promise<void> {
     });
   }
 
+  // ---- the sound: silent until its switch (or S) is pressed; it hears every pane and the fire, from the camera, and
+  // keeps the bench's mute (M) by reading it. Its own audio context; gone with the page, as the sky's worker is
+  const sound = createWorldSound(H.sound);
+  const soundSwitch = hudOn ? mountSoundSwitch(document.getElementById('sound')!, sound, { key: 's', fixed: false }) : null;
+  addEventListener(
+    'pagehide',
+    () => {
+      soundSwitch?.destroy();
+      sound.dispose();
+    },
+    { once: true },
+  );
+
   // ---- the camera: the rig's in the bench's view, the house's elsewhere
   const rigUpdate = rig.update.bind(rig);
   const rigFocus = rig.focusDistance.bind(rig);
@@ -245,6 +260,7 @@ export async function bootWorld(): Promise<void> {
   let skyNow: SkyState = standInSky(presentation, 0);
   let tSky = 0;
   const hemiSky = new Color(), hemiGround = new Color();
+  const facing = new Vector3();
   // the presentation runs on the wall clock, not on the simulation's clamped steps (a travel takes the seconds it
   // says); capped, so a tab come back from the background does not jump
   let lastWall = -1;
@@ -276,6 +292,9 @@ export async function bootWorld(): Promise<void> {
     H.setShare(w);
     H.setViews(lookA, lookB, lookK);
     H.light(skyNow, dt);
+    // the listener is the camera (as it travels, the rain grows toward the glass and the fire toward the hearth)
+    cam.getWorldDirection(facing);
+    sound.update(dt, skyNow, [cam.position.x, cam.position.y, cam.position.z], [facing.x, facing.y, facing.z]);
     const amb = H.lights.ambient(skyNow, hemiSky, hemiGround);
     look.apply(lookA, lookB, lookK, w, amb);
     // the post chain's room fall-off and its teal shadows belong to the bench alone (off wherever the house shows)
@@ -377,7 +396,7 @@ export async function bootWorld(): Promise<void> {
       `${view}${trip ? ` → ${trip.to}` : ''} · ${presentation.hour.toFixed(2)}h ${presentation.weather} · dark ${skyNow.dark.toFixed(2)}\n` +
       `sky: ${found.sky} · things: ${found.things}${found.missing.length && found.things === 'mixed' ? ` (${found.missing.length} stand-ins)` : ''}\n` +
       `${s.scene.calls} draws · ${(s.scene.triangles / 1e6).toFixed(2)} M tris · ${med.toFixed(1)} ms/frame · house ${Math.round(tBuild)} ms\n` +
-      `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · [ ] hour · W weather`;
+      `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · [ ] hour · W weather · S sound`;
   }
   setInterval(say, 500);
 
@@ -416,6 +435,7 @@ export async function bootWorld(): Promise<void> {
     peek: (p: Pose | null) => {
       peek = p;
     },
+    sound,
   };
   // a few frames so the first picture is the settled one, and the land painted (or failed)
   const t1 = performance.now();
