@@ -4,16 +4,12 @@
  * (`setGlass(outside)`), lit from the sky's state (`light`). Two steps, so the building can be made and tested in
  * Node and drawn on any stage: `buildHouse` makes the kit pieces; `mountHouse` realises them on a stage.
  */
-import { Group, type BufferGeometry, type Material, type Mesh, type Object3D } from 'three';
+import { Group, type Material, type Mesh, type Object3D } from 'three';
 import type { House, Outside, PaneSpec, Pose, SkyState, Thing, ThingOf, V3, ViewId } from '../contract.ts';
 import type { Piece } from '../../kit/types.ts';
-import { floorsPiece, framePiece, gableRoofPiece, leanToPiece, member, coat, wallsPiece, type BoardWallOptions, type FrameOptions } from '../kit/house.ts';
-import { gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
+import { floorsPiece, framePiece, gableRoofPiece, leanToPiece, wallsPiece, type BoardWallOptions, type FrameOptions } from '../kit/house.ts';
+import { doorPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
 import { fireplace, flamePiece, hearthPiece, logsPiece, rockFacePiece, type HearthOptions } from '../kit/house-hearth.ts';
-import { piece, part, mergeGeometries } from '../../kit/compose.ts';
-import { box } from '../kit/house.ts';
-import { rng } from '../../kit/rng.ts';
-import { grain } from '../../kit/space.ts';
 import {
   BAY, BENTS, COLLAR_Y, DECK, DOOR, EAST_OPENING, EAVE, EYE, F, FB, GABLE, HALL, HEARTH, LOFT, LOFT_X, OPENINGS, PITCH, POST_W, RAIL_H, RAIL_Z1,
   RIDGE, RIDGE_Z, ROCK_Z, ROUND, SERVICE, SKYLIGHT, STAIR, STEP, loftPosts, panes, roofY, type Opening,
@@ -60,7 +56,6 @@ function frameOf(o: Opening): FrameSpec {
 const holesOn = (wall: Opening['wall']) => OPENINGS.filter((o) => o.wall === wall).map((o) => ({ u0: o.a0, u1: o.a1, y0: o.y0, y1: o.y1 }));
 
 export function buildHouse(thingOf: ThingOf): HouseBuild {
-  const R = rng(701);
   const architecture: Piece[] = [];
   const bayRoof = (x: number): number => BAY.roofIn + ((BAY.roofOut - BAY.roofIn) * (x - BAY.x0)) / (BAY.x1 - BAY.x0);
 
@@ -126,13 +121,12 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   architecture.push(leanToPiece({ x0: BAY.x0, x1: BAY.x1, z0: BAY.z0, z1: BAY.z1, y0: BAY.roofIn, y1: BAY.roofOut, every: 3.1, seed: 822 }));
 
   // ---- floors: the hall, the loft's deck (its edge showing), the bay three steps down
-  const loftEdge = coat(grain(box([LOFT_X - 0.95, LOFT - DECK, HALL.z0], [LOFT_X + 0.05, LOFT, HALL.z1]), 'z'), 'fir-frame', R, 0.95, 0.04);
   architecture.push(
     floorsPiece('house-floors', [
       { x0: HALL.x0, x1: HALL.x1, z0: HALL.z0, z1: HALL.z1, y: F, seed: 831 },
       { x0: HALL.x0, x1: LOFT_X, z0: HALL.z0, z1: HALL.z1, y: LOFT, seed: 832, thick: 0.16, tones: ['loft-deck', 'pine-floor', 'loft-deck'] },
       { x0: BAY.x0, x1: BAY.x1, z0: BAY.z0, z1: BAY.z1, y: FB, seed: 833, run: 'z' },
-    ], [loftEdge]),
+    ], [{ min: [LOFT_X - 0.95, LOFT - DECK, HALL.z0], max: [LOFT_X + 0.05, LOFT, HALL.z1], run: 'z', seed: 701 }]),
   );
   architecture.push(stepsPiece({ x: HALL.x1, z0: EAST_OPENING.z0 + 0.1, z1: EAST_OPENING.z1 - 0.1, y: F, n: 2, rise: STEP, tread: 1.0, seed: 834 }));
 
@@ -149,7 +143,7 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
       { x0: -16.6, x1: LOFT_X - 1.2, z: HALL.z0 + 0.05, y0: F, y1: F + 8, depth: 1.3, shelves: 4, seed: 852 },
     ]),
   );
-  architecture.push(doorPiece());
+  architecture.push(doorPiece({ x: HALL.x0 - 0.3, z0: DOOR.a0, z1: DOOR.a1, floor: F, top: DOOR.y1, seed: 891 }));
 
   // ---- the rock and the hearth in it
   architecture.push(rockFacePiece({ x0: BAY.x0 + 0.6, x1: BAY.x1 + 2, face: ROCK_Z, y0: FB, y1: BAY.roofOut - 1.4, bulge: 0.9, seed: 861, gap: [HEARTH.x - HEARTH.breast / 2 - 0.2, HEARTH.x + HEARTH.breast / 2 + 0.2] }));
@@ -204,23 +198,6 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   return { architecture, glass, fire, things, lamps, panes: ps, triangles };
 }
 
-/** The west door: ledged boards in the door's opening, under the loft. */
-function doorPiece(): Piece {
-  const R = rng(891);
-  const b = piece('house-door', { ao: false });
-  const g: BufferGeometry[] = [];
-  const x = HALL.x0 - 0.3;
-  for (let z = DOOR.a0; z < DOOR.a1 - 1e-3; z += 0.67) {
-    g.push(coat(grain(box([x - 0.12, F, z + 0.01], [x + 0.06, DOOR.y1, Math.min(DOOR.a1, z + 0.67) - 0.01], { c: 0.02 }), 'y'), 'fir-board', R, R.range(0.7, 0.9), 0.05));
-  }
-  for (const y of [F + 1.2, DOOR.y1 - 1.2]) g.push(coat(grain(box([x + 0.06, y, DOOR.a0 + 0.2], [x + 0.25, y + 0.6, DOOR.a1 - 0.2], { c: 0.03 }), 'z'), 'fir-frame', R, 0.9, 0.04));
-  // the frame round it
-  g.push(coat(grain(box([x - 0.1, F, DOOR.a0 - 0.3], [x + 0.4, DOOR.y1 + 0.3, DOOR.a0]), 'y'), 'fir-frame', R, 0.9, 0.04));
-  g.push(coat(grain(box([x - 0.1, F, DOOR.a1], [x + 0.4, DOOR.y1 + 0.3, DOOR.a1 + 0.3]), 'y'), 'fir-frame', R, 0.9, 0.04));
-  g.push(coat(grain(box([x - 0.1, DOOR.y1, DOOR.a0 - 0.3], [x + 0.4, DOOR.y1 + 0.3, DOOR.a1 + 0.3]), 'z'), 'fir-frame', R, 0.9, 0.04));
-  b.add(part('wood', mergeGeometries(g)));
-  return b.build();
-}
 
 /** What realises a piece on a stage (a station's `ctx.realize`). */
 export type Realize = (p: Piece, o?: { castShadow?: boolean }) => Object3D;

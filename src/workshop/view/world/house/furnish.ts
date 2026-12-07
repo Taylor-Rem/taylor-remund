@@ -169,6 +169,22 @@ export function resolvePlacements(placements: readonly Placement[], sizeOf: (p: 
   return out;
 }
 
+/**
+ * The boxes the hanging things fill (cord and cup included), for the travel to keep clear of: from where they hang
+ * down to their foot, their width either way (they hang plumb, so their turn does not matter for a round globe).
+ */
+export function hangingBoxes(sizeOf: (p: Placement) => V3, placements: readonly Placement[] = PLACEMENTS): Array<{ min: V3; max: V3 }> {
+  const at = resolvePlacements(placements, sizeOf);
+  const out: Array<{ min: V3; max: V3 }> = [];
+  placements.forEach((p, i) => {
+    if (p.hang === undefined) return;
+    const s = sizeOf(p), c = at[i]!;
+    const r = Math.max(s[0], s[2]) / 2;
+    out.push({ min: [c[0] - r, c[1], c[2] - r], max: [c[0] + r, p.hang, c[2] + r] });
+  });
+  return out;
+}
+
 /** How bright a glowing thing's light is at full, and how far it reaches (the house's lamps are the glowing things). */
 export const GLOW: Partial<Record<ThingId, { intensity: number; distance: number }>> = {
   floorLamp: { intensity: 110, distance: 24 },

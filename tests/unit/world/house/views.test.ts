@@ -4,6 +4,8 @@ import { VIEWS, type Pose } from '../../../../src/workshop/view/world/contract.t
 import { APPROACH, HUB, POSES, fovFor, poseFor } from '../../../../src/workshop/view/world/house/views.ts';
 import { travel, waypoints } from '../../../../src/workshop/view/world/house/travel.ts';
 import { clear, panes, solids } from '../../../../src/workshop/view/world/house/layout.ts';
+import { hangingBoxes } from '../../../../src/workshop/view/world/house/furnish.ts';
+import { STAND_IN_SIZES } from '../../../../src/workshop/view/world/house/stand-in.ts';
 
 describe('the five views', () => {
   it('each has its painting written beside its pose', () => {
@@ -37,17 +39,18 @@ describe('the five views', () => {
 describe('the travel between views', () => {
   const pose = (v: (typeof VIEWS)[number]): Pose => POSES[v];
 
-  it('goes through no wall, floor, beam or rail between any two views', () => {
+  it('goes through no wall, floor, beam, rail or hanging lamp between any two views, by at least the near plane', () => {
+    // the hanging things (the globes, cord and cup included) at their measured sizes
+    const hung = hangingBoxes((p) => STAND_IN_SIZES[p.id].size);
+    expect(hung.length).toBeGreaterThan(0);
+    const NEAR = 0.5;
+    const inHung = (p: readonly number[]): boolean => hung.some((b) => [0, 1, 2].every((i) => p[i]! > b.min[i]! - NEAR && p[i]! < b.max[i]! + NEAR));
     for (const a of VIEWS) {
       for (const b of VIEWS) {
         if (a === b) continue;
         const tr = travel(pose(a), a, pose(b), b);
         const pts = tr.samples(400);
-        // the ends are the poses themselves (the bench's sits outside the hall's air test: skip a little of it)
-        const blocked = pts.filter((p, i) => {
-          const nearBench = (a === 'bench' && i < 40) || (b === 'bench' && i > 360);
-          return !nearBench && !clear(p, 0.25);
-        });
+        const blocked = pts.filter((p) => !clear(p, NEAR) || inHung(p));
         expect(blocked.length, `${a} -> ${b}: ${JSON.stringify(blocked.slice(0, 3))}`).toBe(0);
       }
     }

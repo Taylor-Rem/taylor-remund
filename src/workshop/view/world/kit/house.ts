@@ -428,11 +428,15 @@ export function floorGeoms(o: FloorOptions): BufferGeometry[] {
 }
 
 /** Floors as one piece. */
-export function floorsPiece(name: string, floors: readonly FloorOptions[], extra: readonly BufferGeometry[] = []): Piece {
+/**
+ * The floors, and the timbers that show their edges (a loft's edge board, from `min` to `max`, its grain along `run`).
+ */
+export function floorsPiece(name: string, floors: readonly FloorOptions[], edges: ReadonlyArray<{ min: V3; max: V3; run: 'x' | 'z'; seed: number }> = []): Piece {
   const b = piece(name, { ao: false });
   const g: BufferGeometry[] = [];
   for (const f of floors) g.push(...floorGeoms(f));
   b.add(...batches('wood', g, true));
-  if (extra.length) b.add(...batches('wood', [...extra]));
+  const extra = edges.map((e) => coat(grain(box(e.min, e.max), e.run), 'fir-frame', rng(e.seed), 0.95, 0.04));
+  if (extra.length) b.add(...batches('wood', extra));
   return b.build();
 }

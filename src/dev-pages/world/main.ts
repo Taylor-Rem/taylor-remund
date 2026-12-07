@@ -24,6 +24,9 @@ import { standInSky } from '../../workshop/view/world/house/stand-in.ts';
 import { SERVICE } from '../../workshop/view/world/house/layout.ts';
 import { discover } from './discover.ts';
 import { createLook } from './look.ts';
+import { releaseOnLeave } from './leave-bench.ts';
+import { BENCH_POSTERS } from '../../workshop/shell/bench-pictures.ts';
+import { bandFor } from '../../workshop/shell/poster.ts';
 
 type How = 'travel' | 'cut' | 'dissolve';
 const isView = (v: string | null): v is ViewId => v !== null && (VIEWS as readonly string[]).includes(v);
@@ -53,17 +56,20 @@ export async function bootWorld(): Promise<void> {
 
   // ---- the bench's room: the house is the room now. Its floor, its ends and its window go; its back wall is cut to the
   // service wall between the hall's two north posts, run to the floor, with no fall-off at its ends
+  // (a piece renamed on the bench's side must not slip its old room into the house unseen: a missing one stops here)
   const { entries } = await listPieces();
+  const missing = ['floor', 'room-left', 'room-right', 'window', 'back-wall'].filter((n) => !entries.some((x) => x.name === n));
+  if (missing.length) {
+    const msg = `world: the bench's room pieces ${missing.join(', ')} are gone from the registry; the house cannot take the room's place`;
+    hud.style.display = 'block';
+    hud.textContent = msg;
+    throw new Error(msg);
+  }
   const blank = (): Piece => piece('none').build();
-  for (const n of ['floor', 'room-left', 'room-right', 'window']) {
-    const e = entries.find((x) => x.name === n);
-    if (e) e.build = () => blank();
-  }
-  const wallE = entries.find((x) => x.name === 'back-wall');
-  if (wallE) {
-    const orig = wallE.build;
-    wallE.build = (o = {}) => orig({ ...o, width: SERVICE.x1 - SERVICE.x0, fade: { from: 100, to: 101, amount: 1 } });
-  }
+  for (const n of ['floor', 'room-left', 'room-right', 'window']) entries.find((x) => x.name === n)!.build = () => blank();
+  const wallE = entries.find((x) => x.name === 'back-wall')!;
+  const orig = wallE.build;
+  wallE.build = (o = {}) => orig({ ...o, width: SERVICE.x1 - SERVICE.x0, fade: { from: 100, to: 101, amount: 1 } });
 
   // ---- the house, as one more station view
   let house: MountedHouse | null = null;
@@ -81,7 +87,7 @@ export async function bootWorld(): Promise<void> {
       root: house.object,
       update: (frame) => {
         mats?.update(frame.time);
-        frameUpdate(frame.dt);
+        frameUpdate();
       },
       dispose() {
         mats?.dispose();
@@ -105,6 +111,16 @@ export async function bootWorld(): Promise<void> {
   const rig = stage.camera;
   const cam: PerspectiveCamera = rig.camera;
   const look = createLook(stage);
+  // the bench's own opening view, as /dev/bench/ opens on it: its picture's view for this screen's shape, held (as the
+  // loader adopts it, shell/loader.ts adoptView), not the rig's zoom-0 home
+  const openBench = (): void => {
+    const v = bandFor(BENCH_POSTERS.posters, aspect())?.view;
+    if (!v) {
+      rig.cutTo(rig.home());
+      return;
+    }
+    rig.cutTo({ focus: v.focus, zoom: rig.zoomForDistance(v.distance) }, { hold: true });
+  };
 
   // ---- the sky beyond the glass. The real sky paints its land in a worker for some seconds after load: until then its
   // dome shows the sky alone and the land fades in when painted (sky/index.ts); nothing waits for it but `__ready`,
@@ -124,6 +140,9 @@ export async function bootWorld(): Promise<void> {
   let landReady = !outside;
   if (outside) {
     stage.scene.add(outside.object);
+    // its worker and its pictures go with the page
+    const o = outside;
+    addEventListener('pagehide', () => o.dispose(), { once: true });
     H.setGlass(outside);
     outside.set(presentation);
     void outside.ready
@@ -172,7 +191,7 @@ export async function bootWorld(): Promise<void> {
   const benchHome = (): Pose => {
     const keep = pose;
     pose = null;
-    rig.cutTo(rig.home());
+    openBench();
     rigUpdate(0);
     const p = cam.position.clone();
     const d = new Vector3();
@@ -224,7 +243,13 @@ export async function bootWorld(): Promise<void> {
   let skyNow: SkyState = standInSky(presentation, 0);
   let tSky = 0;
   const hemiSky = new Color(), hemiGround = new Color();
-  function frameUpdate(dt: number): void {
+  // the presentation runs on the wall clock, not on the simulation's clamped steps (a travel takes the seconds it
+  // says); capped, so a tab come back from the background does not jump
+  let lastWall = -1;
+  function frameUpdate(): void {
+    const nowWall = performance.now();
+    const dt = lastWall < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, (nowWall - lastWall) / 1000));
+    lastWall = nowWall;
     tSky += dt;
     // the travel
     let lookA: ViewId = view, lookB: ViewId = view, lookK = 0;
@@ -264,7 +289,7 @@ export async function bootWorld(): Promise<void> {
       pose = null;
       cam.fov = rigFov;
       cam.updateProjectionMatrix();
-      rig.cutTo(rig.home());
+      openBench();
       look.restore();
     } else pose = poseFor(to, aspect());
     veil.style.display = to === 'bench' ? 'none' : 'block';
@@ -277,6 +302,8 @@ export async function bootWorld(): Promise<void> {
 
   function go(to: ViewId, how: How = reducedMotion ? 'dissolve' : 'travel'): void {
     if (to === view && !trip) return;
+    // whatever the bench holds is let go before the camera leaves it (the canvas has the pointer captured)
+    if (!trip) releaseOnLeave(view, to, ws!.gestures, performance.now());
     // from mid-flight: from whichever end of the flight the camera is nearer
     const fromId: ViewId = trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
     const from = here();
@@ -353,7 +380,7 @@ export async function bootWorld(): Promise<void> {
 
   // ---- open on a view (?view=, default the room's)
   const first = isView(q.get('view')) ? (q.get('view') as ViewId) : 'room';
-  rig.cutTo(rig.home());
+  openBench();
   if (first !== 'bench') arrive(first);
   else arrive('bench');
   await stage.compileObject(stage.scene);

@@ -14,6 +14,8 @@
  * 11 m out from the north wall and 7 m up: the hall holds it (`BENCH_CAMERA_ROOM`).
  */
 import type { PaneSpec, V3 } from '../contract.ts';
+import { ROOM } from '../../kit/pieces/room/index.ts';
+import { WINDOW } from '../../kit/pieces/window/index.ts';
 
 /** The hall's floor (the bench's FLOOR_Y) and the bay's, three steps of 0.5 lower. */
 export const F = -3.5;
@@ -53,10 +55,13 @@ export const POST_W = 0.9;
 /** The collar ties, high enough that a view from the loft never looks through one. */
 export const COLLAR_Y = 27;
 
-/** The bench's own wall (the service wall): `back-wall` built 26 wide between the two north posts. */
-export const SERVICE = { x0: -13, x1: 13, top: 8.5 } as const;
-/** The bench's window: its opening on the service wall (view/kit/pieces/window: 3.2 × 2.7, foot at (7, 2)). */
-export const BENCH_WINDOW = { x: 7, y: 2, w: 3.2, h: 2.7 } as const;
+/**
+ * The bench's own wall (the service wall): `back-wall` built 26 wide between the two north posts, its top the bench's
+ * (the room's numbers, read from the bench's kit so the house cannot drift from them).
+ */
+export const SERVICE = { x0: -13, x1: 13, top: ROOM.wall.base + ROOM.wall.height } as const;
+/** The bench's window: its opening on the service wall, where the bench's wall cuts it. */
+export const BENCH_WINDOW = { x: ROOM.window.x, y: ROOM.window.y, w: WINDOW.w, h: WINDOW.h } as const;
 
 /** The bay (the Relaxation Area): beyond the east gable, three steps down. Its north side is the rock. */
 export const BAY = { x0: HALL.x1, x1: 48, z0: 9, z1: 34, roofIn: 8.6, roofOut: 6.6 } as const;

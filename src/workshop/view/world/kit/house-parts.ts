@@ -296,3 +296,22 @@ export function shelvesPiece(name: string, list: ReadonlyArray<Parameters<typeof
   b.add(part('wood', mergeGeometries(g)));
   return b.build();
 }
+
+/** A ledged door of boards in a west wall's opening (its face at `x`, from z0 to z1, floor to top), and its frame. */
+export function doorPiece(o: { x: number; z0: number; z1: number; floor: number; top: number; seed: number }): Piece {
+  const R = rng(o.seed);
+  const b = piece('house-door', { ao: false });
+  const g: BufferGeometry[] = [];
+  const { x, z0, z1, floor: F, top } = o;
+  for (let z = z0; z < z1 - 1e-3; z += 0.67) {
+    g.push(coat(grain(box([x - 0.12, F, z + 0.01], [x + 0.06, top, Math.min(z1, z + 0.67) - 0.01], { c: 0.02 }), 'y'), 'fir-board', R, R.range(0.7, 0.9), 0.05));
+  }
+  // the ledges across
+  for (const y of [F + 1.2, top - 1.2]) g.push(coat(grain(box([x + 0.06, y, z0 + 0.2], [x + 0.25, y + 0.6, z1 - 0.2], { c: 0.03 }), 'z'), 'fir-frame', R, 0.9, 0.04));
+  // the frame round it
+  g.push(coat(grain(box([x - 0.1, F, z0 - 0.3], [x + 0.4, top + 0.3, z0]), 'y'), 'fir-frame', R, 0.9, 0.04));
+  g.push(coat(grain(box([x - 0.1, F, z1], [x + 0.4, top + 0.3, z1 + 0.3]), 'y'), 'fir-frame', R, 0.9, 0.04));
+  g.push(coat(grain(box([x - 0.1, top, z0 - 0.3], [x + 0.4, top + 0.3, z1 + 0.3]), 'z'), 'fir-frame', R, 0.9, 0.04));
+  b.add(part('wood', mergeGeometries(g)));
+  return b.build();
+}
