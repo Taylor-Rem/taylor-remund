@@ -279,7 +279,8 @@ const PAPER_ASSETS = [/IBMPlexSans-/, /exchange-room-/, /\/assets\/taylor\.jpg/]
 const paperworkComplete = async (page: Page): Promise<void> => {
   const pw = page.locator('#paperwork');
   await expect(pw.locator('#patchlamp')).toContainText('Patch takes chores off your hands');
-  await expect(pw.locator('#patchlamp a[href="https://patchlamp.com/pricing"]')).toHaveCount(1);
+  await expect(pw.locator('#patchlamp .pw-status')).toHaveText('Patchlamp is not taking new customers');
+  await expect(pw.locator('#patchlamp a[href*="/pricing"], #patchlamp a[href*="/start"]')).toHaveCount(0);
   // the prices are /ai/'s, whole
   await expect(pw.locator('#services .pw-rate-price')).toHaveText(['$150', '$500–$1,500']);
   await expect(pw.locator('#services .pw-rate-note')).toHaveText(['60 minutes · $250 for a 2-hour deep dive', 'one-time install · optional care plan $79/mo']);

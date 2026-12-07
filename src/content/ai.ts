@@ -47,7 +47,9 @@ export interface Ai {
     note: FactEntry;
   };
   packages: { eyebrow: UiEntry; heading: UiEntry; intro: FactEntry; entries: Package[]; note: FactEntry };
-  patchlamp: { kicker: UiEntry; heading: VoiceEntry; body: FactEntry; price: FactEntry; links: ActionLink[] };
+  /** `status`: whether Patchlamp can be bought, in the live site's words. It stands where the plan price stood
+   *  until 2026-12-07; no Patchlamp price is typed on this site (CLAUDE.md § Content rules). */
+  patchlamp: { kicker: UiEntry; heading: VoiceEntry; body: FactEntry; status: FactEntry; links: ActionLink[] };
   why: { eyebrow: UiEntry; heading: UiEntry; figures: { number: FactEntry; label: FactEntry }[]; body: FactEntry };
   faq: { eyebrow: UiEntry; heading: UiEntry; items: { question: UiEntry; answer: FactEntry }[] };
   contact: { heading: VoiceEntry; body: FactEntry; actions: LinkEntry[] };

@@ -237,7 +237,9 @@ holds the list.
   computer install $500–$1,500 (+$79/mo care plan). Never changed without
   Taylor saying so. Website plans are **Patchlamp's**: their prices live in
   `~/projects/patchlamp/app/Support/Prices.php` and they move. New text on
-  this site types no Patchlamp price; it links to patchlamp.com/pricing.
+  this site types no Patchlamp price. **Patchlamp is not taking new
+  customers** (the live site, 2026-12-07): `/` and `/ai/` say so in the live
+  site's words, and nothing here links its pricing or a sign-up page.
   The "4% of store sales, capped at $500/mo" line was retracted 2026-09-15
   and must not come back.
 - **Every Patchlamp sentence is true of `~/projects/patchlamp/CLAIMS.md`**

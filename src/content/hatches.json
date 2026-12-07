@@ -153,12 +153,6 @@
         "source": "home.json patchlamp.links[0] (legacy/index.html #patchlamp .pl-btn)"
       },
       {
-        "text": "Every price, published on purpose",
-        "kind": "ui",
-        "href": "https://patchlamp.com/pricing",
-        "source": "home.json patchlamp.links[2]; REWRITE.md § 3 (no Patchlamp price is typed: a link to patchlamp.com/pricing)"
-      },
-      {
         "text": "How it is built, on GitHub",
         "kind": "ui",
         "href": "https://github.com/Taylor-Rem/patchlamp",

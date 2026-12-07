@@ -37,7 +37,9 @@ describe('src/content/ai.json prices', () => {
     expect(inlineText(ai.faq.items[3]!.answer.text)).toContain('$79 a month keeps your install current');
     expect(ai.page.description.text).toContain('($150)');
     expect(ai.page.description.text).toContain('($500–$1,500)');
-    expect(ai.patchlamp.price.text).toBe('from **$25**/mo · no setup fee · usage included');
+    // Patchlamp's plan price left the live page on 2026-12-07: its line now says it is not taking new customers.
+    expect(ai.patchlamp.status.text).toBe('Patchlamp is not taking new customers');
+    expect(JSON.stringify(ai.patchlamp)).not.toMatch(/\$\d|pricing|\/start/);
     expect(JSON.stringify(ai)).not.toMatch(/4%|\$500\/mo|capped/);
   });
   it('keeps every mailto: subject', () => {

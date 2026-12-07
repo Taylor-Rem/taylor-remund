@@ -50,6 +50,7 @@ const srcset = pic.sources.map((s) => `${s.src} ${s.width}w`).join(', ');
       <h2 class="pw-title" id="patchlamp-title">{heading.patchlamp.text}</h2>
       <p class="pw-lead" set:html={rich(patchlamp.position.text)} />
       <ul class="pw-bullets">{patchlamp.bullets.map((b) => <li set:html={rich(b.text)} />)}</ul>
+      <p class="pw-status">{patchlamp.status.text}</p>
       <ul class="pw-links">
         {patchlamp.links.map((l, i) => <li><a class={i === 0 ? 'pw-primary' : undefined} href={l.href} {...linkAttrs(l.href, l.text)}>{l.text}</a></li>)}
       </ul>

@@ -32,6 +32,11 @@
         "source": "legacy/index.html #patchlamp .pl-list, the second item; ~/projects/patchlamp/CLAIMS.md § Hero and how it works, rows \"Every change is saved in your site's history\" and \"Works inside a walled-off folder that holds only your things\" (both true now, read 2026-11-21)"
       }
     ],
+    "status": {
+      "text": "Patchlamp is not taking new customers",
+      "kind": "fact",
+      "source": "legacy/index.html #patchlamp .pl-price, as the live site has it since 2026-12-07 (live c7cce27: this line in place of the plan price); carried as published"
+    },
     "links": [
       {
         "text": "See Patchlamp",
@@ -44,12 +49,6 @@
         "kind": "ui",
         "href": "https://patchlamp.com/#how",
         "source": "legacy/index.html #patchlamp .pl-link (patchlamp.com's home still has id=\"how\": ~/projects/patchlamp/resources/views/patchlamp/home.blade.php, read 2026-11-21)"
-      },
-      {
-        "text": "Every price, published on purpose",
-        "kind": "ui",
-        "href": "https://patchlamp.com/pricing",
-        "source": "legacy/ai/index.html #patchlamp .pl-panel-side (the live site's own words for this link); REWRITE.md § 3, § F1 (new text types no Patchlamp price; it links to patchlamp.com/pricing)"
       }
     ],
     "picture": {

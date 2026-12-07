@@ -24,8 +24,10 @@ describe('src/content/home.json', () => {
     expect(Object.keys(site.paperwork)).toEqual(['patchlamp', 'services', 'about', 'contact']);
   });
 
-  it('links Patchlamp\'s pricing page rather than typing a price', () => {
-    expect(home.patchlamp.links.map((l) => l.href)).toContain('https://patchlamp.com/pricing');
+  // The live site since 2026-12-07 (live c7cce27): its line in place of the plan price, and no way in to buy.
+  it('says Patchlamp is not taking new customers, in the live page\'s words, and links neither its prices nor a sign-up', () => {
+    expect(home.patchlamp.status.text).toBe('Patchlamp is not taking new customers');
+    expect(home.patchlamp.links.map((l) => l.href)).toEqual(['https://patchlamp.com', 'https://patchlamp.com/#how']);
   });
 
   // BRAND.md § The position: worded once, reused as written. Where the Patchlamp checkout is on this machine,

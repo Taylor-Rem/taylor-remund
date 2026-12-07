@@ -278,7 +278,13 @@ Contradictions found in draft 2 and how each was settled:
   patchlamp.com/pricing. `/ai/`'s existing Patchlamp panel is kept as
   published if it is still true on the day of the cutover, and corrected
   from `Prices.php` if it is not. The `/ai/` service prices are not
-  touched.
+  touched. *(2026-12-07.)* The live site now says "Patchlamp is not taking
+  new customers" and has dropped its plan price, its pricing link and its
+  sign-up link (`live/main` `c7cce27`). This branch carries that across
+  word for word on `/` and `/ai/`, and the paperwork and the hatch no
+  longer link patchlamp.com/pricing. Whether the workshop's own Patchlamp
+  words (the strip's line, the page title, the hatch, the phone) should
+  change with it is Taylor's to say.
 - Nothing personal is invented. An object, hobby or detail about Taylor
   enters the world only when he names it.
 - Nothing a visitor types or does leaves their browser in release 1.
@@ -1795,7 +1801,7 @@ One command, `npm run verify`, runs everything that needs no graphics card.
 | today | at the cutover |
 |---|---|
 | **`/` hero**: "Software that runs small businesses", two product cards | Replaced by the stage and the strip. The page's first lines of HTML say who he is and that he builds and runs Patchlamp. Title and description become person-first; wording is Taylor's. |
-| **`/` Patchlamp band** (`#patchlamp`): lead, three bullets, a price line, two links, the exchange-room picture | In the world: the Patchlamp station and its hatch. In the paperwork: a `#patchlamp` section with the brand's position sentence (`Position::SENTENCE`), the three bullets if each still has its `CLAIMS.md` row, the picture, and links to patchlamp.com and patchlamp.com/pricing. No price typed. |
+| **`/` Patchlamp band** (`#patchlamp`): lead, three bullets, a price line, two links, the exchange-room picture | In the world: the Patchlamp station and its hatch. In the paperwork: a `#patchlamp` section with the brand's position sentence (`Position::SENTENCE`), the three bullets if each still has its `CLAIMS.md` row, the picture, and links to patchlamp.com and patchlamp.com/pricing. No price typed. *(2026-12-07: the live page's line "Patchlamp is not taking new customers" is carried in place of the pricing link, § 3.)* |
 | **`/` services teaser** (`#services`): two cards with prices | In the paperwork: the same two cards, text and prices read from the one file `/ai/` uses. Not in the 3D world in release 1. |
 | **`/` about** (`#about`): two paragraphs, the photograph, the résumé link | In the paperwork: the two paragraphs and the real photograph, updated only where the site's description of itself changes. Not in the 3D world until the desk arrives. |
 | **`/` contact** (`#contact`): GitHub, LinkedIn, email | The strip, the mailbox, and the paperwork's contact section. Email stays `mailto:`; there is still no form. |

@@ -16,8 +16,9 @@ import type { Package } from './ai.ts';
  *   /ai/ uses; CLAUDE.md § Content rules: prices are commitments);
  * - the contact links, from the strip's (site.json `strip.links`), so the
  *   address changes in one place.
- * No Patchlamp price is typed (REWRITE.md § 3): the section links to
- * patchlamp.com/pricing.
+ * No Patchlamp price is typed (REWRITE.md § 3). Since 2026-12-07 Patchlamp
+ * is not taking new customers: `patchlamp.status` says so in the live page's
+ * words, and the section links neither its pricing page nor a sign-up page.
  *
  * Paragraph-like texts use the inline form of src/components/paper/inline.ts.
  */
@@ -41,7 +42,7 @@ export interface Home {
    *  page. Not in site.json, and not imported by the layout: both are inputs of the bench's pictures' hash
    *  (scripts/poster.ts), and a word changed here must not make them stale. */
   og: { title: UiEntry; description: FactEntry; type: string; url: string; image: string };
-  patchlamp: { kicker: UiEntry; position: FactEntry; bullets: FactEntry[]; links: LinkEntry[]; picture: Picture };
+  patchlamp: { kicker: UiEntry; position: FactEntry; bullets: FactEntry[]; status: FactEntry; links: LinkEntry[]; picture: Picture };
   services: { eyebrow: UiEntry; intro: FactEntry; cards: ServiceCard[]; more: LinkEntry };
   about: {
     eyebrow: UiEntry;

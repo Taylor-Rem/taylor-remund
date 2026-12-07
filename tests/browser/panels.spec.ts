@@ -47,9 +47,9 @@ test.describe('the panels over the stage', { tag: ENGINES }, () => {
     const d = dialog(page);
     await expect(d).toBeVisible();
     await expect(page.getByRole('dialog', { name: H.patchlamp.title.text })).toBeVisible();
-    // its words are the paperwork's own section, and no price is typed: the pricing page is linked
+    // its words are the paperwork's own section; no price is typed and, Patchlamp not taking new customers, none is linked
     for (const part of ['real', 'shows', 'simplifies', 'facts']) await expect(d.getByRole('heading', { name: H.patchlamp[part].heading.text, exact: true })).toBeVisible();
-    await expect(d.locator('a[href="https://patchlamp.com/pricing"]')).toHaveCount(1);
+    await expect(d.locator('a[href*="/pricing"], a[href*="/start"]')).toHaveCount(0);
     await expect(d).not.toContainText('$');
     await expect(d.locator('[id]').first()).toHaveAttribute('id', /^pn-/);
     expect(await focusIn(page)).toBe(true);

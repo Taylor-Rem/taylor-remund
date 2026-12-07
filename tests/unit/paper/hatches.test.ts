@@ -6,9 +6,10 @@ import { PAPER_ONLY_CONTENT } from '../../../scripts/lib/paper-content.ts';
 import { fromRun, longDate } from '../../../scripts/test-count.ts';
 
 describe('src/content/hatches.json', () => {
-  it('types no price, and links Patchlamp’s pricing page instead', () => {
+  // Patchlamp is not taking new customers (the live site, 2026-12-07): the hatch offers no way in to buy.
+  it('types no price, and links neither Patchlamp’s pricing page nor a sign-up page', () => {
     expect(JSON.stringify(hatchesJson)).not.toMatch(/\$\d/);
-    expect(hatches.patchlamp.links.map((l) => l.href)).toContain('https://patchlamp.com/pricing');
+    expect(hatches.patchlamp.links.map((l) => l.href)).toEqual(['https://patchlamp.com', 'https://github.com/Taylor-Rem/patchlamp']);
   });
 
   it('every sentence of Patchlamp’s hatch is a fact that names where it is true', () => {

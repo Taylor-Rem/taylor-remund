@@ -84,7 +84,7 @@ const pageNav = nav.map((l) => ({ text: l.text, href: l.href, cta: l.cta === tru
       <p class="panel-kicker"><span class="lamp" aria-hidden="true"></span>{patchlamp.kicker.text}</p>
       <h3 class="panel-title" id="patchlamp-title">{patchlamp.heading.text}</h3>
       <p set:html={rich(patchlamp.body.text)} />
-      <p class="panel-price" set:html={rich(patchlamp.price.text)} />
+      <p class="panel-status">{patchlamp.status.text}</p>
       <ul class="link-list panel-links">
         {patchlamp.links.map((l) => <li><a href={l.href} class={l.primary ? 'primary' : undefined} {...linkAttrs(l.href, l.text)}>{l.text}</a></li>)}
       </ul>

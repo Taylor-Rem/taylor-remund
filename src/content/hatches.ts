@@ -13,8 +13,9 @@ import type { LinkEntry } from './resume.ts';
  * (scripts/lib/paper-content.ts) and a change to it never stales the bench's
  * pictures.
  *
- * No Patchlamp price is typed (REWRITE.md § 3): the hatch links to
- * patchlamp.com/pricing. Every Patchlamp sentence names its CLAIMS.md row.
+ * No Patchlamp price is typed (REWRITE.md § 3), and since 2026-12-07 (Patchlamp
+ * is not taking new customers) the hatch links neither its pricing page nor a
+ * sign-up page. Every Patchlamp sentence names its CLAIMS.md row.
  * Entries marked `provisional` are drafts for Taylor (P4 H1 report).
  */
 

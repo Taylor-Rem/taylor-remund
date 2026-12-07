@@ -300,14 +300,14 @@
       "source": "legacy/ai/index.html #patchlamp h3"
     },
     "body": {
-      "text": "A website you change by texting it: Patch, the operator, makes the change, checks it's live and texts you back, usually in a minute. Nothing to install, no logins. Plans from $25 a month with usage included. Every price is on patchlamp.com.",
+      "text": "A website you change by texting it: Patch, the operator, makes the change, checks it's live and texts you back, usually in a minute. Nothing to install, no logins.",
       "kind": "fact",
-      "source": "legacy/ai/index.html #patchlamp p; carried as published; re-read against ~/projects/patchlamp/CLAIMS.md and app/Support/Prices.php at the cutover (REWRITE.md § 3, § F1)"
+      "source": "legacy/ai/index.html #patchlamp p, as the live site has it since 2026-12-07 (live c7cce27: the plan price and the pointer to the prices dropped); carried as published; re-read against ~/projects/patchlamp/CLAIMS.md at the cutover (REWRITE.md § 3, § F1)"
     },
-    "price": {
-      "text": "from **$25**/mo · no setup fee · usage included",
+    "status": {
+      "text": "Patchlamp is not taking new customers",
       "kind": "fact",
-      "source": "legacy/ai/index.html #patchlamp .pl-price; carried as published; re-read against ~/projects/patchlamp/CLAIMS.md and app/Support/Prices.php at the cutover (REWRITE.md § 3, § F1)"
+      "source": "legacy/ai/index.html #patchlamp .pl-price, as the live site has it since 2026-12-07 (live c7cce27: this line in place of the plan price); carried as published"
     },
     "links": [
       {
@@ -316,18 +316,6 @@
         "href": "https://patchlamp.com",
         "source": "legacy/ai/index.html #patchlamp .pl-panel-side",
         "primary": true
-      },
-      {
-        "text": "Every price, published on purpose",
-        "kind": "ui",
-        "href": "https://patchlamp.com/pricing",
-        "source": "legacy/ai/index.html #patchlamp .pl-panel-side"
-      },
-      {
-        "text": "Start",
-        "kind": "ui",
-        "href": "https://patchlamp.com/start",
-        "source": "legacy/ai/index.html #patchlamp .pl-panel-side"
       }
     ]
   },
@@ -453,9 +441,9 @@
           "source": "legacy/ai/index.html #faq 5"
         },
         "answer": {
-          "text": "That's [Patchlamp](https://patchlamp.com), not a session: pick a plan, pay, and you're texting Patch the same day. The install and the sessions are for the rest of your business — email, documents, spreadsheets, the work that isn't the website.",
+          "text": "That's [Patchlamp](https://patchlamp.com), not a session, and Patchlamp is not taking new customers. The install and the sessions are for the rest of your business — email, documents, spreadsheets, the work that isn't the website.",
           "kind": "fact",
-          "source": "legacy/ai/index.html #faq 5"
+          "source": "legacy/ai/index.html #faq 5, as the live site has it since 2026-12-07 (live c7cce27: \"pick a plan, pay, and you're texting Patch the same day\" dropped); carried as published"
         }
       }
     ]
