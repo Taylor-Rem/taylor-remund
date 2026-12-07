@@ -38,8 +38,6 @@ export interface HouseBuild {
   things: Array<{ placement: Placement; thing: Thing; piece: Piece }>;
   /** the lamps the glowing things give */
   lamps: LampSpec[];
-  /** the pendants' cords */
-  cords: Piece | null;
   panes: PaneSpec[];
   triangles: number;
 }
@@ -179,7 +177,6 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   // ---- the things, and the lamps they give
   const things: HouseBuild['things'] = [];
   const lamps: LampSpec[] = [];
-  const cordGeoms: BufferGeometry[] = [];
   // each thing where its true size puts it (backs to walls, things on their supports' tops)
   const made = PLACEMENTS.map((pl, i) => {
     const thing = thingOf(pl.id);
@@ -198,17 +195,10 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
       const spec = GLOW[pl.id] ?? { intensity: 30, distance: 16 };
       lamps.push({ id: `${pl.id}@${pl.area}${i}`, at: lat, intensity: spec.intensity, distance: Math.max(spec.distance, thing.glow.reach), colour: 'lamp-warm', light: thing.glow.colour, day: pl.area === 'vibe' ? 0.25 : 0 });
     }
-    if (pl.hang !== undefined) cordGeoms.push(coat(member([at[0], at[1] + thing.size[1] - 0.05, at[2]], [at[0], pl.hang, at[2]], 0.05, 0.05, 0, 0.01), 'iron-bar', R, 1, 0));
-  }
-  let cords: Piece | null = null;
-  if (cordGeoms.length) {
-    const b = piece('house-cords', { ao: false });
-    b.add(part('rubber', mergeGeometries(cordGeoms)));
-    cords = b.build();
   }
 
   const triangles = [...architecture, ...glass.map((g) => g.piece), fire.logs, ...fire.flames.map((f) => f.piece), ...things.map((t) => t.piece)].reduce((n, p) => n + p.triangles, 0);
-  return { architecture, glass, fire, things, lamps, cords, panes: ps, triangles };
+  return { architecture, glass, fire, things, lamps, panes: ps, triangles };
 }
 
 /** The west door: ledged boards in the door's opening, under the loft. */
@@ -281,7 +271,6 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     obj.name = `thing:${t.placement.id}`;
     object.add(obj);
   }
-  if (build.cords) object.add(realize(build.cords, { castShadow: false }));
 
   const lights = new HouseLights({
     centre: [(HALL.x0 + BAY.x1) / 2, (F + RIDGE) / 2, RIDGE_Z],

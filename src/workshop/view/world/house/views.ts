@@ -54,12 +54,12 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    */
   relax: P([31.4, FB + 3.9, 22.2], [62, FB + 1.4, 14.5], 50, { pos: [31.6, FB + 3.8, 23.5], target: [60, FB + 1.2, 15], fov: 76 }),
   /**
-   * The painting: lying on the daybed under the roof, looking up and out through the skylight in the south slope.
+   * The painting: at the head of the daybed under the roof, looking along it and up the south slope to the skylight.
    * The rafters converge on the glass; through it the sky, and the top of the far canyon wall at its foot. By day
-   * clouds; on a clear night the stars; in a storm the rain running down the glass. A small lamp by the bed, a
-   * blanket, books: the quietest picture in the house.
+   * clouds; on a clear night the stars; in a storm the rain running down the glass. Below, the daybed with its
+   * cushion and blanket, a small lamp and books on the table at its head: the quietest picture in the house.
    */
-  loft: P([-19.5, LOFT + 2.3, 30.8], [-19.5, LOFT + 18, 41], 62, { pos: [-19.5, LOFT + 2.3, 31], target: [-19.5, LOFT + 18, 40], fov: 80 }),
+  loft: P([-16.4, LOFT + 5.0, 24.6], [-20, LOFT + 5.4, 37.5], 62, { pos: [-16.4, LOFT + 5.0, 24.2], fov: 80 }),
 };
 
 /** How far the pointer leans the camera from its pose (degrees, each way). */

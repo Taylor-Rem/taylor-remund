@@ -18,7 +18,7 @@ export interface Placement {
   /** which part of the house it furnishes */
   area: 'hall' | 'vibe' | 'relax' | 'loft';
   seed?: number;
-  /** hung from above: the house draws its cord from its top up to this height */
+  /** hung from a ceiling at this height: the thing (cord and cup included) reaches up to it, its origin below */
   hang?: number;
   /** a name another placement can stand `on` */
   key?: string;
@@ -36,27 +36,42 @@ const P = (id: ThingId, area: Placement['area'], at: V3, yaw = 0, extra: Partial
 export const SHELVES = { left: [HALL.x0 + 0.4, -22.4], right: [-16.6, -14.2], depth: 1.3, y0: F, y1: F + 8, boards: 4 } as const;
 export const shelfTop = (j: number): number => SHELVES.y0 + 0.3 + ((SHELVES.y1 - SHELVES.y0 - 0.5) * j) / SHELVES.boards + 0.06;
 
+/** The underside of the bay's lean-to rafters at this x (they run east-west every 3.1 from z 9.3: house/index.ts). */
+const bayCeiling = (x: number): number => BAY.roofIn + ((BAY.roofOut - BAY.roofIn) * (x - BAY.x0)) / (BAY.x1 - BAY.x0) - 0.81;
+const BAY_RAFTER = (k: number): number => BAY.z0 + 0.3 + 3.1 * k;
+
+/*
+ * Each view's things, chosen for it (house/views.ts has the paintings):
+ *  room  near: the loft rail; middle: the bench, then the gear by the north wall and the reading chair on its rug
+ *        facing the fire across the hall; far: the bay (its globes, the sofa, the hearth).
+ *  vibe  near: the armchair, the lamp and the laptop on the side table, the piano's end; middle: the bass on its
+ *        stand, the camera on its tripod at the round window; far: the town through the glass.
+ *  relax near: the sofa's arm with the blanket; middle: the rug, the rocking chair turned to the fire; far: the land.
+ *  loft  near: the lamp on the table at the daybed's head; middle: the daybed, its cushion and blanket, a row of
+ *        books on the floor along the wall beside it; far: the skylight between the rafters.
+ */
 export const PLACEMENTS: readonly Placement[] = [
-  // ---- the hall: under the loft, by the west door, the sport things; the reading corner by the south-east window
-  P('skis', 'hall', [0, F, 27.2], 90, { wall: HALL.x0 }),
-  P('golfBag', 'hall', [0, F, 24.4], 80, { wall: HALL.x0 }),
-  P('stool', 'hall', [HALL.x0 + 2.6, F, 37.4], 20, { key: 'hall-stool' }),
-  P('boxingGloves', 'hall', [HALL.x0 + 2.6, 0, 37.4], -30, { on: 'hall-stool' }),
-  P('pickleball', 'hall', [-15.4, shelfTop(1), HALL.z0 + 0.75], 0),
+  // ---- the hall: the gear against the north wall east of the bench, under the north-east window
+  P('skis', 'hall', [14.9, F, 0], 0, { wall: HALL.z0 + 0.1 }),
+  P('golfBag', 'hall', [16.5, F, 0], 12, { wall: HALL.z0 + 0.1 }),
+  P('stool', 'hall', [20.8, F, -3.6], 8, { key: 'hall-stool' }),
+  P('boxingGloves', 'hall', [20.6, 0, -3.95], -20, { on: 'hall-stool' }),
+  P('pickleball', 'hall', [21.0, 0, -3.2], 15, { on: 'hall-stool' }),
+  // the reading chair on its rug, turned to the fire across the hall; its lamp and table
+  P('rug', 'hall', [20.6, F, 24.2], 90, { seed: 2 }),
+  P('armchair', 'hall', [19.8, F, 24.4], 120, { seed: 5 }),
+  P('sideTable', 'hall', [22.2, F, 26.9], 0, { key: 'hall-side' }),
+  P('mug', 'hall', [22.0, 0, 26.8], 30, { on: 'hall-side' }),
+  P('floorLamp', 'hall', [17.4, F, 26.4], 0),
+  P('plantTall', 'hall', [HALL.x1 - 2.2, F, HALL.z1 - 2.2], 0),
+  P('plantBroad', 'hall', [HALL.x1 - 2.6, F, 2.2], 0),
+  // under the loft by the west door: the den (the television, a chair, the shelves with books)
   P('books', 'hall', [-24, shelfTop(2), HALL.z0 + 0.75], 0, { seed: 3 }),
   P('television', 'hall', [-19.5, F + 2.4, 0], 0, { wall: HALL.z0 + 0.05 }),
-  P('rug', 'hall', [-19.5, F, 6], 0, { seed: 2 }),
+  P('rug', 'hall', [-19.5, F, 6], 0, { seed: 12 }),
   P('armchair', 'hall', [-21.5, F, 9.6], 160),
   P('sideTable', 'hall', [-17.8, F, 9.8], 0, { key: 'hall-tv-table', seed: 11 }),
   P('gameController', 'hall', [-17.8, 0, 9.8], 170, { on: 'hall-tv-table' }),
-  P('armchair', 'hall', [19, F, 34.4], -150, { seed: 5 }),
-  P('sideTable', 'hall', [22.8, F, 36.6], 0, { key: 'hall-side' }),
-  P('mug', 'hall', [22.6, 0, 36.4], 30, { on: 'hall-side' }),
-  P('floorLamp', 'hall', [16.2, F, 37.6], 0),
-  P('plantTall', 'hall', [HALL.x1 - 2.2, F, HALL.z1 - 2.2], 0),
-  P('plantBroad', 'hall', [HALL.x1 - 2.6, F, 2.2], 0),
-  P('pendantGlobe', 'hall', [2, 12.4, 20], 0, { hang: 33 }),
-  P('pendantGlobe', 'hall', [22, 11.8, 22], 0, { hang: 33, seed: 2 }),
 
   // ---- the Vibe Corner: the loft's west gable end, under the round window
   P('piano', 'vibe', [0, LOFT, 11.8], 90, { wall: HALL.x0 }),
@@ -71,31 +86,35 @@ export const PLACEMENTS: readonly Placement[] = [
   P('mug', 'vibe', [-24.7, 0, 16.8], 0, { on: 'vibe-side', seed: 4 }),
   P('bookshelf', 'vibe', [-20.5, LOFT, 0], 0, { wall: HALL.z0, key: 'vibe-shelf' }),
   P('plantTrailing', 'vibe', [-20.5, 0, HALL.z0 + 0.7], 0, { on: 'vibe-shelf' }),
-  P('tripod', 'vibe', [-15.8, LOFT, 27.6], -120, { key: 'vibe-tripod' }),
-  P('camera', 'vibe', [-15.8, 0, 27.6], -120, { on: 'vibe-tripod' }),
+  // the camera on its tripod at the round window, aimed out at the town
+  P('tripod', 'vibe', [-23.2, LOFT, 21.8], -90, { key: 'vibe-tripod' }),
+  P('camera', 'vibe', [-23.2, 0, 21.8], -90, { on: 'vibe-tripod' }),
 
-  // ---- the loft: the daybed under the skylight, its head under the view's eye
-  P('daybed', 'loft', [-19.5, LOFT, 35], 90, { key: 'daybed' }),
-  P('blanket', 'loft', [-19.4, 0, 37], 8, { on: 'daybed', level: 0.6 }),
-  P('cushion', 'loft', [-19.5, 0, 32.6], 0, { on: 'daybed', level: 0.6 }),
-  P('sideTable', 'loft', [-15.6, LOFT, 31.4], 0, { key: 'loft-side', seed: 6 }),
-  P('tableLamp', 'loft', [-15.6, 0, 31.2], 0, { on: 'loft-side', seed: 2 }),
-  P('books', 'loft', [-15.7, 0, 31.9], 20, { on: 'loft-side', seed: 5 }),
+  // ---- the loft: the daybed under the skylight, the lamp and the books at its head
+  P('daybed', 'loft', [-19.8, LOFT, 34.8], 90, { key: 'daybed' }),
+  P('cushion', 'loft', [-19.9, 0, 32.4], 10, { on: 'daybed', level: 0.6 }),
+  P('blanket', 'loft', [-19.6, 0, 36.6], 8, { on: 'daybed', level: 0.6 }),
+  P('sideTable', 'loft', [-16.2, LOFT, 31.6], 0, { key: 'loft-side', seed: 6 }),
+  P('tableLamp', 'loft', [-16.3, 0, 31.3], 0, { on: 'loft-side', seed: 2 }),
+  P('books', 'loft', [0, LOFT, 34.6], 90, { wall: HALL.x0, seed: 5 }),
 
   // ---- the Relaxation Area: the glass bay, three steps down; the hearth in the rock at its north side
   P('rug', 'relax', [HEARTH.x - 1, FB, 19.5], 0, { seed: 8 }),
   P('sofa', 'relax', [36.6, FB, 27.2], 90, { key: 'sofa' }),
-  P('blanket', 'relax', [36.4, 0, 25.2], 80, { on: 'sofa', level: 0.42, seed: 3 }),
+  P('blanket', 'relax', [36.4, 0, 24.3], 4, { on: 'sofa', level: 0.74, seed: 3 }),
   P('cushion', 'relax', [36.6, 0, 29.8], 70, { on: 'sofa', level: 0.42, seed: 2 }),
-  P('rockingChair', 'relax', [HEARTH.x + 5.4, FB, ROCK_Z + 3.6], -140),
+  P('rockingChair', 'relax', [HEARTH.x + 4.6, FB, ROCK_Z + 5.4], -135),
   P('sideTable', 'relax', [36.4, FB, 32.2], 0, { key: 'relax-side', seed: 9 }),
   P('lantern', 'relax', [36.4, 0, 32.2], 0, { on: 'relax-side' }),
   P('mug', 'relax', [36.1, 0, 31.6], 0, { on: 'relax-side', seed: 7 }),
   P('hammock', 'relax', [42.4, FB, BAY.z1 - 2.8], 0),
   P('firewood', 'relax', [HEARTH.x - HEARTH.breast / 2 - 1.9, FB, 0], 0, { wall: ROCK_Z + 1.1 }),
   P('fireTools', 'relax', [HEARTH.x + HEARTH.breast / 2 + 0.9, FB, 0], 0, { wall: ROCK_Z + 1.1 }),
-  P('plantBroad', 'relax', [BAY.x1 - 2.2, FB, BAY.z0 + 3.4], 0, { seed: 3 }),
+  P('plantBroad', 'relax', [BAY.x1 - 1.9, FB, BAY.z0 + 2.4], 0, { seed: 3 }),
   P('plantTrailing', 'relax', [BAY.x1 - 1.6, FB, BAY.z1 - 1.6], 0, { seed: 4 }),
+  // two globes hung from the lean-to's rafters: over the rug before the fire, and between the sofa and the hammock
+  P('pendantGlobe', 'relax', [39.5, 0, BAY_RAFTER(3)], 0, { hang: bayCeiling(39.5) }),
+  P('pendantGlobe', 'relax', [41.5, 0, BAY_RAFTER(6)], 0, { hang: bayCeiling(41.5), seed: 2 }),
 ];
 
 /**
@@ -120,6 +139,7 @@ export function resolvePlacements(placements: readonly Placement[], sizeOf: (p: 
       if (!s) throw new Error(`furnish: ${p.id} is on "${p.on}", which is not placed before it`);
       y = s.at[1] + s.size[1] * (p.level ?? 1);
     }
+    if (p.hang !== undefined) y = p.hang - size[1];
     const at: V3 = [x, y, z];
     out.push(at);
     if (p.key) byKey.set(p.key, { at, size });
