@@ -1,0 +1,389 @@
+// The hour and the weather as numbers: where the sun and the moon are, what colour everything is, how far each kind of
+// weather has come in. Pure (no Three.js, no DOM), so the tests can hold it. The sky moves its state a little each
+// frame toward what the presentation asks (`SkyModel.step`): the hour within a few frames (a slider being dragged is
+// followed at once, never snapped), the weather over seconds, the water on the glass slower still.
+
+import type { Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../contract.ts';
+import { KEYS_AM, KEYS_PM, LIGHTS, WEATHER, type SkyKey } from '../palette/sky.ts';
+import { houseDir } from './space.ts';
+import { rng, type Rng } from './land/noise.ts';
+
+const RAD = Math.PI / 180;
+const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
+export const smooth = (a: number, b: number, x: number): number => {
+  const t = clamp((x - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+// ---------------------------------------------------------------- the sun and the moon
+
+/** One summer day at the canyon's latitude: the sun at its highest at 12, rising in the east-north-east a little before
+ *  five and setting in the west-north-west a little after seven, so at the default hour (18.25) it stands low in the
+ *  west-north-west, behind our own wall, with its light still on the upper mountains. */
+export const LATITUDE = 46;
+export const DECLINATION = 15;
+
+/** Where a body of a declination is at an hour angle (hours from its highest): bearing clockwise from north, elevation. */
+function bodyAt(h: number, dec: number): { az: number; el: number } {
+  const H = h * 15 * RAD, phi = LATITUDE * RAD, d = dec * RAD;
+  const sinEl = Math.sin(phi) * Math.sin(d) + Math.cos(phi) * Math.cos(d) * Math.cos(H);
+  const el = Math.asin(clamp(sinEl, -1, 1));
+  // azimuth from north, clockwise
+  const y = -Math.sin(H) * Math.cos(d);
+  const x = Math.sin(d) * Math.cos(phi) - Math.cos(d) * Math.sin(phi) * Math.cos(H);
+  let az = Math.atan2(y, x) / RAD;
+  if (az < 0) az += 360;
+  return { az, el: el / RAD };
+}
+
+export const sunAt = (hour: number): { az: number; el: number } => bodyAt(hour - 12, DECLINATION);
+
+/** The moon: a waning gibbous, rising in the east a little before eight in the evening and low over the lake for the
+ *  first hours of the night (so its path lies on the water), highest at two, setting in the west after eight. */
+export const MOON_DEC = 2;
+export const MOON_TRANSIT = 26;
+export const moonAt = (hour: number): { az: number; el: number } => {
+  let h = hour - MOON_TRANSIT;
+  while (h < -12) h += 24;
+  while (h > 12) h -= 24;
+  return bodyAt(h, MOON_DEC);
+};
+
+/** A map direction (east, north, up) for a bearing and an elevation. */
+export const mapDir = (az: number, el: number): V3 => [Math.sin(az * RAD) * Math.cos(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD)];
+
+/** The skyline round the house's middle every 15 degrees from north (measured from the map, eye 1.7 m above the floor):
+ *  the sun is behind our own wall when it is below this. The baked land replaces it with its own. */
+export const SKYLINE_15: readonly number[] = [70, 68.4, 63.8, 57.9, 49.3, 25.7, 4.7, 3.3, 5.8, 13.6, 17.5, 13.9, 6.5, 7.4, 15.1, 10.5, 6.5, 5.2, 40.1, 55.7, 63.4, 67.2, 68.8, 69.5];
+export const defaultSkyline = (az: number): number => {
+  const a = (((az % 360) + 360) % 360) / 15;
+  const i = Math.floor(a), f = a - i;
+  return SKYLINE_15[i % 24]! * (1 - f) + SKYLINE_15[(i + 1) % 24]! * f;
+};
+
+// ---------------------------------------------------------------- colours
+
+const lin = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+const hexCache = new Map<string, Rgb>();
+/** sRGB hex to linear RGB. */
+export function linHex(hex: string): Rgb {
+  let v = hexCache.get(hex);
+  if (!v) {
+    const n = parseInt(hex.slice(1, 7), 16);
+    v = [lin(((n >> 16) & 255) / 255), lin(((n >> 8) & 255) / 255), lin((n & 255) / 255)];
+    hexCache.set(hex, v);
+  }
+  return v;
+}
+export const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+type KeyColours = { [K in Exclude<keyof SkyKey, 'el'>]: Rgb };
+const COLOUR_NAMES = Object.keys(KEYS_PM[0]!).filter((k) => k !== 'el') as Array<Exclude<keyof SkyKey, 'el'>>;
+
+function keyMix(keys: readonly SkyKey[], el: number): KeyColours {
+  // keys run from high to low elevation (evening) or low to high (morning): find the two either side
+  const sorted = [...keys].sort((a, b) => a.el - b.el);
+  let lo = sorted[0]!, hi = sorted[sorted.length - 1]!;
+  if (el <= lo.el) hi = lo;
+  else if (el >= hi.el) lo = hi;
+  else
+    for (let i = 0; i < sorted.length - 1; i++)
+      if (el >= sorted[i]!.el && el <= sorted[i + 1]!.el) {
+        lo = sorted[i]!;
+        hi = sorted[i + 1]!;
+        break;
+      }
+  const t = hi.el === lo.el ? 0 : smooth(0, 1, (el - lo.el) / (hi.el - lo.el));
+  const out = {} as KeyColours;
+  for (const k of COLOUR_NAMES) out[k] = mixRgb(linHex(lo[k]), linHex(hi[k]), t);
+  return out;
+}
+
+/** The hour's colours: the morning's keys before noon, the evening's after, the two the same at noon and midnight. */
+export function coloursAt(hour: number): KeyColours {
+  const { el } = sunAt(hour);
+  const h = ((hour % 24) + 24) % 24;
+  const pm = keyMix(KEYS_PM, el), am = keyMix(KEYS_AM, el);
+  // blend across noon and midnight so neither is a seam
+  const k = h < 12 ? smooth(10.5, 12, h) * 0.5 + (1 - smooth(0, 1.5, h)) * 0.5 : 1 - smooth(22.5, 24, h) * 0.5 - (1 - smooth(12, 13.5, h)) * 0.5;
+  const out = {} as KeyColours;
+  for (const n of COLOUR_NAMES) out[n] = mixRgb(am[n], pm[n], clamp(k));
+  return out;
+}
+
+// ---------------------------------------------------------------- the weather
+
+export interface WeatherMix {
+  cloud: number;
+  rain: number;
+  snow: number;
+  fog: number;
+  wind: number;
+  storm: number;
+}
+
+export const WEATHER_TARGETS: Record<Weather, WeatherMix> = {
+  clear: { cloud: 0.14, rain: 0, snow: 0, fog: 0, wind: 0.2, storm: 0 },
+  cloudy: { cloud: 0.78, rain: 0, snow: 0, fog: 0.05, wind: 0.45, storm: 0 },
+  rain: { cloud: 0.96, rain: 0.75, snow: 0, fog: 0.18, wind: 0.5, storm: 0 },
+  storm: { cloud: 1, rain: 1, snow: 0, fog: 0.12, wind: 0.95, storm: 1 },
+  fog: { cloud: 0.55, rain: 0, snow: 0, fog: 1, wind: 0.05, storm: 0 },
+  snow: { cloud: 0.95, rain: 0, snow: 1, fog: 0.28, wind: 0.3, storm: 0 },
+};
+
+/** Seconds for each kind of weather to come most of the way in (a time constant). */
+export const EASE = { hour: 0.12, weather: 5, wetUp: 10, wetDown: 45, snowUp: 25, snowDown: 70 } as const;
+
+// ---------------------------------------------------------------- the look: everything the shaders need
+
+export interface Look extends KeyColours {
+  hour: number;
+  sunAz: number;
+  sunEl: number;
+  moonAz: number;
+  moonEl: number;
+  /** map directions (east, north, up) */
+  sunMap: V3;
+  moonMap: V3;
+  /** the sun's light on the land, 0..1 (cloud takes it), and whether the disc shows */
+  sunK: number;
+  moonK: number;
+  ambK: number;
+  /** the height (m) above which the land is in the sun, and how much the edge wanders */
+  litLine: number;
+  litEdge: number;
+  /** 0 a day sky .. 1 a twilight sky (the afterglow, the belt) */
+  twilight: number;
+  /** the sky's gradient stops (degrees) */
+  stops: [number, number];
+  stars: number;
+  mist: number;
+  overcast: number;
+  weather: WeatherMix;
+  wet: number;
+  snowCover: number;
+  dark: number;
+  flash: number;
+  boltAz: number;
+  fogCol: Rgb;
+  overZenith: Rgb;
+  overLow: Rgb;
+  overCloud: Rgb;
+  overCloudDark: Rgb;
+  rainCol: Rgb;
+  snowCol: Rgb;
+  flashCol: Rgb;
+  sunDisc: Rgb;
+  moonCol: Rgb;
+  moonDark: Rgb;
+  starCol: Rgb;
+  windowCol: Rgb;
+  windowCore: Rgb;
+}
+
+/** How dark it is for someone indoors from the sun alone (0 day .. 1 night). */
+export const darkOfSun = (el: number): number => 1 - smooth(-8, 16, el);
+
+/** The height of the sun's edge on the land: the shadow of the canyon's walls climbs as the sun goes down, and the
+ *  last light lingers on the highest ranges. */
+export function litLineAt(el: number): number {
+  if (el >= 0) return 3000 - 3000 * Math.tan(Math.min(el, 60) * RAD);
+  return 3000 + -el * 520;
+}
+
+export interface ModelOptions {
+  reducedMotion: boolean;
+  /** the skyline's elevation (degrees) at a bearing, seen from the house */
+  skyline?: (az: number) => number;
+  seed?: number;
+}
+
+/** The sky's running state. `set` says where to go; `step` moves toward it and returns this frame's state and look. */
+export class SkyModel {
+  private target: Presentation;
+  private hour: number;
+  private w: WeatherMix;
+  private wet = 0;
+  private snowCover = 0;
+  private flashT = -1;
+  private nextStrike = 6;
+  private boltAz = 120;
+  private readonly r: Rng;
+  private readonly reduced: boolean;
+  skyline: (az: number) => number;
+
+  constructor(initial: Presentation, o: ModelOptions) {
+    this.target = { ...initial };
+    this.hour = initial.hour;
+    this.w = { ...WEATHER_TARGETS[initial.weather] };
+    this.wet = this.w.rain > 0 ? 0.8 : 0;
+    this.snowCover = this.w.snow > 0 ? 0.9 : 0;
+    this.reduced = o.reducedMotion;
+    this.skyline = o.skyline ?? defaultSkyline;
+    this.r = rng(o.seed ?? 9);
+  }
+
+  set(p: Presentation): void {
+    this.target = { hour: ((p.hour % 24) + 24) % 24, weather: p.weather };
+  }
+
+  /** Jump to the target at once (a page opening on an address). */
+  settle(): void {
+    this.hour = this.target.hour;
+    this.w = { ...WEATHER_TARGETS[this.target.weather] };
+    this.wet = this.w.rain > 0 ? 0.8 : 0;
+    this.snowCover = this.w.snow > 0 ? 0.9 : 0;
+  }
+
+  get presentation(): Presentation {
+    return { ...this.target };
+  }
+
+  step(dt: number): { state: SkyState; look: Look } {
+    dt = Math.max(0, Math.min(dt, 0.5));
+    // the hour: the short way round the clock
+    let dh = this.target.hour - this.hour;
+    if (dh > 12) dh -= 24;
+    if (dh < -12) dh += 24;
+    this.hour = (((this.hour + dh * (1 - Math.exp(-dt / EASE.hour))) % 24) + 24) % 24;
+    if (Math.abs(dh) < 1e-4) this.hour = this.target.hour;
+    const tw = WEATHER_TARGETS[this.target.weather];
+    const kw = 1 - Math.exp(-dt / EASE.weather);
+    for (const k of Object.keys(tw) as Array<keyof WeatherMix>) this.w[k] += (tw[k] - this.w[k]) * kw;
+    const rainNow = this.w.rain;
+    this.wet += (rainNow - this.wet) * (1 - Math.exp(-dt / (rainNow > this.wet ? EASE.wetUp : EASE.wetDown)));
+    this.snowCover += (this.w.snow - this.snowCover) * (1 - Math.exp(-dt / (this.w.snow > this.snowCover ? EASE.snowUp : EASE.snowDown)));
+    const flash = this.lightning(dt);
+    return compose(this.hour, this.w, this.wet, this.snowCover, flash, this.boltAz, this.skyline);
+  }
+
+  /** Lightning in a storm: a slow rise, one or two beats, a slow fall; seconds between; none under reduced motion. */
+  private lightning(dt: number): number {
+    if (this.reduced) return 0;
+    if (this.flashT >= 0) {
+      this.flashT += dt;
+      if (this.flashT > FLASH_LEN) this.flashT = -1;
+    } else if (this.w.storm > 0.6) {
+      this.nextStrike -= dt;
+      if (this.nextStrike <= 0) {
+        this.flashT = 0;
+        this.nextStrike = 7 + this.r() * 16;
+        this.boltAz = 60 + this.r() * 150;
+      }
+    }
+    return this.flashT < 0 ? 0 : flashCurve(this.flashT) * Math.min(1, this.w.storm * 1.2);
+  }
+}
+
+export const FLASH_LEN = 1.5;
+/** The flash's shape over its second and a half: never a strobe. */
+export function flashCurve(t: number): number {
+  if (t < 0 || t > FLASH_LEN) return 0;
+  const beat1 = smooth(0, 0.14, t) * (1 - smooth(0.16, 0.34, t) * 0.55);
+  const beat2 = smooth(0.32, 0.46, t) * 0.25;
+  return clamp(beat1 + beat2) * (1 - smooth(0.5, FLASH_LEN, t));
+}
+
+/** The whole state for an hour, a weather mix and the water and snow lying. */
+export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, flash: number, boltAz: number, skyline: (az: number) => number): { state: SkyState; look: Look } {
+  const sun = sunAt(hour), moon = moonAt(hour);
+  const cols = coloursAt(hour);
+  const overcast = smooth(0.45, 0.95, w.cloud);
+  const day = smooth(-10, 8, sun.el);
+  // the sun as the rooms feel it: above our own skyline (a degree of penumbra), through the cloud
+  const sky = skyline(sun.az);
+  const showing = smooth(sky - 0.6, sky + 0.6, sun.el) * smooth(-0.8, 0.6, sun.el);
+  const through = (1 - 0.92 * overcast) * (1 - 0.85 * w.fog) * (1 - 0.6 * w.storm);
+  const sunStrength = showing * through * (0.55 + 0.45 * smooth(0, 25, sun.el));
+  // the land's own sun: the far land is lit while the house is in our wall's shadow
+  const sunK = smooth(-6, 1, sun.el) * through;
+  const moonUp = smooth(-1, 4, moon.el);
+  const moonK = moonUp * (1 - day) * (1 - 0.9 * overcast) * (1 - 0.8 * w.fog);
+  const mSky = skyline(moon.az);
+  const moonShowing = smooth(mSky - 0.6, mSky + 0.6, moon.el);
+
+  const fogCol = mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day);
+  const overStorm = w.storm;
+  const overZenith = mixRgb(mixRgb(linHex(WEATHER.overcastNight.zenith), linHex(WEATHER.overcastDay.zenith), day), mixRgb(linHex(WEATHER.stormNight.zenith), linHex(WEATHER.stormDay.zenith), day), overStorm);
+  const overLow = mixRgb(mixRgb(linHex(WEATHER.overcastNight.low), linHex(WEATHER.overcastDay.low), day), mixRgb(linHex(WEATHER.stormNight.low), linHex(WEATHER.stormDay.low), day), overStorm);
+  const overCloud = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloud), linHex(WEATHER.overcastDay.cloud), day), mixRgb(linHex(WEATHER.stormNight.cloud), linHex(WEATHER.stormDay.cloud), day), overStorm);
+  const overCloudDark = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloudDark), linHex(WEATHER.overcastDay.cloudDark), day), mixRgb(linHex(WEATHER.stormNight.cloudDark), linHex(WEATHER.stormDay.cloudDark), day), overStorm);
+  // snow's sky is paler than rain's
+  const snowSky = mixRgb(linHex(WEATHER.snowSkyNight), linHex(WEATHER.snowSkyDay), day);
+
+  const darkSun = darkOfSun(sun.el);
+  const dark = clamp(1 - (1 - darkSun) * (1 - 0.62 * w.storm) * (1 - 0.28 * overcast) * (1 - 0.18 * w.rain) * (1 - 0.15 * w.fog) * (1 - 0.18 * w.snow));
+
+  const twilight = smooth(14, 4, sun.el) * (1 - smooth(-10, -16, sun.el)) * (1 - overcast * 0.8);
+  const stops: [number, number] = [4 + 2 * smooth(8, -2, sun.el), 13 + 9 * smooth(8, -2, sun.el)];
+  const ambK = 0.32 + 0.68 * smooth(-14, 20, sun.el);
+  const mist = (0.35 + 0.45 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + w.fog * 0.6;
+
+  const look: Look = {
+    ...cols,
+    low: mixRgb(mixRgb(cols.low, overLow, overcast), snowSky, w.snow * overcast * 0.6),
+    mid: mixRgb(mixRgb(cols.mid, overLow, overcast), snowSky, w.snow * overcast * 0.6),
+    high: mixRgb(mixRgb(cols.high, overZenith, overcast), snowSky, w.snow * overcast * 0.5),
+    zenith: mixRgb(mixRgb(cols.zenith, overZenith, overcast), snowSky, w.snow * overcast * 0.4),
+    haze: mixRgb(cols.haze, mixRgb(overLow, fogCol, 0.5), Math.max(overcast * 0.7, w.fog)),
+    amb: mixRgb(cols.amb, mixRgb(overLow, cols.amb, 0.5), overcast * 0.6),
+    hour,
+    sunAz: sun.az,
+    sunEl: sun.el,
+    moonAz: moon.az,
+    moonEl: moon.el,
+    sunMap: mapDir(sun.az, sun.el),
+    moonMap: mapDir(moon.az, moon.el),
+    sunK,
+    moonK,
+    ambK: ambK * (1 - 0.3 * w.storm),
+    litLine: litLineAt(sun.el),
+    litEdge: 150,
+    twilight,
+    stops,
+    stars: smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog),
+    mist,
+    overcast,
+    weather: { ...w },
+    wet,
+    snowCover,
+    dark,
+    flash,
+    boltAz,
+    fogCol,
+    overZenith,
+    overLow,
+    overCloud,
+    overCloudDark,
+    rainCol: linHex(WEATHER.rain),
+    snowCol: linHex(WEATHER.snowflake),
+    flashCol: linHex(WEATHER.lightning),
+    sunDisc: linHex(LIGHTS.sunDisc),
+    moonCol: linHex(LIGHTS.moon),
+    moonDark: linHex(LIGHTS.moonDark),
+    starCol: linHex(LIGHTS.star),
+    windowCol: linHex(LIGHTS.window),
+    windowCore: linHex(LIGHTS.windowCore),
+  };
+
+  const light = (az: number, el: number, colour: Rgb, strength: number): SkyLight => ({ dir: houseDir(az, el), colour, strength });
+  const state: SkyState = {
+    hour,
+    sun: light(sun.az, sun.el, cols.sun, sunStrength),
+    moon: light(moon.az, moon.el, linHex(LIGHTS.moonLight), moonK * moonShowing * 0.35),
+    ambient: {
+      sky: mixRgb(mixRgb(cols.high, cols.amb, 0.5), overLow, overcast * 0.7),
+      ground: mixRgb(cols.shadowCool, cols.nearWarm, 0.5),
+      strength: (0.06 + 0.94 * smooth(-12, 25, sun.el)) * (1 - 0.35 * w.storm) * (1 - 0.15 * overcast),
+    },
+    dark,
+    cloud: w.cloud,
+    rain: w.rain,
+    snow: w.snow,
+    fog: w.fog,
+    wind: w.wind,
+    wet,
+    flash,
+  };
+  return { state, look };
+}
