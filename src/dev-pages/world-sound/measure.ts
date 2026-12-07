@@ -57,24 +57,30 @@ const banded = (b: Float32Array, lo: number, hi: number): Float32Array => {
 };
 const bandLoud = (L: Float32Array, R: Float32Array, lo: number, hi: number): number => both(banded(L, lo, hi), banded(R, lo, hi));
 
-/** A measured line: a name, the value, and the least it may be. */
+/** A measured line: a name, the value, and the least or the most it may be. */
 export interface Line {
   id: string;
   value: number;
-  atLeast: number;
+  atLeast?: number;
+  atMost?: number;
 }
+export const lineHolds = (l: Line): boolean => (l.atLeast === undefined || l.value >= l.atLeast) && (l.atMost === undefined || l.value <= l.atMost);
+
+/** The storm by the hearth is measured again on these seeds over this long: its loudest 100 ms grows with listening. */
+const STORM_SEEDS = [1, 2, 3];
+const STORM_SECONDS = 20;
 
 /** One state through the real graph, offline: ten seconds, stepped as a page steps it; `solo` keeps only those sources. */
-async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[]): Promise<[Float32Array, Float32Array]> {
-  const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: SR * SECONDS, sampleRate: SR });
-  const engine = new Engine(ctx, rendered, scene, solo ? { seed: 1, solo } : { seed: 1 });
+async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS): Promise<[Float32Array, Float32Array]> {
+  const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: SR * seconds, sampleRate: SR });
+  const engine = new Engine(ctx, rendered, scene, solo ? { seed, solo } : { seed });
   const p = PLACES[m.place];
   const facing = facingOf(p);
   const base = { ...WEATHER_SKY[m.weather], dark: m.dark };
   engine.settle(base, p.pos, facing);
   engine.setAudible(true, 0, 0.001);
   const dt = 1 / 60;
-  for (let i = 0; i * dt < SECONDS; i++) {
+  for (let i = 0; i * dt < seconds; i++) {
     const t = i * dt;
     engine.step(dt, { ...base, flash: m.strike ? strikeFlash(t - 0.5) : 0 }, p.pos, facing, t);
   }
@@ -188,17 +194,23 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
   const [wL, wR] = await renderState(rendered, scene, loft, ['glass']);
   const [dL, dR] = await renderState(rendered, scene, loft, ['drop']);
   lines.push({ id: 'rain under the skylight: wash less drops (dB)', value: both(wL, wR) - both(dL, dR), atLeast: 0 });
+  for (const seed of STORM_SEEDS) {
+    status.textContent = `measuring the storm, seed ${seed}…`;
+    const [sL, sR] = await renderState(rendered, scene, storm, undefined, seed, STORM_SECONDS);
+    lines.push({ id: `storm by the hearth, seed ${seed}, ${STORM_SECONDS} s: loudness`, value: both(sL, sR), atMost: REF_LOUDNESS - 6 });
+    lines.push({ id: `storm by the hearth, seed ${seed}, ${STORM_SECONDS} s: peak dBFS`, value: db(Math.max(peakOf(sL), peakOf(sR))), atMost: -12 });
+  }
   const lt = document.createElement('table');
   lt.className = 'm';
-  lt.innerHTML = '<tr><th>line</th><th>measured</th><th>at least</th></tr>';
+  lt.innerHTML = '<tr><th>line</th><th>measured</th><th>the line</th></tr>';
   for (const l of lines) {
     const tr = document.createElement('tr');
-    for (const c of [l.id, l.value.toFixed(1), l.atLeast.toFixed(1)]) {
+    for (const c of [l.id, l.value.toFixed(1), l.atLeast !== undefined ? `at least ${l.atLeast.toFixed(1)}` : `at most ${l.atMost!.toFixed(1)}`]) {
       const td = document.createElement('td');
       td.textContent = c;
       tr.append(td);
     }
-    if (l.value < l.atLeast) tr.children[1]!.className = 'bad';
+    if (!lineHolds(l)) tr.children[1]!.className = 'bad';
     lt.append(tr);
   }
   table.after(lt);

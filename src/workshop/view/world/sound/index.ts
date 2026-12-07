@@ -37,7 +37,7 @@ export function benchMuted(): boolean {
 export interface WorldSoundDev extends WorldSound {
   /** null until the first switch-on has rendered */
   meter(): Meter | null;
-  /** 'off', 'starting', 'on', 'muted', 'hidden' */
+  /** 'off', 'starting', 'on', 'muted', 'hidden', or 'unavailable' (switched on and could not start: off again) */
   readonly status: string;
   /** the context, once made (the measuring page renders its own offline) */
   readonly context: AudioContext | null;
@@ -83,6 +83,8 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
   let ctx: AudioContext | null = null;
   let engine: Engine | null = null;
   let starting = false;
+  /** the last start failed (the switch shows it until the next try) */
+  let failed = false;
   let muted = benchMuted();
   let pollT = 0;
   let sleepTimer: ReturnType<typeof setTimeout> | null = null;
@@ -127,13 +129,32 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
   const startup: Startup = { gesture: 0, engine: 0, rendered: 'worker', render: 0 };
   const clock = (): number => globalThis.performance?.now() ?? 0;
 
+  /** The sound could not start (no audio here, or the rendering failed): the switch goes back to off and says so. */
+  const fail = (): void => {
+    failed = true;
+    on = false;
+    starting = false;
+    const c = ctx;
+    ctx = null;
+    engine = null;
+    if (c) void c.close().catch(() => {});
+  };
+
   const start = (): void => {
     // inside the gesture: the context is made and resumed here; the rendering runs off the page's thread
     const t0 = clock();
-    ctx = new AudioContext({ latencyHint: 'playback' });
-    void ctx.resume().catch(() => {});
+    let c: AudioContext;
+    try {
+      c = new AudioContext({ latencyHint: 'playback' });
+    } catch {
+      // no Web Audio, or the browser refused a context: never thrown at the page
+      fail();
+      return;
+    }
+    ctx = c;
+    failed = false;
+    void c.resume().catch(() => {});
     starting = true;
-    const c = ctx;
     startup.gesture = clock() - t0;
     const t1 = clock();
     void renderOffThread(c.sampleRate)
@@ -145,11 +166,15 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
       .then((rendered) => {
         startup.render = clock() - t1;
         starting = false;
-        if (disposed) return;
+        if (disposed || ctx !== c) return;
         const t2 = clock();
         engine = new Engine(c, rendered, scene);
         startup.engine = clock() - t2;
         apply();
+      })
+      .catch(() => {
+        // the rendering failed on this thread too, or the graph could not be built
+        if (!disposed && ctx === c) fail();
       });
   };
 
@@ -164,7 +189,8 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
     },
     startup,
     get status() {
-      if (!on) return 'off';
+      if (disposed) return 'off';
+      if (!on) return failed ? 'unavailable' : 'off';
       if (!engine) return 'starting';
       if (muted) return 'muted';
       if (hidden()) return 'hidden';

@@ -9,7 +9,8 @@
 // Exits 1 if a state breaks a line: a peak above -12 dBFS, a loudest 100 ms above the bench's reference minus 6
 // (-36), more than 4 dB of it lost to a 200 Hz high-pass (a laptop's speakers), DC above 1e-3, or more than 0.1 % of
 // the energy above 8 kHz; or if a line measured from parts of a mix falls short (the crackle 6 dB over the rain by the
-// hearth in a storm; the wash over the drops under the skylight).
+// hearth in a storm; the wash over the drops under the skylight; the storm under the loudness and peak lines on three
+// seeds over twenty seconds).
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -40,8 +41,8 @@ try {
     if (m.type() === 'error') console.error('page:', m.text());
   });
   await page.goto(url);
-  await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 180_000 });
-  const measured = await page.evaluate(() => (window as unknown as { __measure: { states: StateNumbers[]; lines: { id: string; value: number; atLeast: number }[] } }).__measure);
+  await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 300_000 });
+  const measured = await page.evaluate(() => (window as unknown as { __measure: { states: StateNumbers[]; lines: { id: string; value: number; atLeast?: number; atMost?: number }[] } }).__measure);
   const numbers = measured.states;
   writeFileSync(join(out, 'levels.json'), JSON.stringify(measured, null, 2));
   await page.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
@@ -62,9 +63,9 @@ try {
     );
   }
   for (const l of measured.lines) {
-    const ok = l.value >= l.atLeast;
+    const ok = (l.atLeast === undefined || l.value >= l.atLeast) && (l.atMost === undefined || l.value <= l.atMost);
     if (!ok) failed = true;
-    console.log(`${l.id}: ${l.value.toFixed(1)} (at least ${l.atLeast})${ok ? '' : '   FAIL'}`);
+    console.log(`${l.id}: ${l.value.toFixed(1)} (${l.atLeast !== undefined ? `at least ${l.atLeast}` : `at most ${l.atMost}`})${ok ? '' : '   FAIL'}`);
   }
   console.log(`pictures in ${out}/`);
 } finally {

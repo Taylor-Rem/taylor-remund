@@ -16,6 +16,8 @@ import { MEASURED, WEATHER_SKY, strikeFlash } from '../../../../src/dev-pages/wo
 import { loudness2, loudnessBand, loudnessSmall, mixdown } from './mixdown.ts';
 
 const SR = 48000;
+/** the seeds the storm is measured on (as the browser check: tests/unit/world/sound/spectrograms.ts) */
+const STORM_SEEDS = [1, 2, 3];
 const scene = { panes: PANES, hearth: HEARTH };
 const heardAt = (v: keyof typeof PLACES) => hear(scene, PLACES[v].pos, facingOf(PLACES[v]));
 const night = { rain: 0, snow: 0, wind: 0, wet: 0, dark: 1 };
@@ -314,6 +316,16 @@ describe('six states, mixed and measured (the plan\'s lines)', () => {
     const crackle = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['crackle'] });
     const rain = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['glass', 'wall', 'drop'] });
     expect(loudnessBand(crackle.L, crackle.R, SR, 1500, 5000) - loudnessBand(rain.L, rain.R, SR, 1500, 5000)).toBeGreaterThanOrEqual(6);
+  });
+  test('the storm by the hearth stays under the line on three seeds over twenty seconds (the loudest 100 ms grows with listening)', () => {
+    const m = MEASURED.find((x) => x.id === 'storm-night-relax')!;
+    const p = PLACES[m.place];
+    const sky = { ...WEATHER_SKY[m.weather], dark: m.dark, flash: 0 };
+    for (const seed of STORM_SEEDS) {
+      const mix = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 20, (t) => strikeFlash(t - 0.5), { seed });
+      expect(loudness2(mix.L, mix.R, SR), `seed ${seed}`).toBeLessThanOrEqual(REF_LOUDNESS - 6);
+      expect(gainToDb(Math.max(peakOf(mix.L), peakOf(mix.R))), `seed ${seed}: peak`).toBeLessThan(-12);
+    }
   });
   test('under the skylight in rain the glass\'s wash carries the loudness, the drops on it quieter', () => {
     const m = MEASURED.find((x) => x.id === 'rain-night-loft')!;

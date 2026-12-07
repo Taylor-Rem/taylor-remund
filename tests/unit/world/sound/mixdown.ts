@@ -1,11 +1,12 @@
 // The world's sound mixed in Node, for measuring (plan WD4): the beds at the levels `targets` gives a state, panned as
 // a StereoPannerNode pans a mono source, the grains where the streams put them and spread as the engine spreads them,
 // the snow's hush as a low-pass on what is outside. It is a close model of the graph (engine.ts), not the graph itself:
-// the wind's moving band is held at its middle and its gusts at their mean. The browser's offline render of the real
-// graph is the page's `?measure=1` (tests/unit/world/sound/spectrograms.ts).
+// the wind's moving band is held at its middle and its gusts at their mean. Every fixed number of the graph comes from
+// engine.ts's `GRAPH` (and its ceiling), never copied here. The browser's offline render of the real graph is the
+// page's `?measure=1` (tests/unit/world/sound/spectrograms.ts): run it after any change to the graph.
 import { biquad, dbToGain, seedOf, softCeiling, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
 import { hear, targets, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
-import { GRAIN_SPREAD, type Rendered, type SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
+import { CEILING_DB, GRAIN_SPREAD, GRAPH, KNEE_DB, type Rendered, type SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { Crackle, Stream, Thunder } from '../../../../src/workshop/view/world/sound/schedule.ts';
 import { VARIANTS } from '../../../../src/workshop/view/world/sound/render.ts';
 import { loudnessOf } from '../../../../src/workshop/audio/measure.ts';
@@ -61,23 +62,26 @@ export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSk
   const oL = new Float32Array(n), oR = new Float32Array(n);
   const L = new Float32Array(n), R = new Float32Array(n);
   const tg = targets(sky, hear(scene, listener, facing));
-  addLoop(oL, oR, r.beds.glass, tg.glass * on('glass'), tg.pan.glass, 0.11);
-  addLoop(oL, null, r.beds.wallL, tg.wall * on('wall'), 0, 0.37);
-  addLoop(oR, null, r.beds.wallR, tg.wall * on('wall'), 0, 0.73);
+  const at = GRAPH.offsets;
+  addLoop(oL, oR, r.beds.glass, tg.glass * on('glass'), tg.pan.glass, at.glass);
+  addLoop(oL, null, r.beds.wallL, tg.wall * on('wall'), 0, at.wallL);
+  addLoop(oR, null, r.beds.wallR, tg.wall * on('wall'), 0, at.wallR);
   if (tg.wind > 0 && on('wind')) {
     const band = new Float32Array(n), low = new Float32Array(n);
-    addLoop(band, null, r.beds.wind, 1, 0, 0.53);
+    addLoop(band, null, r.beds.wind, 1, 0, at.wind);
     low.set(band);
-    biquad(band, sr, 'bandpass', 200 + 600 * 0.5 ** 1.3, 1.6);
-    biquad(low, sr, 'lowpass', 200);
+    // the gusts at their mean
+    biquad(band, sr, 'bandpass', GRAPH.windBandHz(0.5), GRAPH.windBand.q);
+    biquad(low, sr, 'lowpass', GRAPH.windLowHz, GRAPH.windLowQ);
+    const gBand = tg.wind * GRAPH.windGain(0.5), gLow = tg.wind * TUNING.windLow * GRAPH.windLowGain(0.5);
     const [gl, gr] = panLR(0);
     for (let i = 0; i < n; i++) {
-      const s = band[i]! * tg.wind * 0.75 + low[i]! * tg.wind * TUNING.windLow * 0.75;
+      const s = band[i]! * gBand + low[i]! * gLow;
       oL[i]! += s * gl;
       oR[i]! += s * gr;
     }
   }
-  addLoop(L, R, r.beds.breath, tg.breath * on('breath'), tg.pan.fire, 0.29);
+  addLoop(L, R, r.beds.breath, tg.breath * on('breath'), tg.pan.fire, at.breath);
   // the grains, in 60 steps a second as a page would step
   const crackle = new Crackle(seedOf(`crackle.${seed}`));
   const drops = new Stream(seedOf(`drops.${seed}`));
@@ -106,9 +110,9 @@ export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSk
       addOne(oL, oR, r.grains.thunder[roll.variant]!, s0 + Math.round(roll.at * sr), tg.thunder * roll.strength * on('thunder'), roll.pan);
     }
   }
-  biquad(oL, sr, 'lowpass', tg.hushHz, 0.5);
-  biquad(oR, sr, 'lowpass', tg.hushHz, 0.5);
-  const knee = dbToGain(-15), ceil = dbToGain(-12);
+  biquad(oL, sr, 'lowpass', tg.hushHz, GRAPH.hushQ);
+  biquad(oR, sr, 'lowpass', tg.hushHz, GRAPH.hushQ);
+  const knee = dbToGain(KNEE_DB), ceil = dbToGain(CEILING_DB);
   const mono = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     L[i] = softCeiling(L[i]! + oL[i]!, knee, ceil);

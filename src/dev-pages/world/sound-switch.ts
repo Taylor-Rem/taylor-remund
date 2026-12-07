@@ -50,8 +50,10 @@ export function mountSoundSwitch(host: HTMLElement, sound: Pick<WorldSound, 'on'
   button.addEventListener('click', toggle);
   const onKey = (e: KeyboardEvent): void => {
     if (!opts.key || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-    const t = e.target as HTMLElement | null;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+    if (e.defaultPrevented) return;
+    // never while typing (as the bench's own keys: shell/boot.ts `editable`)
+    const t = e.target;
+    if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
     if (e.key.toLowerCase() === opts.key.toLowerCase()) toggle();
   };
   doc.addEventListener('keydown', onKey);

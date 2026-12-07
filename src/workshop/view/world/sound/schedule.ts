@@ -96,6 +96,14 @@ export class Thunder {
     this.rnd = seeded(seed);
     this.variants = variants;
   }
+  /** Let go of every roll still waiting (after a silence, when the strike that made it was long ago). */
+  forget(): void {
+    this.pending = [];
+  }
+  /** rolls waiting */
+  get waiting(): number {
+    return this.pending.length;
+  }
   step(dt: number, flash: number): Roll[] {
     const out: Roll[] = [];
     if (!(dt > 0)) return out;

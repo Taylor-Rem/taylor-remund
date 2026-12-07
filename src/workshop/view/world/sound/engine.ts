@@ -2,11 +2,23 @@
  * The world's sound: the graph (plan WD4). Web Audio used directly, on any `BaseAudioContext`, so the page's live
  * context and an `OfflineAudioContext` (the measuring) run the very same code:
  *
- *   glass bed  → gain → pan ─┐
- *   wall L+R   → merge → gain ┤
- *   wind bed   → low-pass → gain ┤
- *   fire breath → gain → pan ┤→ bus → hush (low-pass) → master (on, off, mute) → ceiling → out
- *   grains: crackle, drop, drip, thunder → gain → pan ┘
+ *   glass bed   → gain → pan ──────────────┐
+ *   wall L+R    → merge → gain ────────────┤
+ *   wind bed    → band-pass (moves) → gain ┤
+ *               → low-pass → gain ─────────┤→ outside → hush (low-pass) ┐
+ *   grains: drop, drip, thunder → gain → pan ┘                          ├→ bus → master (on, off, mute) → ceiling → out
+ *   fire breath → gain → pan, crackle grains → gain → pan → room ───────┘
+ *
+ * AFTER ANY CHANGE TO THE GRAPH, run the browser check: nothing in `npm run verify` hears the graph itself. The unit
+ * tests measure a model of it in Node (tests/unit/world/sound/mixdown.ts), which takes its numbers from `GRAPH` below;
+ * only the browser renders the real nodes. With a development server running (`npm run dev -- --port 4330 --ignore-lock`):
+ *
+ *   node tests/unit/world/sound/spectrograms.ts "http://localhost:4330/dev/world-sound/?measure=1" shots/wd/sound
+ *
+ * (on Taylor's machine through shots/p2/lead/browser-run.sh, one browser job at a time). It fails on any line broken.
+ *
+ * A trap: a low-pass or high-pass BiquadFilterNode reads its `Q` in decibels, not as the linear Q of the usual formulas
+ * (a band-pass's is linear). `qDb` turns one into the other; `GRAPH` keeps the linear values the Node model uses.
  *
  * `step` is called once a frame with `now` (the context's time, or the offline render's): it eases every level over
  * `dt` (nothing follows the frame rate), sets the nodes, and starts the grains that fall in this step a little ahead
@@ -24,7 +36,32 @@ const AHEAD = 0.06;
 const MAX_GRAINS = 64;
 /** The ceiling: straight to -15 dBFS, never past -12. */
 export const CEILING_DB = -12;
-const KNEE_DB = -15;
+export const KNEE_DB = -15;
+
+/** A low-pass or high-pass node's `Q` for a linear Q (Web Audio reads those two in dB: 0.5 is -6.02, 0.707 is -3.01). */
+export const qDb = (linear: number): number => 20 * Math.log10(linear);
+
+/**
+ * The graph's fixed numbers, shared with the Node model (tests/unit/world/sound/mixdown.ts) so the two cannot drift
+ * apart without a test seeing it. Q values here are linear.
+ */
+export const GRAPH = {
+  /** where in its loop each bed starts (a share of its length), so no two line up */
+  offsets: { glass: 0.11, wallL: 0.37, wallR: 0.73, wind: 0.53, breath: 0.29 },
+  /** the snow's hush: a low-pass of this linear Q */
+  hushQ: 0.5,
+  /** the wind's band: its centre slides from `lo` by up to `span` Hz with the gust (0..1) raised to `curve`, at this Q */
+  windBand: { lo: 200, span: 600, curve: 1.3, q: 1.6 },
+  windBandHz: (gust: number): number => GRAPH.windBand.lo + GRAPH.windBand.span * gust ** GRAPH.windBand.curve,
+  /** the band's level with the gust, and its low breath's (as shares of the wind's level) */
+  windGain: (gust: number): number => 0.3 + 0.9 * gust,
+  windLowGain: (gust: number): number => 0.5 + 0.5 * gust,
+  /** the wind's low breath: a low-pass at this frequency and linear Q */
+  windLowHz: 200,
+  windLowQ: Math.SQRT1_2,
+  /** the gusts' wobble: between these rates (Hz) over this many voices; its mean is a gust of 0.5 */
+  gusts: { lo: 0.04, hi: 0.22, voices: 4 },
+} as const;
 /** On, off and the mute fade with this time constant (s): settled in about a second. */
 export const FADE_TAU = 0.3;
 
@@ -95,6 +132,7 @@ export class Engine {
   private ends: number[] = [];
   private rolls = 0;
   private stopped = false;
+  private audible = false;
   private last: { rate: { crackle: number; drop: number; drip: number } } = { rate: { crackle: 0, drop: 0, drip: 0 } };
 
   readonly ctx: BaseAudioContext;
@@ -113,7 +151,7 @@ export class Engine {
     this.hushF = c.createBiquadFilter();
     this.hushF.type = 'lowpass';
     this.hushF.frequency.value = TUNING.hushHz[0];
-    this.hushF.Q.value = 0.5;
+    this.hushF.Q.value = qDb(GRAPH.hushQ); // in dB for a low-pass: see the header
     this.master = c.createGain();
     this.master.gain.value = 0;
     const ceiling = c.createWaveShaper();
@@ -140,27 +178,28 @@ export class Engine {
     };
     // glass
     this.glass = { g: gain(), p: c.createStereoPanner() };
-    loop(rendered.beds.glass, 0.11).connect(this.glass.g).connect(this.glass.p).connect(this.outside);
+    loop(rendered.beds.glass, GRAPH.offsets.glass).connect(this.glass.g).connect(this.glass.p).connect(this.outside);
     // the wall: two sides
     const merge = c.createChannelMerger(2);
-    loop(rendered.beds.wallL, 0.37).connect(merge, 0, 0);
-    loop(rendered.beds.wallR, 0.73).connect(merge, 0, 1);
+    loop(rendered.beds.wallL, GRAPH.offsets.wallL).connect(merge, 0, 0);
+    loop(rendered.beds.wallR, GRAPH.offsets.wallR).connect(merge, 0, 1);
     this.wall = gain();
     merge.connect(this.wall).connect(this.outside);
     // wind: a band that slides with the gusts (heard on a small speaker), and its low breath (for headphones)
     this.wind = { g: gain(), f: c.createBiquadFilter(), low: gain() };
     this.wind.f.type = 'bandpass';
-    this.wind.f.frequency.value = 300;
-    this.wind.f.Q.value = 1.6;
+    this.wind.f.frequency.value = GRAPH.windBandHz(0.5);
+    this.wind.f.Q.value = GRAPH.windBand.q; // linear for a band-pass
     const lowF = c.createBiquadFilter();
     lowF.type = 'lowpass';
-    lowF.frequency.value = 200;
-    const windSrc = loop(rendered.beds.wind, 0.53);
+    lowF.frequency.value = GRAPH.windLowHz;
+    lowF.Q.value = qDb(GRAPH.windLowQ); // in dB for a low-pass
+    const windSrc = loop(rendered.beds.wind, GRAPH.offsets.wind);
     windSrc.connect(this.wind.f).connect(this.wind.g).connect(this.outside);
     windSrc.connect(lowF).connect(this.wind.low).connect(this.outside);
     // the fire's breath, in the room
     this.breath = { g: gain(), p: c.createStereoPanner() };
-    loop(rendered.beds.breath, 0.29).connect(this.breath.g).connect(this.breath.p).connect(this.room);
+    loop(rendered.beds.breath, GRAPH.offsets.breath).connect(this.breath.g).connect(this.breath.p).connect(this.room);
 
     this.grainBufs = {} as Record<GrainId, AudioBuffer[]>;
     for (const id of GRAIN_IDS) this.grainBufs[id] = rendered.grains[id].map((b) => toBuffer(c, b));
@@ -168,7 +207,7 @@ export class Engine {
     this.drops = new Stream(seedOf(`drops.${seed}`));
     this.drips = new Stream(seedOf(`drips.${seed}`));
     this.thunder = new Thunder(seedOf(`thunder.${seed}`), VARIANTS.thunder);
-    this.gusts = wobble(seeded(seedOf(`gusts.${seed}`)), 0.04, 0.22, 4);
+    this.gusts = wobble(seeded(seedOf(`gusts.${seed}`)), GRAPH.gusts.lo, GRAPH.gusts.hi, GRAPH.gusts.voices);
   }
 
   /** Set a parameter toward `v`, gliding a little (no zipper), and only when it has moved. */
@@ -181,6 +220,10 @@ export class Engine {
 
   /** On or off (with the mute and the tab folded in): the master fades. */
   setAudible(on: boolean, now: number, tau = FADE_TAU): void {
+    // back after a silence (off, the mute, a hidden tab: the engine was not stepped, or not heard): a roll still
+    // waiting from a strike before it would come with no flash to go with it, so it is let go
+    if (on && !this.audible) this.thunder.forget();
+    this.audible = on;
     // one more target, never a cancel: each setTarget starts from wherever the last has got to, so nothing jumps
     this.master.gain.setTargetAtTime(on ? 1 : 0, now, tau);
   }
@@ -218,9 +261,9 @@ export class Engine {
     this.glide(this.glass.g.gain, k.glass * on('glass'), now);
     this.glide(this.glass.p.pan, k.panGlass, now, 0.1);
     this.glide(this.wall.gain, k.wall * on('wall'), now);
-    this.glide(this.wind.g.gain, k.wind * (0.3 + 0.9 * gust) * on('wind'), now, 0.12);
-    this.glide(this.wind.low.gain, k.wind * TUNING.windLow * (0.5 + 0.5 * gust) * on('wind'), now, 0.12);
-    this.glide(this.wind.f.frequency, 200 + 600 * gust ** 1.3, now, 0.12);
+    this.glide(this.wind.g.gain, k.wind * GRAPH.windGain(gust) * on('wind'), now, 0.12);
+    this.glide(this.wind.low.gain, k.wind * TUNING.windLow * GRAPH.windLowGain(gust) * on('wind'), now, 0.12);
+    this.glide(this.wind.f.frequency, GRAPH.windBandHz(gust), now, 0.12);
     this.glide(this.breath.g.gain, k.breath * on('breath'), now);
     this.glide(this.breath.p.pan, k.panFire, now, 0.1);
     this.glide(this.hushF.frequency, k.hushHz, now, 0.1);

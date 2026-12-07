@@ -32,6 +32,9 @@ export const TUNING = {
    *  the outside is (the fire is in the room, and the snow does not hush it) */
   hushHz: [9000, 2400] as const,
   hushDb: -8,
+  /** the outside in the heaviest rain, this much quieter (dB), rising from nothing at this much rain */
+  stormDb: -1.5,
+  stormFrom: 0.6,
   /** a pan is never harder than this */
   panMax: 0.75,
   /** how quickly the levels follow the sky and the listener (s, time constant) */
@@ -164,8 +167,9 @@ export function targets(sky: SkyHeard, h: Heard): Targets {
   const wind = clamp01(sky.wind);
   const wet = clamp01(sky.wet);
   const dark = clamp01(sky.dark);
-  // snow hushes everything: a quieter, darker house
-  const hush = dbToGain(TUNING.hushDb * snow);
+  // snow hushes everything outside: a quieter, darker house; and the heaviest rain is held back a little, so a storm
+  // sits under the ceiling whatever its thunder and its gusts do (the fire, in the room, is neither)
+  const hush = dbToGain(TUNING.hushDb * snow + TUNING.stormDb * clamp01((rain - TUNING.stormFrom) / (1 - TUNING.stormFrom)));
   const fire = TUNING.fireBase + (1 - TUNING.fireBase) * dark;
   // drips are the after-rain: the glass wet and the rain stopped (in rain they are lost in it anyway)
   const after = wet * (1 - rain) ** 2;
