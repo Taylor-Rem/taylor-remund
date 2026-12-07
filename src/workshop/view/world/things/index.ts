@@ -6,11 +6,12 @@
  * origin in the middle of its footprint on the floor, front toward +z. Each of his things and each "perhaps"
  * thing carries his words and their date (REWRITE.md § G, the direction, parts 3 and 6).
  *
- * Realise a thing with the things' materials over the bench's (`createThingMaterials`, materials/things.ts): it
+ * Realise a thing with `thingMaterials` (below: the things' materials over the bench's, materials/things.ts): it
  * names classes the bench's materials do not have (cloth, leather, clay, leaf, shade, glow, clear, lacquer).
  */
 import type { Piece } from '../../kit/types.ts';
-import type { Rgb, Thing, ThingId, ThingOf, V3 } from '../contract.ts';
+import type { Rgb, Thing, ThingId, ThingMaterialsOf, ThingOf, V3 } from '../contract.ts';
+import { createThingMaterials } from '../materials/things.ts';
 import { thingLinear } from '../palette/things.ts';
 import { m } from './shared.ts';
 import { piano } from './piano.ts';
@@ -91,5 +92,11 @@ export const thing: ThingOf = (id) => {
   }
   return t;
 };
+
+/**
+ * The materials to realise any thing with (the contract's `ThingMaterialsOf`): the things' own classes over the
+ * bench's materials. The house finds it here, beside `thing`.
+ */
+export const thingMaterials: ThingMaterialsOf = (base, opts) => createThingMaterials(base, opts);
 
 export { glowOf };

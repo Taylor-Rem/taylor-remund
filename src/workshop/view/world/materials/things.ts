@@ -17,6 +17,7 @@
 import { DoubleSide, MeshPhysicalMaterial, MeshStandardMaterial, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { MaterialClass, MaterialVariant } from '../../kit/types.ts';
 import type { Materials, Tier } from '../../types.ts';
+import type { ThingMaterials as ContractThingMaterials } from '../contract.ts';
 import { createNoiseTexture, NOISE_PERIOD } from '../../materials/noise.ts';
 import {
   DEBUG_PARS,
@@ -236,8 +237,8 @@ function inject(src: string, chunk: string, code: string, where: 'before' | 'aft
 
 type Pbr = MeshStandardMaterial | MeshPhysicalMaterial;
 
-export interface ThingMaterials extends Materials {
-  /** 0..1: how lit the shades and globes are (the lamps inside them on). */
+export interface ThingMaterials extends ContractThingMaterials {
+  /** 0..1: how lit the shades and globes are (the lamps inside them on); the contract's `setLit`. */
   setLit(level: number): void;
   readonly lit: number;
   /** The live parameters of a things class (`u_<name>` uniforms). */

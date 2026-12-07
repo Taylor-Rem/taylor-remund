@@ -10,8 +10,7 @@ import { realize } from '../../workshop/view/kit/realize.ts';
 import { roundedBox } from '../../workshop/view/kit/solids.ts';
 import { part, piece } from '../../workshop/view/kit/compose.ts';
 import { THINGS, UNIT_M, type ThingId, type Thing } from '../../workshop/view/world/contract.ts';
-import { thing } from '../../workshop/view/world/things/index.ts';
-import { createThingMaterials } from '../../workshop/view/world/materials/things.ts';
+import { thing, thingMaterials } from '../../workshop/view/world/things/index.ts';
 
 /** The rows the catalogue lays the things out in, front to back. */
 const ROWS: ReadonlyArray<readonly ThingId[]> = [
@@ -53,7 +52,8 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
     },
   });
   const base = show.materialsFor(view);
-  const mats = createThingMaterials(base, { tier: show.stage.tier });
+  // through the seam the house uses: `thingMaterials` from things/index.ts (the contract's ThingMaterialsOf)
+  const mats = thingMaterials(base, { tier: show.stage.tier });
 
   const world = new Group();
   world.name = 'things';

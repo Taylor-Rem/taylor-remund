@@ -4,11 +4,13 @@
  * the "perhaps" things carry his words, and nothing is lettered.
  */
 import { describe, expect, it } from 'vitest';
-import { Box3, Vector3, Matrix4 } from 'three';
+import { Box3, Vector3, Matrix4, Mesh } from 'three';
 import type { Piece, PieceNode } from '../../../../src/workshop/view/kit/types.ts';
 import { pieceBounds } from '../../../../src/workshop/view/kit/compose.ts';
 import { THINGS, type ThingId } from '../../../../src/workshop/view/world/contract.ts';
-import { thing } from '../../../../src/workshop/view/world/things/index.ts';
+import { thing, thingMaterials } from '../../../../src/workshop/view/world/things/index.ts';
+import { createMaterials } from '../../../../src/workshop/view/materials/index.ts';
+import { realize } from '../../../../src/workshop/view/kit/realize.ts';
 import { THING_CLASSES } from '../../../../src/workshop/view/world/materials/things.ts';
 
 const HIS: readonly ThingId[] = ['piano', 'bass', 'pickleball', 'golfBag', 'skis', 'boxingGloves', 'books', 'camera', 'mug'];
@@ -141,5 +143,28 @@ describe('the things', () => {
   it('heroes stay within a hero\'s triangles, the rest within a prop\'s', () => {
     const HEROES = new Set<ThingId>(['piano', 'bass', 'armchair', 'sofa', 'hammock', 'lantern', 'daybed']);
     for (const id of THINGS) expect(build(id).triangles, id).toBeLessThan(HEROES.has(id) ? 40000 : 20000);
+  });
+});
+
+describe('thingMaterials, the seam the house realises things through', () => {
+  it('is exported from things/index.ts as the contract asks', () => {
+    expect(typeof thingMaterials).toBe('function');
+  });
+
+  it("realises pieces that name the things' own classes, and hands the bench's classes to the bench", () => {
+    const base = createMaterials({ tier: 'high' });
+    const mats = thingMaterials(base, { tier: 'high' });
+    expect(typeof mats.setLit).toBe('function');
+    // the sofa is cloth and wood; the lantern brass, clear glass and a glow; the armchair leather
+    for (const id of ['sofa', 'lantern', 'armchair'] as const) {
+      const obj = realize(build(id), mats);
+      let meshes = 0;
+      obj.traverse((o) => {
+        if (o instanceof Mesh) meshes++;
+      });
+      expect(meshes, id).toBeGreaterThan(0);
+    }
+    expect(mats.of('wood')).toBe(base.of('wood'));
+    expect(() => mats.setLit(1)).not.toThrow();
   });
 });
