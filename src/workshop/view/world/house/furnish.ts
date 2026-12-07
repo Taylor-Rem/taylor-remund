@@ -138,8 +138,10 @@ export const PLACEMENTS: readonly Placement[] = [
   P('fireTools', 'relax', [HEARTH.x + HEARTH.breast / 2 + 0.9, FB, 0], 0, { wall: ROCK_Z + 1.1 }),
   P('plantBroad', 'relax', [BAY.x1 - 2.2, FB, ROCK_Z + 11.2], 0, { seed: 3 }),
   P('plantTrailing', 'relax', [BAY.x0 + 3.0, FB, 30.4], 0, { seed: 4 }),
-  // two globes hung from the lean-to's rafters: over the rug before the fire, and over the sofa
-  P('pendantGlobe', 'relax', [39.5, 0, BAY_RAFTER(3)], 0, { hang: bayCeiling(39.5), key: 'globe-rug' }),
+  // two globes hung from the lean-to's rafters: by the rock west of the fire (its light on the hearth's side and the
+  // rug; out of the relax view's picture, which it hung across the top of, just above the eye, in the second review),
+  // and over the sofa
+  P('pendantGlobe', 'relax', [33, 0, BAY_RAFTER(2)], 0, { hang: bayCeiling(33), key: 'globe-rug' }),
   P('pendantGlobe', 'relax', [38.5, 0, BAY_RAFTER(7)], 0, { hang: bayCeiling(38.5), seed: 2, key: 'globe-sofa' }),
 ];
 
@@ -215,9 +217,13 @@ export function hangingBoxes(sizeOf: (p: Placement) => V3, placements: readonly 
 
 /** How bright a glowing thing's light is at full, and how far it reaches (the house's lamps are the glowing things). */
 export const GLOW: Partial<Record<ThingId, { intensity: number; distance: number; lift?: number }>> = {
-  floorLamp: { intensity: 110, distance: 24 },
-  // (its light at the shade's top, not at the bulb: the glazed gourd under the bulb sat too near it and burnt out)
-  tableLamp: { intensity: 30, distance: 20, lift: 0.7 },
+  // (the lamps' lights low inside their shades, so the shade glows from within and its top does not flare when it is
+  // seen from above: the second review of WD1. The floor lamp's a little under its bulb, near the shade's foot; the
+  // table lamp's at the shade's foot, in the socket under its bulb. It sat above the shade's top at first, and the
+  // rim and the finial flared; halfway up the shade, the inside of its top still did. The cost: the glazed gourd's
+  // shoulder takes the bulb's light, bright mint at the neck from close by)
+  floorLamp: { intensity: 110, distance: 24, lift: -0.25 },
+  tableLamp: { intensity: 30, distance: 20, lift: -0.2 },
   // (low: in the bay at night the fire leads)
   pendantGlobe: { intensity: 130, distance: 30 },
   lantern: { intensity: 30, distance: 16 },

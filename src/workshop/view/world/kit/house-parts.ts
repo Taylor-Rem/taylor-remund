@@ -189,7 +189,10 @@ export function roundSurroundPiece(o: { at: V3; inward: 'east' | 'north'; r: num
   return b.build();
 }
 
-/** The skylight's curb and bars, in the roof's south slope: a timber frame round the hole, two bars across. */
+/**
+ * The skylight's curb, in the roof's south slope: a timber frame round the hole, one pane (a thin bar down its middle,
+ * seen end-on from the loft, read as a stray line across the sky: the second review of WD1).
+ */
 export function skylightFramePiece(o: { x0: number; x1: number; z0: number; z1: number; roofY: (z: number) => number; seed?: number }): Piece {
   const R = rng(o.seed ?? 481);
   const b = piece('house-skylight', { ao: false });
@@ -200,9 +203,6 @@ export function skylightFramePiece(o: { x0: number; x1: number; z0: number; z1: 
   g.push(member([o.x0, y(o.z1) - 0.35, o.z1], [o.x1, y(o.z1) - 0.35, o.z1], 0.35, 0.9, 0, 0.03));
   g.push(member([o.x0, y(o.z0) - 0.35, o.z0], [o.x0, y(o.z1) - 0.35, o.z1], 0.35, 0.9, 0, 0.03));
   g.push(member([o.x1, y(o.z0) - 0.35, o.z0], [o.x1, y(o.z1) - 0.35, o.z1], 0.35, 0.9, 0, 0.03));
-  // one bar down the middle of the glass
-  const xm = (o.x0 + o.x1) / 2;
-  g.push(member([xm, y(o.z0) + 0.15, o.z0], [xm, y(o.z1) + 0.15, o.z1], 0.12, 0.16, 0, 0.015));
   b.add(part('wood', mergeGeometries(g.map((q) => coat(q, 'fir-frame', R, R.range(0.88, 1), 0.04)))));
   return b.build();
 }

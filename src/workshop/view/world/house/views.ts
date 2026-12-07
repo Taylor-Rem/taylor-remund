@@ -69,9 +69,10 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * the daybed under the skylight, its lamp at its head the one warm light, the boards round it; above it the glass
    * between the rafters with the sky in it (by day a soft cool fill falls from it onto the bed and the boards, on a
    * clear night with the moon up a faint moonlit patch); at the far end the round window over the Vibe Corner. The
-   * quietest picture in the house.
+   * quietest picture in the house. (A little lower and wider than first framed, so the bed stands clear of the
+   * hour's panel at the foot of a laptop's screen with the glass still whole above it.)
    */
-  loft: P([-15, LOFT + 5.4, 2], [-21.5, LOFT + 9.4, 24], 62, { fov: 80 }),
+  loft: P([-15, LOFT + 5.4, 2], [-21.5, LOFT + 8.6, 24], 70, { fov: 80 }),
 };
 
 /**

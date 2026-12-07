@@ -30,12 +30,13 @@ const FIRE = { light: 220, reach: 40, flame: 3.2, glow: 0.9 } as const;
 
 /**
  * The windows the sky's light comes in by, as sources a view may light (house/furnish.ts VIEW_LIGHTS): the skylight's
- * soft cool fill falling on the daybed and the boards round the glass, by day only; the round window's cool light on
+ * soft cool fill falling on the daybed and the boards round the glass, a little of it kept at night (so the roof's
+ * timbers read round the glass: the second review of WD1); the round window's cool light on
  * the Vibe Corner's floor and the piano's top, a little of it kept at night (blue against the lamps' amber).
  */
 const SKYLIGHT_MID = (SKYLIGHT.z0 + SKYLIGHT.z1) / 2;
 const SKIES: readonly SkySpec[] = [
-  { id: 'sky@loft', at: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY(SKYLIGHT_MID) - 8, SKYLIGHT_MID], intensity: 70, distance: 30 },
+  { id: 'sky@loft', at: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY(SKYLIGHT_MID) - 8, SKYLIGHT_MID], intensity: 70, distance: 30, night: 0.2 },
   { id: 'window@vibe', at: [ROUND.x, ROUND.y - 0.4, HALL.z1 - 2.2], intensity: 40, distance: 24, night: 0.3 },
 ];
 
