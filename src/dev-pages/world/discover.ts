@@ -3,7 +3,7 @@
  * exist: `import.meta.glob` gives an empty record when it is absent, and the house works on its stand-ins. `?standin=1`
  * (or `?standin=sky` / `?standin=things`) asks for the stand-ins even when the real code is present.
  */
-import type { CreateOutside, Outside, Presentation, ThingId, ThingOf } from '../../workshop/view/world/contract.ts';
+import type { CreateOutside, Outside, Presentation, ThingId, ThingMaterialsOf, ThingOf } from '../../workshop/view/world/contract.ts';
 import { createStandInOutside, standInThing } from '../../workshop/view/world/house/stand-in.ts';
 
 type Mod = Record<string, unknown>;
@@ -27,6 +27,8 @@ export interface Found {
   sky: 'real' | 'stand-in';
   thingOf: ThingOf;
   things: 'real' | 'stand-in' | 'mixed';
+  /** the things' materials (their own classes on the bench's), when the real things are there */
+  thingMaterials: ThingMaterialsOf | null;
   /** the ids the real things' code could not give (drawn as stand-ins) */
   missing: ThingId[];
   /** builder-12's development control for the hour and the weather, if it is there */
@@ -42,6 +44,7 @@ export async function discover(q: URLSearchParams): Promise<Found> {
   const control = await first(controlMods);
   const create = sky && typeof sky['createOutside'] === 'function' ? (sky['createOutside'] as CreateOutside) : null;
   const real = things ? ((things['thing'] ?? things['default']) as ThingOf | undefined) : undefined;
+  const mats = things && typeof things['thingMaterials'] === 'function' ? (things['thingMaterials'] as ThingMaterialsOf) : null;
   const missing: ThingId[] = [];
   const thingOf: ThingOf = (id) => {
     if (real) {
@@ -63,6 +66,7 @@ export async function discover(q: URLSearchParams): Promise<Found> {
     get things() {
       return !real ? 'stand-in' : missing.length ? 'mixed' : 'real';
     },
+    thingMaterials: real ? mats : null,
     missing,
     mountSkyControl: mount,
   };

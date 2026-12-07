@@ -19,8 +19,8 @@ import {
   RIDGE, RIDGE_Z, ROCK_Z, ROUND, SERVICE, SKYLIGHT, STAIR, STEP, loftPosts, panes, roofY, type Opening,
 } from './layout.ts';
 import { POSES } from './views.ts';
-import { GLOW_INTENSITY, PLACEMENTS, type Placement } from './furnish.ts';
-import { HouseLights, type LampSpec } from './light.ts';
+import { GLOW, PLACEMENTS, resolvePlacements, type Placement } from './furnish.ts';
+import { HouseLights, lampLevel, type LampSpec } from './light.ts';
 
 export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
@@ -180,17 +180,25 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   const things: HouseBuild['things'] = [];
   const lamps: LampSpec[] = [];
   const cordGeoms: BufferGeometry[] = [];
-  for (const [i, pl] of PLACEMENTS.entries()) {
+  // each thing where its true size puts it (backs to walls, things on their supports' tops)
+  const made = PLACEMENTS.map((pl, i) => {
     const thing = thingOf(pl.id);
-    const p = thing.build(pl.seed ?? i + 1);
-    things.push({ placement: pl, thing, piece: p });
+    return { pl, thing, piece: thing.build(pl.seed ?? i + 1) };
+  });
+  const where = resolvePlacements(PLACEMENTS, (pl) => made[PLACEMENTS.indexOf(pl)]!.thing.size);
+  for (const [i, { pl, thing, piece: p }] of made.entries()) {
+    const at = where[i]!;
+    const placement: Placement = { ...pl, at };
+    things.push({ placement, thing, piece: p });
     if (thing.glow) {
+      // the glow is in the thing's own space (front +z): turned by its yaw
       const yaw = (pl.yaw * Math.PI) / 180;
       const g = thing.glow.at;
-      const at: V3 = [pl.at[0] + g[0] * Math.cos(yaw) + g[2] * Math.sin(yaw), pl.at[1] + g[1], pl.at[2] - g[0] * Math.sin(yaw) + g[2] * Math.cos(yaw)];
-      lamps.push({ id: `${pl.id}@${pl.area}${i}`, at, intensity: GLOW_INTENSITY[pl.id] ?? 30, distance: Math.max(8, thing.glow.reach * 1.4), colour: 'lamp-warm', day: pl.area === 'vibe' ? 0.25 : 0 });
+      const lat: V3 = [at[0] + g[0] * Math.cos(yaw) + g[2] * Math.sin(yaw), at[1] + g[1], at[2] - g[0] * Math.sin(yaw) + g[2] * Math.cos(yaw)];
+      const spec = GLOW[pl.id] ?? { intensity: 30, distance: 16 };
+      lamps.push({ id: `${pl.id}@${pl.area}${i}`, at: lat, intensity: spec.intensity, distance: Math.max(spec.distance, thing.glow.reach), colour: 'lamp-warm', light: thing.glow.colour, day: pl.area === 'vibe' ? 0.25 : 0 });
     }
-    if (pl.hang !== undefined) cordGeoms.push(coat(member([pl.at[0], pl.at[1] + thing.size[1] - 0.05, pl.at[2]], [pl.at[0], pl.hang, pl.at[2]], 0.05, 0.05, 0, 0.01), 'iron-bar', R, 1, 0));
+    if (pl.hang !== undefined) cordGeoms.push(coat(member([at[0], at[1] + thing.size[1] - 0.05, at[2]], [at[0], pl.hang, at[2]], 0.05, 0.05, 0, 0.01), 'iron-bar', R, 1, 0));
   }
   let cords: Piece | null = null;
   if (cordGeoms.length) {
@@ -224,6 +232,13 @@ function doorPiece(): Piece {
 /** What realises a piece on a stage (a station's `ctx.realize`). */
 export type Realize = (p: Piece, o?: { castShadow?: boolean }) => Object3D;
 
+/** How the things are drawn: their own realise (with the things' materials, `thingMaterials`), and their lamps' glow. */
+export interface ThingDrawing {
+  realize: Realize;
+  /** 0 lamps off, 1 on: shades, globes and flames glow by it (`ThingMaterials.setLit`) */
+  setLit?(level: number): void;
+}
+
 /** A house on a stage: the contract's House, plus what the page drives. */
 export interface MountedHouse extends House {
   /** Give every pane the sky's glass. */
@@ -235,7 +250,8 @@ export interface MountedHouse extends House {
   readonly stats: { triangles: number; pieces: number; things: number; lamps: number; standIn: boolean };
 }
 
-export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMotion: boolean; standInThings: boolean }): MountedHouse {
+export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMotion: boolean; standInThings: boolean; things?: ThingDrawing }): MountedHouse {
+  const drawThing = o.things?.realize ?? realize;
   const object = new Group();
   object.name = 'house';
   for (const p of build.architecture) object.add(realize(p, { castShadow: true }));
@@ -259,7 +275,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     return { obj, phase: f.phase };
   });
   for (const t of build.things) {
-    const obj = realize(t.piece, { castShadow: true });
+    const obj = drawThing(t.piece, { castShadow: true });
     obj.position.set(...t.placement.at);
     obj.rotation.y = (t.placement.yaw * Math.PI) / 180;
     obj.name = `thing:${t.placement.id}`;
@@ -278,6 +294,8 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
 
   let t = 0;
   let share = 1;
+  // the lamps' level, eased: the light at each glow and the things' lit shades follow the same value
+  let lit = -1;
   const views: Record<ViewId, Pose> = { ...POSES };
   return {
     object,
@@ -301,7 +319,10 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     },
     light(sky: SkyState, dt: number) {
       t += dt;
-      lights.apply(sky, t, share);
+      const target = lampLevel(sky.dark);
+      lit = lit < 0 ? target : lit + (target - lit) * (1 - Math.exp(-2.5 * Math.min(0.1, dt)));
+      lights.apply(sky, t, share, lit);
+      o.things?.setLit?.(lit);
       // the flames: each breathes on its own phase; steady under reduced motion
       for (const f of flames) {
         const k = o.reducedMotion ? 1 : 0.85 + 0.15 * Math.sin(t * 5.3 + f.phase) + 0.08 * Math.sin(t * 11.7 + f.phase * 2.1);

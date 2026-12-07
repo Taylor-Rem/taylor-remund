@@ -47,6 +47,8 @@ export interface LampSpec {
   intensity: number;
   distance: number;
   colour: HouseColour;
+  /** the thing's own colour for its light (contract `glow.colour`), if it gives one */
+  light?: Rgb;
   /** 0..1, the share it keeps by day (a lamp someone has left on) */
   day?: number;
 }
@@ -97,7 +99,7 @@ export class HouseLights {
     this.sun.target.position.copy(this.centre);
     this.root.add(this.sun, this.sun.target);
     for (const spec of o.lamps) {
-      const light = new PointLight(col(spec.colour), 0, spec.distance, 2);
+      const light = new PointLight(spec.light ? new Color().fromArray(spec.light) : col(spec.colour), 0, spec.distance, 2);
       light.name = `house-lamp:${spec.id}`;
       light.position.set(...spec.at);
       this.root.add(light);
@@ -110,8 +112,11 @@ export class HouseLights {
     this.root.add(this.fire);
   }
 
-  /** Light this frame from the sky. `t` is time in seconds (for the fire), `w` the house's share (see the class). */
-  apply(sky: SkyState, t: number, w: number): void {
+  /**
+   * Light this frame from the sky. `t` is time in seconds (for the fire), `w` the house's share (see the class),
+   * `lit` the lamps' level if the caller eases it (default: straight from the sky's darkness).
+   */
+  apply(sky: SkyState, t: number, w: number, lit?: number): void {
     // the sun or the moon, whichever gives more light, through the glass
     const sunK = Math.max(0, Math.min(2, sky.sun.strength)) * SKY_LIGHT.sun;
     const moonK = Math.max(0, Math.min(2, sky.moon.strength)) * SKY_LIGHT.moon;
@@ -123,7 +128,7 @@ export class HouseLights {
     // a sun under the horizon lights nothing (its light would come up through the floor)
     this.sun.intensity = d[1] > 0.01 ? k * w * Math.min(1, d[1] * 8) : 0;
     // the lamps: on as it darkens
-    const level = lampLevel(sky.dark);
+    const level = lit ?? lampLevel(sky.dark);
     for (const { spec, light } of this.lamps) light.intensity = spec.intensity * Math.max(level, spec.day ?? 0) * w;
     // the fire burns whatever the hour; it matters more as the day goes
     this.fire.intensity = this.fireBase * fireFlicker(t, this.reducedMotion) * (0.45 + 0.55 * level) * Math.max(0.15, w);

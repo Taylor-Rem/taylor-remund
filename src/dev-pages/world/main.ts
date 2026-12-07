@@ -15,6 +15,7 @@ import { listPieces } from '../../workshop/view/catalogue/registry.ts';
 import { piece } from '../../workshop/view/kit/compose.ts';
 import type { Piece } from '../../workshop/view/kit/types.ts';
 import type { StationViewFactory } from '../../workshop/view/types.ts';
+import { realize as realizeWith } from '../../workshop/view/kit/realize.ts';
 import { DEFAULT_PRESENTATION, VIEWS, WEATHERS, type Outside, type Pose, type Presentation, type SkyState, type ViewId, type Weather } from '../../workshop/view/world/contract.ts';
 import { buildHouse, mountHouse, type MountedHouse } from '../../workshop/view/world/house/index.ts';
 import { LEAN, poseFor } from '../../workshop/view/world/house/views.ts';
@@ -65,9 +66,22 @@ export async function bootWorld(): Promise<void> {
   // ---- the house, as one more station view
   let house: MountedHouse | null = null;
   const houseStation: StationViewFactory = (ctx) => {
-    house = mountHouse(build, (p, o) => ctx.realize(p, o ?? {}), { reducedMotion, standInThings: found.things !== 'real' });
+    // the things name classes the bench's materials do not have: they are drawn with their own materials, made once
+    // on the bench's (contract.ts ThingMaterials); the stand-in boxes use only the bench's classes
+    const mats = found.thingMaterials ? found.thingMaterials(ctx.materials, { tier: ctx.tier }) : null;
+    const things = mats ? { realize: (p: Piece, o?: { castShadow?: boolean }) => realizeWith(p, mats, o ?? {}), setLit: (l: number) => mats.setLit(l) } : undefined;
+    house = mountHouse(build, (p, o) => ctx.realize(p, o ?? {}), { reducedMotion, standInThings: found.things !== 'real', ...(things ? { things } : {}) });
     ctx.scene.add(house.object);
-    return { root: house.object, update: (frame) => frameUpdate(frame.dt), dispose() {} };
+    return {
+      root: house.object,
+      update: (frame) => {
+        mats?.update(frame.time);
+        frameUpdate(frame.dt);
+      },
+      dispose() {
+        mats?.dispose();
+      },
+    };
   };
   const glue = benchGlue({
     canvas,

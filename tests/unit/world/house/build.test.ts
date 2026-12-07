@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildHouse, standInThing } from '../../../../src/workshop/view/world/house/index.ts';
 import { THINGS } from '../../../../src/workshop/view/world/contract.ts';
-import { PLACEMENTS } from '../../../../src/workshop/view/world/house/furnish.ts';
+import { PLACEMENTS, resolvePlacements } from '../../../../src/workshop/view/world/house/furnish.ts';
+import { BAY, HALL } from '../../../../src/workshop/view/world/house/layout.ts';
 
 describe('the house builds in Node', () => {
   it('makes its pieces, its glass and its lamps from the stand-in things', () => {
@@ -17,6 +18,31 @@ describe('the house builds in Node', () => {
 
   it('places only things the contract names', () => {
     for (const p of PLACEMENTS) expect(THINGS).toContain(p.id);
+  });
+
+  it('lays things out by their sizes: backs to their walls, things on their supports, all inside the house', () => {
+    const big = (): readonly [number, number, number] => [3, 2, 4];
+    const where = resolvePlacements(PLACEMENTS, big);
+    PLACEMENTS.forEach((p, i) => {
+      const at = where[i]!;
+      if (p.wall !== undefined) {
+        const yaw = (p.yaw * Math.PI) / 180;
+        const axis = Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw)) ? 0 : 2;
+        expect(Math.abs(at[axis] - p.wall), `${p.id} against its wall`).toBeCloseTo(2.08, 6);
+      }
+      if (p.on !== undefined) {
+        const s = PLACEMENTS.findIndex((q) => q.key === p.on);
+        expect(at[1], `${p.id} on ${p.on}`).toBeCloseTo(where[s]![1] + 2 * (p.level ?? 1), 6);
+      }
+    });
+    // with the stand-ins' sizes every footprint middle is inside the hall or the bay
+    const b = buildHouse(standInThing);
+    for (const t of b.things) {
+      const [x, , z] = t.placement.at;
+      const inHall = x > HALL.x0 && x < HALL.x1 && z > HALL.z0 && z < HALL.z1;
+      const inBay = x > BAY.x0 && x < BAY.x1 && z > BAY.z0 && z < BAY.z1;
+      expect(inHall || inBay, `${t.placement.id} at ${t.placement.at.join(', ')}`).toBe(true);
+    }
   });
 
   it('is the same house every time (its imperfection is seeded)', () => {
