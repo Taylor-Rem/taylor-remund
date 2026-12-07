@@ -1,0 +1,49 @@
+---
+// The things' catalogue (plan WD3): every thing that may stand in the rooms, on a plank floor at true relative size
+// beside a 1.8 m post, under the bench's warm lamp and cool fill. Development only; never shipped.
+//
+// Query:
+//   (none)            every thing, in rows: his, the "perhaps", the furniture
+//   ?thing=<id>       one thing alone, close
+//   ?dark=1           the room dark and the lamps' own glow on (each glow at its source)
+//   ?yaw=<deg>        every thing turned by this (0: its front to the camera)   ?spin=1  a slow turntable
+//   ?seed=<n>         the seed each thing is built with (default 1)
+//   ?view=clay        the bench's review view (form, bevels and shadow only)
+//   ?hud=0  ?post=0|1  ?tier=high|low
+// Drag sideways on the picture to turn the things. The panel's switch puts the room dark.
+// Sets window.__ready after a settled frame.
+//
+// Stills (from the repo root, with this worktree's server on 4397):
+//   node scripts/capture.ts "http://localhost:4397/dev/things/?hud=0" --out shots/wd/things/all.png
+//   node scripts/capture.ts "http://localhost:4397/dev/things/?thing=piano&hud=0" --out shots/wd/things/piano.png
+//   node scripts/capture.ts "http://localhost:4397/dev/things/?thing=piano&dark=1&hud=0" --out shots/wd/things/piano-dark.png
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Things</title>
+    <style is:global>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #12292c; }
+      canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      #hud { position: fixed; left: 8px; bottom: 6px; font: 11px/1.35 ui-monospace, monospace; color: #bfe3d8; opacity: 0.8; white-space: pre; pointer-events: none; text-shadow: 0 0 3px #000; }
+      #panel { position: fixed; right: 8px; top: 8px; font: 12px/1.5 ui-monospace, monospace; color: #cfe3df; background: #0b1a1ccc; padding: 6px 10px; border-radius: 4px; max-height: 92vh; overflow: auto; }
+      #panel a { color: #ffd27a; text-decoration: none; margin-right: 6px; }
+      #panel label { display: block; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="hud"></div>
+    <div id="panel"></div>
+    <script>
+      import { mountThings } from './things/page.ts';
+      mountThings(document.getElementById('c') as HTMLCanvasElement, document.getElementById('hud')!, document.getElementById('panel')!).catch((e: unknown) => {
+        console.error(e);
+        document.getElementById('hud')!.textContent = String(e);
+      });
+    </script>
+  </body>
+</html>
