@@ -145,7 +145,8 @@ export interface House {
 /** What may stand in the rooms. The first nine are Taylor's own, each on his word (the memory of what he has named
  *  is in REWRITE.md § G part 3 and part 6): nothing is known about them beyond the noun, so they are drawn generic
  *  (no maker's mark, no title on a spine, nothing on a screen). The next eight he offered for the Relaxation Area
- *  with "perhaps". The rest is furniture and is nobody's in particular. */
+ *  with "perhaps". The rest is furniture and is nobody's in particular (the tripod goes with his camera gear).
+ *  Nothing is added to this list that would say something new about him: no music stand, no amplifier, no easel. */
 export const THINGS = [
   // his, named 2026-11-19 and 2026-11-25 and 2026-11-30
   'piano', 'bass', 'pickleball', 'golfBag', 'skis', 'boxingGloves', 'books', 'camera', 'mug',
@@ -153,7 +154,7 @@ export const THINGS = [
   'hammock', 'rockingChair', 'sofa', 'daybed', 'blanket', 'gameController', 'television', 'laptop',
   // furniture
   'armchair', 'rug', 'sideTable', 'bookshelf', 'stool', 'floorLamp', 'tableLamp', 'pendantGlobe', 'lantern',
-  'plantTall', 'plantBroad', 'plantTrailing', 'firewood', 'fireTools', 'cushion', 'musicStand', 'tripod',
+  'plantTall', 'plantBroad', 'plantTrailing', 'firewood', 'fireTools', 'cushion', 'tripod',
 ] as const;
 export type ThingId = (typeof THINGS)[number];
 
