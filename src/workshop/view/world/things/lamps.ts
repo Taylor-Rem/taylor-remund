@@ -132,16 +132,17 @@ export function lantern(seed = 1): Piece {
       const a = (k / 10) * Math.PI * 2;
       b.small(tp('metal', transform(rbox(0, 0, 0, 0.004, 0.008, 0.006, 0.0015, { segs: 1 }), chain(Tm(Math.cos(a) * 0.043, 0.292, Math.sin(a) * 0.043), new Matrix4().makeRotationY(-a))), 'ink', { seed: seed + 13 }));
     }
-  // the bail: a wire handle stood up, with a wooden grip (upright, so the lantern stands centred on its flame)
+  // the bail: a wire handle stood up from two ears on the guard's top hoop, with a wooden grip (upright, so the lantern
+  // stands centred on its flame)
   const tilt = 0;
   const bail = (t: number): [number, number, number] => {
     const a = Math.PI * t;
-    const x = -Math.cos(a) * 0.075, y = Math.sin(a) * 0.12;
-    return [x, 0.27 + y * Math.cos(tilt), y * Math.sin(tilt)];
+    const x = -Math.cos(a) * 0.062, y = Math.sin(a) * 0.15;
+    return [x, 0.24 + y * Math.cos(tilt), y * Math.sin(tilt)];
   };
   b.add(tp('metal', curveTube(Array.from({ length: 13 }, (_, k) => bail(k / 12)), 0.0025, { segs: 4, n: 40 }), 'iron', { seed: seed + 14 }));
   const gp = bail(0.5);
   b.add(tp('wood', transform(turned([[0, 0], [0.008, 0, { fillet: 0.003 }], [0.009, 0.03], [0.008, 0.06, { fillet: 0.003 }], [0, 0.06]], { segs: 10 }), chain(Tm(gp[0] - 0.03, gp[1], gp[2]), new Matrix4().makeRotationZ(-Math.PI / 2))), 'ash', { seed: seed + 15 }));
-  for (const s of [-1, 1]) b.add(tp('metal', transform(turned([[0, 0], [0.006, 0, { fillet: 0.002 }], [0.006, 0.006, { fillet: 0.002 }], [0, 0.006]], { segs: 8 }), chain(Tm(s * 0.077, 0.264, 0), new Matrix4().makeRotationZ(s * Math.PI / 2))), 'iron', { seed: seed + 16 }));
+  for (const s of [-1, 1]) b.add(tp('metal', transform(turned([[0, 0], [0.006, 0, { fillet: 0.002 }], [0.006, 0.006, { fillet: 0.002 }], [0, 0.006]], { segs: 8 }), chain(Tm(s * 0.057, 0.24, 0), new Matrix4().makeRotationZ(-s * Math.PI / 2))), 'iron', { seed: seed + 16 }));
   return stand(b);
 }

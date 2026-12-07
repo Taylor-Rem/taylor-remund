@@ -1,5 +1,5 @@
 /**
- * The bass: Taylor's (named 2026-11-19, "a bass guitar"). Four strings, on a floor stand, leaning back, its strap
+ * The bass: Taylor's (named 2026-11-19 as a bass guitar). Four strings, on a floor stand, leaning back, its strap
  * still on and hanging. A generic offset body in a worn sunburst (no maker's headstock shape, no logo, no name).
  *
  *   silhouette   the long neck rising from the body, leaning back in the stand's yoke
@@ -18,7 +18,7 @@ import { tp, finishAll, rgbOf, mixRgb, colourBy, clothSheet } from '../kit/thing
 import { begin, stand, cbox, rbox, extrudeM, turned, tube, curveTube, Tm, m, DEG } from './shared.ts';
 
 /** The body's outline in metres, front view, the neck joint at the top (y = 0.0) and the tail at y = -0.5. */
-function bodyOutline(R: ReturnType<typeof rng>): Array<[number, number]> {
+function bodyOutline(): Array<[number, number]> {
   // an offset double cutaway: the upper horn longer, the waist pinched, the lower bout wide
   const pts: Array<[number, number]> = [];
   const ctrl: Array<[number, number]> = [
@@ -33,7 +33,7 @@ function bodyOutline(R: ReturnType<typeof rng>): Array<[number, number]> {
     for (let k = 0; k < 4; k++) {
       const t = k / 4, t2 = t * t, t3 = t2 * t;
       const f = (a: number, b: number, c: number, d: number) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
-      pts.push([f(p0[0], p1[0], p2[0], p3[0]) + R.spread(0.0005), f(p0[1], p1[1], p2[1], p3[1])]);
+      pts.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
     }
   }
   return pts;
@@ -50,19 +50,19 @@ export function bass(seed = 1): Piece {
   const bodyH = 0.515;
   const inst: KitPart[] = [];
   {
-    const outline = bodyOutline(R).map(([x, y]) => [x, y + bodyH] as [number, number]);
-    const body = extrudeM(outline, T0, { radius: 0.004, bevel: 0.008, bevelBase: 0.006, segs: 4 });
+    const outline = bodyOutline().map(([x, y]) => [x, y + bodyH] as [number, number]);
+    const body = extrudeM(outline, T0, { radius: 0, bevel: 0.005, bevelBase: 0.005, segs: 4 });
     // sunburst: dark at the rim, honey in the middle (the finish worn pale near the edge where the arm rests)
     const dark = rgbOf('bass-sunburst'), mid = mixRgb(rgbOf('ash'), rgbOf('amber'), 0.35);
     colourBy(body, (x, y) => {
       const u = x / m(0.17), v = (y - m(bodyH * 0.45)) / m(0.27);
       const r = Math.min(1, Math.hypot(u, v));
       const t = Math.pow(Math.max(0, (r - 0.35) / 0.65), 1.4);
-      return mixRgb(mid, mixRgb(dark, rgbOf('piano-black'), 0.35), t);
+      return mixRgb(mid, mixRgb(dark, rgbOf('piano-black'), 0.12), t);
     });
     inst.push(tp('lacquer', finishAll(body, 0.9)));
     // the pickguard: a thin plate following the upper body
-    const pg: Array<[number, number]> = [[-0.1, 0.3], [-0.09, 0.44], [-0.05, 0.5], [0.045, 0.5], [0.09, 0.565], [0.118, 0.56], [0.118, 0.47], [0.1, 0.36], [0.07, 0.27], [0.03, 0.238], [-0.06, 0.25]];
+    const pg: Array<[number, number]> = [[-0.1, 0.3], [-0.09, 0.44], [-0.05, 0.5], [0.045, 0.5], [0.085, 0.53], [0.112, 0.52], [0.115, 0.46], [0.098, 0.37], [0.07, 0.28], [0.03, 0.238], [-0.06, 0.25]];
     inst.push(tp('lacquer', finishAll(transform(extrudeM(pg, 0.003, { radius: 0.02, bevel: 0.0012 }), Tm(0, 0, T0)), 0.7), 'ivory', { seed: seed + 2, shade: 0.92 }));
     // pickups: two dark bars with pole pieces
     for (const [y, w] of [[0.34, 0.075], [0.2, 0.085]] as const) {

@@ -10,11 +10,11 @@ import { rng } from '../../kit/rng.ts';
 import { transform } from '../../kit/deform.ts';
 import { chain } from '../../kit/compose.ts';
 import { tp, finishAll, colourBy, rgbOf, mixRgb } from '../kit/things.ts';
-import { begin, stand, cbox, rbox, extrudeM, turned, tube, curveTube, Tm, m, DEG, pillow } from './shared.ts';
+import { begin, stand, box, cbox, rbox, extrudeM, turned, tube, curveTube, Tm, m, DEG, pillow } from './shared.ts';
 
 /**
  * The books: a long row of matching spines in two bindings (a run of one edition, the later volumes in the other),
- * no word on any; the last few leaning on each other. Heights and a spine or two pulled forward vary with the seed.
+ * no word on any; the last three leaning back against the row. Heights and a spine or two pulled forward vary with the seed.
  */
 export function books(seed = 1): Piece {
   const R = rng(seed);
@@ -26,27 +26,32 @@ export function books(seed = 1): Piece {
   let x = 0;
   const n = 20 + R.int(0, 3);
   const split = Math.round(n * R.range(0.45, 0.6));
+  // the last three lean back together against the last upright: each on its bottom edge, the first one's top corner
+  // on the upright's face, the next two face to face on it (all at one angle, so the faces meet)
+  const lean = (13 + R.range(0, 3)) * DEG;
+  let px = 0;
   for (let i = 0; i < n; i++) {
     const bind = bindings[i < split ? 0 : 1]!;
     const h = (i < split ? 0.198 : 0.205) + R.spread(0.003);
     const d = (i < split ? 0.13 : 0.135) + R.spread(0.002);
     const t = 0.028 + R.range(0, 0.016);
     const leanBook = i >= n - 3;
-    const tilt = leanBook ? -(i - (n - 4)) * 11 * DEG : 0;
     const pull = R() < 0.12 ? R.range(0.005, 0.02) : 0;
     const parts = [];
     // the boards (covers): a little proud of the text block all round
-    parts.push(tp('leather', rbox(0, 0, 0, t, h, d, 0.003, { segs: 2 }), bind.cloth, { seed: seed + i, jitter: 0.06, warm: 0.03 }));
+    parts.push(tp('leather', cbox(-t / 2, 0, -d / 2, t / 2, h, d / 2, 0.002), bind.cloth, { seed: seed + i, jitter: 0.06, warm: 0.03 }));
     // the text block: paper, set in from the boards at top, front and bottom
     parts.push(tp('paper', cbox(-t / 2 + 0.002, 0.003, -d / 2 - 0.0005, t / 2 - 0.002, h - 0.003, d / 2 - 0.004, 0.001), 'paper', { seed: seed + 100 + i, shade: 0.92 }));
     // the spine: rounded, with two raised bands (no title, no number)
-    const spine = transform(rbox(0, 0, 0, t + 0.001, h - 0.002, 0.008, 0.004, { segs: 2 }), Tm(0, 0.001, d / 2 - 0.002));
+    const spine = transform(box(0, 0, 0, t + 0.001, h - 0.002, 0.008, 0.003), Tm(0, 0.001, d / 2 - 0.002));
     parts.push(tp('leather', spine, bind.cloth, { seed: seed + i, jitter: 0.06, warm: 0.03 }));
     if (b.detail === 'high')
       for (const yb of [0.035, h - 0.04]) parts.push(tp('brass', cbox(-t / 2 + 0.002, yb, d / 2 + 0.0018, t / 2 - 0.002, yb + 0.004, d / 2 + 0.0026, 0.0005), bind.band, { seed: seed + 200 + i, shade: 0.8 }));
-    const place = leanBook ? chain(Tm(x + (Math.sin(-tilt) * h) / 2, 0, 0), new Matrix4().makeRotationZ(tilt), Tm(t / 2, 0, 0)) : Tm(x + t / 2, 0, pull);
+    if (leanBook && i === n - 3) px = x + h * Math.sin(lean);
+    const place = leanBook ? chain(Tm(px, 0, 0), new Matrix4().makeRotationZ(lean), Tm(t / 2, 0, 0)) : Tm(x + t / 2, 0, pull);
     for (const q of parts) b.add({ ...q, geometry: transform(q.geometry, place) });
-    x += leanBook ? t / Math.cos(tilt) + Math.abs(Math.sin(tilt)) * 0.02 : t + 0.0015;
+    if (leanBook) px += t / Math.cos(lean);
+    else x += t + 0.0015;
   }
   return stand(b);
 }
@@ -105,11 +110,11 @@ export function gameController(seed = 1): Piece {
   const body = pillow({ w: 0.15, h: 0.04, d: 0.065, box: 0.55, waist: 0.02, seed });
   b.add(tp('lacquer', finishAll(body, 0.3), 'wool-blue', { seed: seed + 1, shade: 0.8 }));
   for (const s of [-1, 1]) {
-    // the grips, swept back and down
+    // the grips, swept toward the holder (+z, the front) and down; the shoulder buttons on the far edge (-z)
     const grip = pillow({ w: 0.045, h: 0.045, d: 0.08, box: 0.7, waist: 0, seed: seed + 2 + s });
-    b.add(tp('lacquer', finishAll(transform(grip, chain(Tm(s * 0.055, -0.006, -0.025), new Matrix4().makeRotationY(s * 0.4), new Matrix4().makeRotationX(0.35))), 0.3), 'wool-blue', { seed: seed + 3, shade: 0.8 }));
+    b.add(tp('lacquer', finishAll(transform(grip, chain(Tm(s * 0.055, -0.006, 0.025), new Matrix4().makeRotationY(s * 0.4), new Matrix4().makeRotationX(0.35))), 0.3), 'wool-blue', { seed: seed + 3, shade: 0.8 }));
     // shoulder buttons
-    b.add(tp('rubber', rbox(s * 0.048, 0.03, 0.03, 0.035, 0.012, 0.012, 0.005), 'ink', { seed: seed + 4 + s }));
+    b.add(tp('rubber', rbox(s * 0.048, 0.026, -0.03, 0.035, 0.012, 0.012, 0.005), 'ink', { seed: seed + 4 + s }));
   }
   // the sticks: a post and a dished cap
   for (const [x, z] of [[-0.03, -0.012], [0.02, 0.012]] as const) {

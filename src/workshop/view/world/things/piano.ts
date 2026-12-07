@@ -5,7 +5,7 @@
  *
  *   silhouette   the tall case, the keyboard's shelf, the two front legs and toe blocks
  *   parts        cheeks, lid, the framed upper and lower panels, the fallboard's roll, 88 keys, key slip, pedals
- *   fine         the panels' mouldings, the lid's brass hinge, the fallboard's felt and its brass escutcheon, keys
+ *   fine         the panels' mouldings, the lid's brass hinge, the fallboard's felt and its keyhole, keys
  *                yellowed one by one, the pedals worn bright where feet go
  */
 import type { Piece } from '../../kit/types.ts';
@@ -24,24 +24,26 @@ export function framedPanel(b: PieceBuilder, x0: number, x1: number, y0: number,
   const field = 0.008;
   const sh = (k: number) => ({ seed: seed + k, jitter: 0.04, shade: 1 + R.spread(0.03) });
   const fin = (g: ReturnType<typeof rbox>) => (cls === 'lacquer' ? finishAll(g, 0.35) : g);
+  // the frame is crisp joinery: chamfered boxes, not rounded ones (and a fraction of the triangles)
+  const pbox = (cx: number, y0: number, cz: number, w: number, h: number, d: number, r: number) => cbox(cx - w / 2, y0, cz - d / 2, cx + w / 2, y0 + h, cz + d / 2, Math.min(r, 0.003));
   // the field, set back
   b.add(tp(cls, fin(cbox(x0 + frame * 0.6, y0 + frame * 0.6, z0, x1 - frame * 0.6, y1 - frame * 0.6, z1 - field, 0.002)), colour, sh(1)));
   // a raised middle on the field (the fielded panel's bevel reads as a lighter band)
-  b.add(tp(cls, fin(rbox((x0 + x1) / 2, y0 + frame * 1.4, z1 - field - 0.004, x1 - x0 - frame * 2.8, y1 - y0 - frame * 2.8, 0.012, 0.004)), colour, sh(2)));
+  b.add(tp(cls, fin(pbox((x0 + x1) / 2, y0 + frame * 1.4, z1 - field - 0.004, x1 - x0 - frame * 2.8, y1 - y0 - frame * 2.8, 0.012, 0.004)), colour, sh(2)));
   // stiles and rails
-  b.add(tp(cls, fin(rbox(x0 + frame / 2, y0, (z0 + z1) / 2, frame, y1 - y0, z1 - z0, 0.004)), colour, sh(3)));
-  b.add(tp(cls, fin(rbox(x1 - frame / 2, y0, (z0 + z1) / 2, frame, y1 - y0, z1 - z0, 0.004)), colour, sh(4)));
-  b.add(tp(cls, fin(rbox((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0 - frame * 2 + 0.002, frame, z1 - z0, 0.004)), colour, sh(5)));
-  b.add(tp(cls, fin(rbox((x0 + x1) / 2, y1 - frame, (z0 + z1) / 2, x1 - x0 - frame * 2 + 0.002, frame, z1 - z0, 0.004)), colour, sh(6)));
+  b.add(tp(cls, fin(pbox(x0 + frame / 2, y0, (z0 + z1) / 2, frame, y1 - y0, z1 - z0, 0.004)), colour, sh(3)));
+  b.add(tp(cls, fin(pbox(x1 - frame / 2, y0, (z0 + z1) / 2, frame, y1 - y0, z1 - z0, 0.004)), colour, sh(4)));
+  b.add(tp(cls, fin(pbox((x0 + x1) / 2, y0, (z0 + z1) / 2, x1 - x0 - frame * 2 + 0.002, frame, z1 - z0, 0.004)), colour, sh(5)));
+  b.add(tp(cls, fin(pbox((x0 + x1) / 2, y1 - frame, (z0 + z1) / 2, x1 - x0 - frame * 2 + 0.002, frame, z1 - z0, 0.004)), colour, sh(6)));
   // the moulding round the field: a small bead inside the frame
   if (b.detail === 'high') {
     const bead = 0.006;
     const zb = z1 - 0.002;
     b.small(
-      tp(cls, fin(rbox((x0 + x1) / 2, y0 + frame - bead / 2, zb - bead / 2, x1 - x0 - frame * 2, bead, bead, bead / 2.2)), colour, sh(7)),
-      tp(cls, fin(rbox((x0 + x1) / 2, y1 - frame - bead / 2, zb - bead / 2, x1 - x0 - frame * 2, bead, bead, bead / 2.2)), colour, sh(8)),
-      tp(cls, fin(rbox(x0 + frame, y0 + frame, zb - bead / 2, bead, y1 - y0 - frame * 2, bead, bead / 2.2)), colour, sh(9)),
-      tp(cls, fin(rbox(x1 - frame, y0 + frame, zb - bead / 2, bead, y1 - y0 - frame * 2, bead, bead / 2.2)), colour, sh(10)),
+      tp(cls, fin(pbox((x0 + x1) / 2, y0 + frame - bead / 2, zb - bead / 2, x1 - x0 - frame * 2, bead, bead, bead / 2.2)), colour, sh(7)),
+      tp(cls, fin(pbox((x0 + x1) / 2, y1 - frame - bead / 2, zb - bead / 2, x1 - x0 - frame * 2, bead, bead, bead / 2.2)), colour, sh(8)),
+      tp(cls, fin(pbox(x0 + frame, y0 + frame, zb - bead / 2, bead, y1 - y0 - frame * 2, bead, bead / 2.2)), colour, sh(9)),
+      tp(cls, fin(pbox(x1 - frame, y0 + frame, zb - bead / 2, bead, y1 - y0 - frame * 2, bead, bead / 2.2)), colour, sh(10)),
     );
   }
 }
@@ -88,10 +90,10 @@ export function piano(seed = 1): Piece {
   // the fallboard, folded back: its rounded roll above the keys, the felt strip under it
   b.add(tp('lacquer', lac(rbox(0, 0.775, 0.035, ix * 2 - 0.004, 0.075, 0.07, 0.03), 0.5), 'walnut', wal(22, 1.05)));
   b.add(tp('felt', cbox(-ix, 0.768, keyBack - 0.012, ix, 0.778, keyBack + 0.002, 0.002), 'cable-red', { seed: seed + 23, shade: 0.8 }));
-  // its brass escutcheon (a keyhole plate, nothing written)
+  // its lock: a small round keyhole and nothing else (no plate: a plate there reads as a maker's badge)
   b.small(() => {
-    const plate = extrudeM([[-0.014, -0.02], [0.014, -0.02], [0.014, 0.02], [-0.014, 0.02]], 0.003, { radius: 0.01, bevel: 0.001 });
-    return [tp('brass', transform(plate, Tm(0, 0.812, 0.0705)), 'brass', { seed: seed + 24 })];
+    const hole = turned([[0, 0], [0.0045, 0, { sharp: true }], [0.0045, 0.0008, { fillet: 0.0004 }], [0, 0.0008]], { segs: 12, band: 0 });
+    return [tp('rubber', transform(hole, chain(Tm(0, 0.812, 0.0698), new Matrix4().makeRotationX(Math.PI / 2))), 'ink', { seed: seed + 24 })];
   });
 
   // ---- the keyboard: keybed, key slip, 52 white keys and 36 black

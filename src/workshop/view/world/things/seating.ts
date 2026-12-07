@@ -31,7 +31,7 @@ function piping(cx: number, y: number, cz: number, w: number, d: number, rr: num
     const ccz = q === 0 || q === 1 ? hd : -hd;
     pts.push([cx + ccx + Math.cos(a) * rr, y, cz + ccz + Math.sin(a) * rr]);
   }
-  return curveTube(pts, r, { segs: 5, n: 80, ends: 'flat' });
+  return curveTube(pts, r, { segs: 4, n: 36, ends: 'flat' });
 }
 
 /** A seat cushion with its piping round the top and bottom seams, at (cx, y0, cz). */
@@ -40,7 +40,7 @@ function seatCushion(b: PieceBuilder, cls: ThingClass | MaterialClass, colour: C
   const g = transform(pillow({ w, h, d, box: 0.22, sat, satAt: [R.spread(0.3), 0.2 + R.spread(0.2)], waist: 0.05, seed }), Tm(cx, y0, cz));
   const parts: KitPart[] = [tp(cls, g, colour, { seed, jitter: 0.03 })];
   if (b.detail === 'high' && pipe) {
-    for (const yy of [y0 + h * 0.08, y0 + h * 0.92]) parts.push(tp(cls, piping(cx, yy, cz, w * 0.985, d * 0.985, Math.min(w, d) * 0.12, 0.0045), colour, { seed: seed + 1, shade: 0.92 }));
+    for (const yy of [y0 + h * 0.92]) parts.push(tp(cls, piping(cx, yy, cz, w * 0.985, d * 0.985, Math.min(w, d) * 0.12, 0.0045), colour, { seed: seed + 1, shade: 0.92 }));
   }
   for (const q of parts) b.add(rot ? { ...q, geometry: transform(q.geometry, rot) } : q);
 }
@@ -94,7 +94,7 @@ export function armchair(seed = 1): Piece {
     b.add(tp('wood', transform(turned([[0, 0], [0.028, 0, { fillet: 0.01 }], [0.036, 0.04, { fillet: 0.015 }], [0.03, legH, { sharp: true }], [0, legH]], { segs: 12 }), Tm(x, 0, z)), 'walnut', { seed: seed + 1 }));
   b.add(tp('leather', rbox(0, legH, 0.0, W - 0.02, seatTop - legH - 0.12, D - 0.02, 0.05), 'leather', lea(2, 0.92)));
   // the back: curved a little round the sitter, built as a cushion stood up
-  const back = pillow({ w: W - 0.04, h: 0.22, d: backH - legH, box: 0.62, segs: 48, waist: 0.04, seed: seed + 3 });
+  const back = pillow({ w: W - 0.04, h: 0.22, d: backH - legH, box: 0.62, segs: 24, waist: 0.04, seed: seed + 3 });
   b.add(tp('leather', transform(back, chain(Tm(0, legH, -D / 2 + 0.11), new Matrix4().makeRotationX(-Math.PI / 2 + 0.08), Tm(0, -0.11, (backH - legH) / 2))), 'leather', lea(3)));
   // arms: a padded side and a rolled top that overhangs outward; brass nails down the front
   for (const s of [-1, 1]) {
@@ -144,14 +144,14 @@ export function daybed(seed = 1): Piece {
     b.add(tp('wood', rbox(x, endH - 0.06, 0, 0.045, 0.06, D - post, 0.012), 'oak', oak(8 + s)));
     for (let k = 0; k < 7; k++) {
       const z = -D / 2 + post + (k + 0.5) * ((D - post * 2) / 7);
-      b.add(tp('wood', transform(turned([[0, 0], [0.012, 0, { sharp: true }], [0.01, 0.06], [0.014, (endH - deck) * 0.5, { fillet: 0.01 }], [0.01, endH - deck - 0.06 - 0.06], [0.012, endH - deck - 0.06, { sharp: true }], [0, endH - deck - 0.06]], { segs: 8 }), Tm(x, deck, z)), 'oak', oak(10 + k, 0.97)));
+      b.add(tp('wood', transform(turned([[0, 0], [0.012, 0, { sharp: true }], [0.01, 0.06], [0.014, (endH - deck) * 0.5], [0.01, endH - deck - 0.06 - 0.06], [0.012, endH - deck - 0.06, { sharp: true }], [0, endH - deck - 0.06]], { segs: 6, caps: false }), Tm(x, deck, z)), 'oak', oak(10 + k, 0.97)));
     }
   }
   // the back: a top rail and spindles between the back posts
   b.add(tp('wood', rbox(0, backH - 0.07, -D / 2 + post / 2, W - post, 0.07, 0.045, 0.012), 'oak', oak(20)));
   for (let k = 0; k < 15; k++) {
     const x = -W / 2 + post + (k + 0.5) * ((W - post * 2) / 15);
-    b.add(tp('wood', transform(turned([[0, 0], [0.011, 0, { sharp: true }], [0.009, 0.06], [0.013, (backH - deck) * 0.5, { fillet: 0.01 }], [0.009, backH - deck - 0.13], [0.011, backH - deck - 0.07, { sharp: true }], [0, backH - deck - 0.07]], { segs: 8 }), Tm(x, deck, -D / 2 + post / 2)), 'oak', oak(21 + k, 0.97)));
+    b.add(tp('wood', transform(turned([[0, 0], [0.011, 0, { sharp: true }], [0.009, 0.06], [0.013, (backH - deck) * 0.5], [0.009, backH - deck - 0.13], [0.011, backH - deck - 0.07, { sharp: true }], [0, backH - deck - 0.07]], { segs: 6, caps: false }), Tm(x, deck, -D / 2 + post / 2)), 'oak', oak(21 + k, 0.97)));
   }
   // the mattress, tufted, its piping round both seams
   seatCushion(b, 'cloth', 'linen', 0, deck - 0.03, 0.01, W - post * 2 - 0.01, matH, D - post * 2 - 0.01, seed + 40, 0.12, undefined, false);
@@ -161,14 +161,25 @@ export function daybed(seed = 1): Piece {
         b.small(tp('cloth', transform(turned([[0, 0], [0.01, 0, { fillet: 0.003 }], [0.009, 0.006, { fillet: 0.003 }], [0, 0.007]], { segs: 8 }), Tm(-W / 2 + 0.25 + i * ((W - 0.5) / 5), deck - 0.03 + matH - 0.012, -0.18 + j * 0.36)), 'linen', { seed: seed + 41, shade: 0.85 }));
   // a cover thrown over the foot of the mattress
   const cover = clothSheet({
-    nu: 22, nv: 16, t: m(0.008),
+    nu: 22, nv: 20, t: m(0.008),
     at: (u, v) => {
       const x = W / 2 - post - 0.01 - u * 0.62;
-      const zf = (v - 0.5) * (D - post * 2 + 0.08);
-      // flat on top, falling over the front edge
-      const over = Math.max(0, Math.abs(zf) - (D - post * 2) / 2 + 0.03);
-      const y = deck - 0.03 + matH + 0.008 - over * 2.2 + 0.01 * Math.sin(u * 9 + v * 3);
-      const z = zf > 0 ? Math.min(zf, (D - post * 2) / 2 + 0.01) : Math.max(zf, -(D - post * 2) / 2 - 0.01);
+      // flat over the top, then rolling over the front and back edges and hanging down the mattress's side (the outer
+      // fifth of the rows on each side go to the fall, so it curves rather than folds)
+      const half = (D - post * 2) / 2, top = deck - 0.03 + matH + 0.008;
+      const w = (v - 0.5) * 2, a = Math.abs(w), sg = Math.sign(w) || 1;
+      let y: number, z: number;
+      if (a < 0.7) {
+        y = top;
+        z = sg * (a / 0.7) * (half - 0.03);
+      } else {
+        const t = (a - 0.7) / 0.3, ang = t * (Math.PI / 2);
+        // a quarter turn of radius 0.04 over the edge, then straight down
+        const r = 0.04, fall = Math.max(0, t - 0.5) * 2 * (matH * 0.7);
+        y = top - r * (1 - Math.cos(Math.min(ang * 2, Math.PI / 2))) - fall;
+        z = sg * (half - 0.03 + r * Math.sin(Math.min(ang * 2, Math.PI / 2)) + 0.004);
+      }
+      y += 0.008 * Math.sin(u * 9 + v * 3);
       return [m(x), m(y), m(z)];
     },
   });
@@ -248,12 +259,12 @@ export function hammock(seed = 1): Piece {
     const y = 0.07 + Math.pow(Math.abs(t) * 2, 2.6) * (tipY - 0.07);
     arc.push([x, y, 0]);
   }
-  b.add(tp('wood', curveTube(arc, 0.045, { section: sections.roundRect(m(0.02), m(0.03), 3), n: 64, ends: 'round' }), 'oak', { seed: seed + 1, jitter: 0.03 }));
+  b.add(tp('wood', curveTube(arc, 0.045, { section: sections.roundRect(m(0.02), m(0.03), 3), n: 40, ends: 'round' }), 'oak', { seed: seed + 1, jitter: 0.03 }));
   // the laminations: thin darker lines along the arc's side (glue lines)
   if (b.detail === 'high')
     for (const dz of [-0.0505, 0.0505])
-      for (const dy of [-0.018, 0, 0.018])
-        b.small(tp('wood', curveTube(arc.map(([x, y, z]) => [x, y + dy, z + dz] as [number, number, number]), 0.0012, { segs: 3, n: 64 }), 'walnut', { seed: seed + 2, shade: 0.6 }));
+      for (const dy of [-0.012, 0.012])
+        b.small(tp('wood', curveTube(arc.map(([x, y, z]) => [x, y + dy, z + dz] as [number, number, number]), 0.0012, { segs: 3, n: 36 }), 'walnut', { seed: seed + 2, shade: 0.6 }));
   for (const s of [-1, 1]) {
     const x = s * 0.55;
     b.add(tp('wood', rbox(x, 0, 0, 0.09, 0.07, 0.95, 0.015), 'oak', { seed: seed + 3 + s, shade: 0.92 }));
@@ -261,12 +272,12 @@ export function hammock(seed = 1): Piece {
     b.add(tp('rubber', rbox(x, 0, -0.42, 0.09, 0.012, 0.06, 0.004), 'ink', { seed: seed + 5 }));
     // brass bolts where the arc sits on its foot
     b.small(tp('brass', transform(turned([[0, 0], [0.012, 0, { sharp: true }], [0.012, 0.006, { fillet: 0.003 }], [0, 0.008]], { segs: 8, band: 0 }), chain(Tm(x, 0.08, 0.05), new Matrix4().makeRotationX(Math.PI / 2))), 'brass', { seed: seed + 6 + s }));
-    // the hook at the arc's tip and an S-hook
-    b.add(tp('metal', curveTube([[s * (L / 2 - 0.06), tipY + 0.02, 0], [s * (L / 2 - 0.09), tipY - 0.03, 0], [s * (L / 2 - 0.11), tipY - 0.07, 0], [s * (L / 2 - 0.09), tipY - 0.1, 0]], 0.007, { segs: 6 }), 'iron', { seed: seed + 8 }));
+    // the hook: a bolt screwed into the arc's inner face near its tip, standing out from it and curling down
+    b.add(tp('metal', curveTube([[s * 1.39, 1.03, 0], [s * 1.31, 1.075, 0], [s * 1.275, 1.06, 0], [s * 1.278, 1.03, 0], [s * 1.292, 1.022, 0]], 0.0065, { segs: 6, n: 16 }), 'iron', { seed: seed + 8 }));
   }
   // the spreader bars and the bed between them
   const bed = clothSheet({
-    nu: 40, nv: 14, t: m(0.006),
+    nu: 28, nv: 10, t: m(0.006),
     at: (u, v) => {
       const x = (u - 0.5) * 2 * barX;
       const across = (v - 0.5) * bedW;
@@ -278,7 +289,7 @@ export function hammock(seed = 1): Piece {
     },
   });
   // stripes across its width: canvas, cream and rust
-  const cA = rgbOf('canvas'), cB = rgbOf('wool-cream'), cC = rgbOf('wool-rust');
+  const cA = rgbOf('canvas'), cB = mixRgb(rgbOf('canvas'), rgbOf('linen'), 0.5), cC = rgbOf('wool-rust');
   colourBy(bed, (_x, _y, z) => {
     const v = (z / m(bedW) + 0.5) * 9;
     const band = Math.floor(v + 0.5);
@@ -289,14 +300,13 @@ export function hammock(seed = 1): Piece {
   for (const s of [-1, 1]) {
     b.add(tp('wood', tube([[s * barX, barY, -bedW / 2 - 0.06], [s * barX, barY, bedW / 2 + 0.06]], 0.016, { ends: 'round' }), 'oak', { seed: seed + 10 + s }));
     b.add(tp('cloth', tube([[s * (barX - 0.002), barY, -bedW / 2], [s * (barX - 0.002), barY, bedW / 2]], 0.022, { ends: 'flat' }), 'canvas', { seed: seed + 12 + s, shade: 0.95 }));
-    // the ropes: a fan from holes along the bar to a ring, the ring to the hook
-    const ring: [number, number, number] = [s * (L / 2 - 0.09), tipY - 0.14, 0];
+    // the ring hangs on the hook; the ropes fan from it to holes along the bar
+    const ring: [number, number, number] = [s * 1.29, 1.0, 0];
     for (let k = 0; k < 7; k++) {
       const z = -bedW / 2 + 0.03 + k * ((bedW - 0.06) / 6);
       b.add(tp('cloth', tube([[s * barX, barY, z], ring], 0.0035, { segs: 4 }), 'wool-cream', { seed: seed + 14 + k, shade: 0.9 + R.spread(0.04) }));
     }
     b.add(tp('metal', transform(turned([[0.02, 0], [0.026, 0.003, { fillet: 0.003 }], [0.02, 0.006, { fillet: 0.003 }]], { segs: 12, caps: false }), chain(Tm(...ring), new Matrix4().makeRotationZ(Math.PI / 2))), 'iron', { seed: seed + 22 }));
-    b.add(tp('metal', tube([ring, [ring[0], tipY - 0.1, 0]], 0.005), 'iron', { seed: seed + 23 }));
   }
   return stand(b);
 }

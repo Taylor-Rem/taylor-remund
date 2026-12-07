@@ -48,8 +48,13 @@ export function stand(b: PieceBuilder): Piece {
 
 /** A box with every edge rounded, given in metres: centred on (cx, cz), its base at y0. `r` the edge radius. */
 export function rbox(cx: number, y0: number, cz: number, w: number, h: number, d: number, r = 0.006, o: { rPlan?: number; segs?: number; detail?: 'high' | 'low' } = {}): BufferGeometry {
-  const g = roundedBox({ w: m(w), h: m(h), d: m(d), r: m(Math.min(r, w / 2, h / 2, d / 2) * 0.999), ...(o.rPlan !== undefined ? { rPlan: m(o.rPlan) } : {}), segs: o.segs ?? 3, detail: o.detail });
+  const g = roundedBox({ w: m(w), h: m(h), d: m(d), r: m(Math.min(r, w / 2, h / 2, d / 2) * 0.999), ...(o.rPlan !== undefined ? { rPlan: m(o.rPlan) } : {}), segs: o.segs ?? 2, detail: o.detail });
   return transform(g, new Matrix4().makeTranslation(m(cx), m(y0), m(cz)));
+}
+
+/** A crisp chamfered box placed as `rbox` is (centred in x and z, from y0 up), in metres: joinery, at few triangles. */
+export function box(cx: number, y0: number, cz: number, w: number, h: number, d: number, c = 0.003): BufferGeometry {
+  return cbox(cx - w / 2, y0, cz - d / 2, cx + w / 2, y0 + h, cz + d / 2, Math.min(c, w / 3, h / 3, d / 3));
 }
 
 /** A crisp chamfered box from corner to corner, in metres. */
