@@ -107,10 +107,11 @@ export function dormerHalfAt(z: number): number {
 
 /**
  * The round window in the dormer's face, over the Vibe Corner (its middle on the south wall), and the skylight over
- * the daybed at the loft's other end, low in the north slope (north light: the sky over the mountain, and the stars).
+ * the daybed: high in the south slope, up toward the ridge from the dormer, two rafter bays wide (lying under it the
+ * glass holds only sky: the stars, the moon, the rain running down it).
  */
 export const ROUND = { x: DORMER.xc, y: LOFT + 5.0, r: 2.4 } as const;
-export const SKYLIGHT = { x0: -23.5, x1: -16.5, z0: -3.5, z1: 2.5 } as const;
+export const SKYLIGHT = { x0: -23.8, x1: -15.6, z0: 20.0, z1: 28.0 } as const;
 
 /** The wall's thickness (the glass stands this far out from the inside face, in the middle of the reveal). */
 export const WALL_T = 0.8;

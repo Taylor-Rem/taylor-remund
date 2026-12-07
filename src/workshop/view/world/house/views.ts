@@ -55,13 +55,13 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    */
   relax: P([37.0, FB + 3.7, 27.2], [46.1, FB + 2.0, 12.5], 56, { pos: [35.4, FB + 3.7, 26.2], target: [42.7, FB + 1.6, 11.9], fov: 80 }),
   /**
-   * The painting: at the head of the daybed at the loft's north end, sitting, looking along it and up the north
-   * slope to the skylight. The rafters run down to the eave and the glass between them; through it the sky over the
-   * mountain, and under it the small north window onto the rock. By day clouds; on a clear night the stars; in a
-   * storm the rain running down the glass. Below, the daybed with its cushion and blanket, a small lamp on the table
-   * at its head, books along the wall: the quietest picture in the house.
+   * The painting: lying back on the daybed, head on its cushion, looking up through the skylight in the south slope.
+   * The ridge beam across the top, the rafters running away down the slope either side of the glass, the boards lit
+   * from below by the lamp at the bed's head; in the glass only sky: by day the clouds going over, on a clear night
+   * the stars and the moon when it is up, in a storm the rain running down the glass toward its low edge. The
+   * quietest picture in the house.
    */
-  loft: P([-17.6, LOFT + 5.0, 14.2], [-20.6, LOFT + 6.0, 1.0], 62, { pos: [-17.8, LOFT + 5.0, 15.2], fov: 80 }),
+  loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }),
 };
 
 /** How far the pointer leans the camera from its pose (degrees, each way). */
@@ -96,7 +96,7 @@ export const APPROACH: Readonly<Record<ViewId, V3>> = {
   bench: [0, 19, 28],
   vibe: [-9.5, LOFT + 5.6, 25],
   relax: [24, 1.6, 23],
-  loft: [-9.5, LOFT + 5.8, 13],
+  loft: [-9.5, LOFT + 5.8, 21],
 };
 
 /** The middle of the hall's air: every travel passes near it. */

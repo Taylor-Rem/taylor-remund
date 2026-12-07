@@ -92,13 +92,15 @@ export const PLACEMENTS: readonly Placement[] = [
   P('tripod', 'vibe', [-20.9, LOFT, 40.0], -6, { key: 'vibe-tripod' }),
   P('camera', 'vibe', [-20.9, 0, 40.0], -6, { on: 'vibe-tripod' }),
 
-  // ---- the loft: its north end, the daybed under the skylight, the lamp at its head, the books along the wall
-  P('daybed', 'loft', [-20.2, LOFT, 5.6], 90, { key: 'daybed' }),
-  P('cushion', 'loft', [-20.3, 0, 8.0], 10, { on: 'daybed', level: 0.6 }),
-  P('blanket', 'loft', [-20.0, 0, 3.4], 8, { on: 'daybed', level: 0.6 }),
-  P('sideTable', 'loft', [-22.6, LOFT, 9.8], 0, { key: 'loft-side', seed: 6 }),
-  P('tableLamp', 'loft', [-22.7, 0, 9.5], 0, { on: 'loft-side', seed: 2 }),
-  P('books', 'loft', [0, LOFT, 5.0], 90, { wall: HALL.x0, seed: 5 }),
+  // ---- the loft: the daybed under the skylight (north of the Vibe Corner), its head north with the cushion, the lamp
+  // on the table at its head, books on the floor along the wall by it; the shelf at the loft's north end under the
+  // small north window
+  P('daybed', 'loft', [-19.7, LOFT, 23.6], 90, { key: 'daybed' }),
+  P('cushion', 'loft', [-19.8, 0, 21.2], 10, { on: 'daybed', level: 0.6 }),
+  P('blanket', 'loft', [-19.5, 0, 25.6], 8, { on: 'daybed', level: 0.6 }),
+  P('sideTable', 'loft', [-22.9, LOFT, 20.4], 0, { key: 'loft-side', seed: 6 }),
+  P('tableLamp', 'loft', [-23.0, 0, 20.1], 0, { on: 'loft-side', seed: 2 }),
+  P('books', 'loft', [0, LOFT, 24.0], 90, { wall: HALL.x0, seed: 5 }),
   P('bookshelf', 'loft', [0, LOFT, -1.8], 90, { wall: HALL.x0, key: 'loft-shelf' }),
   P('plantTrailing', 'loft', [-25.3, 0, -1.8], 0, { on: 'loft-shelf' }),
 
