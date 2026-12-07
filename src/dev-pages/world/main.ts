@@ -20,6 +20,7 @@ import { DEFAULT_PRESENTATION, VIEWS, WEATHERS, type Outside, type Pose, type Pr
 import { buildHouse, mountHouse, type MountedHouse } from '../../workshop/view/world/house/index.ts';
 import { LEAN, poseFor, turnLimits } from '../../workshop/view/world/house/views.ts';
 import { HeadTurn, TURN_KEYS } from '../../workshop/view/world/house/turn.ts';
+import { coveredControls, watchControls } from './controls.ts';
 import { smoother, travel, type Travel } from '../../workshop/view/world/house/travel.ts';
 import { standInSky } from '../../workshop/view/world/house/stand-in.ts';
 import { SERVICE } from '../../workshop/view/world/house/layout.ts';
@@ -501,7 +502,10 @@ export async function bootWorld(): Promise<void> {
       peek = p;
     },
     sound,
+    covered: coveredControls,
   };
+  // (every control must be pressable: the console says if one is covered)
+  watchControls();
   // a few frames so the first picture is the settled one, and the land painted (or failed)
   const t1 = performance.now();
   const readyWhen = (): void => {

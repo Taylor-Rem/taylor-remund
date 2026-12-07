@@ -27,21 +27,29 @@
       canvas#stage { display: block; width: 100vw; height: 100vh; touch-action: none; }
       #veil { position: fixed; inset: 0; display: none; touch-action: none; }
       canvas#fade { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; opacity: 0; }
-      /* (top: the sky's control sits at the bottom) */
-      #views { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 5; }
+      /* the view buttons at the top middle (the sky's panel takes the bottom middle, the sound's switch the top right);
+         under 700 px wide a row lower, clear of the switch. A page-side check (world/controls.ts) says on the console
+         if any control's centre is covered. */
+      #views { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 6; }
       #views button {
         font: 12px/1 ui-monospace, Menlo, monospace; color: #e9dfc8; background: rgba(18, 41, 44, 0.62);
         border: 1px solid rgba(233, 223, 200, 0.28); border-radius: 3px; padding: 7px 10px; cursor: pointer;
+        touch-action: manipulation; white-space: nowrap;
       }
-      #views button[aria-pressed='true'] { background: rgba(233, 223, 200, 0.85); color: #12292c; }
-      /* on a narrow screen, under the sound's switch */
-      @media (max-width: 640px) { #views { top: 52px; } }
+      #views button[aria-pressed='true'] {
+        background: rgba(233, 223, 200, 0.9); color: #12292c; font-weight: 700; border-color: rgba(233, 223, 200, 0.95);
+      }
+      /* a finger's size on a touch screen */
+      @media (pointer: coarse) { #views button { min-height: 40px; min-width: 40px; padding: 0 9px; } }
+      @media (max-width: 699px) { #views { top: 52px; } #views button { padding: 0 8px; } }
       /* the sound's switch beside the sky's control, top right */
       #controls { position: fixed; right: 8px; top: 8px; z-index: 5; display: flex; gap: 6px; align-items: flex-start; }
+      /* the numbers, under the buttons' row */
       #hud {
-        position: fixed; left: 8px; top: 6px; font: 11px/1.4 ui-monospace, Menlo, monospace; color: #bfe3d8;
+        position: fixed; left: 8px; top: 58px; font: 11px/1.4 ui-monospace, Menlo, monospace; color: #bfe3d8;
         opacity: 0.8; white-space: pre; pointer-events: none; text-shadow: 0 0 3px #000; z-index: 4;
       }
+      @media (max-width: 699px) { #hud { top: 100px; font-size: 10px; } }
     </style>
   </head>
   <body>
