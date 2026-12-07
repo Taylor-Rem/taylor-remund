@@ -44,11 +44,12 @@ const BAY_RAFTER = (k: number): number => BAY.z0 + 0.3 + 3.1 * k;
  * Each view's things, chosen for it (house/views.ts has the paintings):
  *  room  near: the loft rail; middle: the bench, then the gear by the north wall and the reading chair on its rug
  *        facing the fire across the hall; far: the bay (its globes, the sofa, the hearth).
- *  vibe  near: the armchair, the lamp and the laptop on the side table, the piano's end; middle: the bass on its
- *        stand, the camera on its tripod at the round window; far: the town through the glass.
+ *  vibe  near: the armchair's back, the lamp and the laptop on the side table; middle: the piano along the right-hand
+ *        wall, its lamp, the camera on its tripod against the round window; far: the town through the glass.
  *  relax near: the sofa's arm with the blanket; middle: the rug, the rocking chair turned to the fire; far: the land.
  *  loft  near: the lamp on the table at the daybed's head; middle: the daybed, its cushion and blanket, a row of
- *        books on the floor along the wall beside it; far: the skylight between the rafters.
+ *        books on the floor along the wall beside it, the shelf in the corner; far: the skylight between the
+ *        rafters, and the small north window under it.
  */
 export const PLACEMENTS: readonly Placement[] = [
   // ---- the hall: the gear against the north wall east of the bench, under the north-east window
@@ -73,30 +74,31 @@ export const PLACEMENTS: readonly Placement[] = [
   P('sideTable', 'hall', [-17.8, F, 9.8], 0, { key: 'hall-tv-table', seed: 11 }),
   P('gameController', 'hall', [-17.8, 0, 9.8], 170, { on: 'hall-tv-table' }),
 
-  // ---- the Vibe Corner: the loft's west gable end, under the round window
-  P('piano', 'vibe', [0, LOFT, 11.8], 90, { wall: HALL.x0 }),
-  P('stool', 'vibe', [-22.4, LOFT, 11.8], 0, { seed: 4 }),
-  P('bass', 'vibe', [0, LOFT, 27], 90, { wall: HALL.x0 }),
-  P('rug', 'vibe', [-19.5, LOFT, 19.5], 90, { seed: 6 }),
-  P('armchair', 'vibe', [-20.4, LOFT, 25.4], 135, { seed: 7 }),
-  P('floorLamp', 'vibe', [-23.6, LOFT, 30.2], 0, { seed: 2 }),
-  P('sideTable', 'vibe', [0, LOFT, 16.2], 90, { wall: HALL.x0, key: 'vibe-side', seed: 3 }),
-  P('tableLamp', 'vibe', [-24.6, 0, 15.9], 0, { on: 'vibe-side' }),
-  P('laptop', 'vibe', [-24.4, 0, 16.6], 70, { on: 'vibe-side' }),
-  P('mug', 'vibe', [-24.7, 0, 16.8], 0, { on: 'vibe-side', seed: 4 }),
-  P('bookshelf', 'vibe', [-20.5, LOFT, 0], 0, { wall: HALL.z0, key: 'vibe-shelf' }),
-  P('plantTrailing', 'vibe', [-20.5, 0, HALL.z0 + 0.7], 0, { on: 'vibe-shelf' }),
-  // the camera on its tripod at the round window, aimed out at the town
-  P('tripod', 'vibe', [-23.2, LOFT, 21.8], -90, { key: 'vibe-tripod' }),
-  P('camera', 'vibe', [-23.2, 0, 21.8], -90, { on: 'vibe-tripod' }),
+  // ---- the Vibe Corner: the loft's south-west end, under the dormer and its round window (the stair's head, east of
+  // x -16 from z 37, kept clear)
+  P('piano', 'vibe', [0, LOFT, 33.2], 90, { wall: HALL.x0 }),
+  P('stool', 'vibe', [-22.7, LOFT, 33.2], 0, { seed: 4 }),
+  P('bass', 'vibe', [-24.6, LOFT, 0], 180, { wall: HALL.z1 }),
+  P('floorLamp', 'vibe', [-24.6, LOFT, 37.7], 0, { seed: 2 }),
+  P('rug', 'vibe', [-19.6, LOFT, 34.0], 90, { seed: 6 }),
+  P('armchair', 'vibe', [-16.6, LOFT, 31.4], -60, { seed: 7 }),
+  P('sideTable', 'vibe', [-15.2, LOFT, 34.4], 0, { key: 'vibe-side', seed: 3 }),
+  P('tableLamp', 'vibe', [-15.4, 0, 34.1], 0, { on: 'vibe-side' }),
+  P('laptop', 'vibe', [-15.0, 0, 34.8], -110, { on: 'vibe-side' }),
+  P('mug', 'vibe', [-14.6, 0, 33.8], 0, { on: 'vibe-side', seed: 4 }),
+  // the camera on its tripod at the round window's west half, aimed out at the town (whose line passes east of it)
+  P('tripod', 'vibe', [-20.9, LOFT, 40.0], -6, { key: 'vibe-tripod' }),
+  P('camera', 'vibe', [-20.9, 0, 40.0], -6, { on: 'vibe-tripod' }),
 
-  // ---- the loft: the daybed under the skylight, the lamp and the books at its head
-  P('daybed', 'loft', [-19.8, LOFT, 34.8], 90, { key: 'daybed' }),
-  P('cushion', 'loft', [-19.9, 0, 32.4], 10, { on: 'daybed', level: 0.6 }),
-  P('blanket', 'loft', [-19.6, 0, 36.6], 8, { on: 'daybed', level: 0.6 }),
-  P('sideTable', 'loft', [-16.2, LOFT, 31.6], 0, { key: 'loft-side', seed: 6 }),
-  P('tableLamp', 'loft', [-16.3, 0, 31.3], 0, { on: 'loft-side', seed: 2 }),
-  P('books', 'loft', [0, LOFT, 34.6], 90, { wall: HALL.x0, seed: 5 }),
+  // ---- the loft: its north end, the daybed under the skylight, the lamp at its head, the books along the wall
+  P('daybed', 'loft', [-20.2, LOFT, 5.6], 90, { key: 'daybed' }),
+  P('cushion', 'loft', [-20.3, 0, 8.0], 10, { on: 'daybed', level: 0.6 }),
+  P('blanket', 'loft', [-20.0, 0, 3.4], 8, { on: 'daybed', level: 0.6 }),
+  P('sideTable', 'loft', [-22.6, LOFT, 9.8], 0, { key: 'loft-side', seed: 6 }),
+  P('tableLamp', 'loft', [-22.7, 0, 9.5], 0, { on: 'loft-side', seed: 2 }),
+  P('books', 'loft', [0, LOFT, 5.0], 90, { wall: HALL.x0, seed: 5 }),
+  P('bookshelf', 'loft', [0, LOFT, -1.8], 90, { wall: HALL.x0, key: 'loft-shelf' }),
+  P('plantTrailing', 'loft', [-25.3, 0, -1.8], 0, { on: 'loft-shelf' }),
 
   // ---- the Relaxation Area: the glass bay, three steps down; the hearth in the rock at its north side
   P('rug', 'relax', [HEARTH.x - 1, FB, 19.5], 0, { seed: 8 }),
@@ -128,9 +130,9 @@ export const VIEW_LIGHTS: Readonly<Record<ViewId, readonly string[]>> = {
   room: ['floorLamp@hall', 'fire', 'globe-rug', 'globe-sofa'],
   // the bench has its own lamp; the house's share there is nothing
   bench: [],
-  vibe: ['tableLamp@vibe', 'floorLamp@vibe', 'tableLamp@loft'],
+  vibe: ['floorLamp@vibe', 'tableLamp@vibe'],
   relax: ['fire', 'globe-rug', 'globe-sofa', 'lantern@relax'],
-  loft: ['tableLamp@loft', 'floorLamp@vibe', 'tableLamp@vibe'],
+  loft: ['tableLamp@loft'],
 };
 
 /** The floor a placement's area stands on (house units): where a lamp's painted pool lies. */

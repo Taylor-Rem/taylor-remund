@@ -26,6 +26,16 @@ export function box(min: V3, max: V3, o: { c?: number; omit?: readonly FaceName[
   return bevelBox({ min: m3(min), max: m3(max), c: o.c ?? 0.03, ...(o.omit ? { omit: o.omit } : {}), wear: o.wear ?? 0.7 });
 }
 
+const FACES: readonly FaceName[] = ['nx', 'px', 'ny', 'py', 'nz', 'pz'];
+
+/**
+ * The sheathing behind boarding: one face (`face`, the side toward the room) from min to max, dark, so that the gaps
+ * between the boards read as grooves and never let the sky through.
+ */
+export function backing(min: V3, max: V3, face: FaceName, R: Rng): BufferGeometry {
+  return coat(grain(box(min, max, { c: 0, omit: FACES.filter((f) => f !== face) }), 'y'), 'fir-frame', R, 0.32, 0.03);
+}
+
 /** A timber from a to c, w across (its local x) and d deep, its grain along its length. */
 export function member(a: V3, c: V3, w: number, d: number, spin = 0, ch = 0.05): BufferGeometry {
   const dir: V3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -174,9 +184,12 @@ export function boardWallGeoms(o: BoardWallOptions): { boards: BufferGeometry[];
         const mid = (ca + cb) / 2;
         const tp = top(mid) + R.spread(0.03);
         const cuts = holes.filter((h) => mid > h.a0 && mid < h.a1).map((h) => [h.y0, h.y1] as const);
+        // the sheathing behind runs across the gaps either side (to the next board's edge)
+        const ba = ca === xa ? a : ca, bb = cb === xb ? a + bw : cb;
         for (const [ya, yb] of minus(o.base, tp, cuts)) {
           const g = grain(box([ca, ya, -t + proud], [cb, yb, proud], { c: 0.018, omit: ['nz'], wear: 0.6 }), 'y');
           boards.push(transform(coat(g, R.pick(tones), R, R.range(s0, s1), 0.05), m));
+          boards.push(transform(backing([ba, ya, -t - 0.03], [bb, yb, -t - 0.02], 'pz', R), m));
         }
       }
       a += bw;
@@ -196,6 +209,9 @@ export function boardWallGeoms(o: BoardWallOptions): { boards: BufferGeometry[];
           if (xb - xa <= 0.15 || top((xa + xb) / 2) < yb) continue;
           const g = grain(box([xa, ya, -t], [xb, yb, R.spread(0.01)], { c: 0.018, omit: ['nz'], wear: 0.6 }), 'x');
           boards.push(transform(coat(g, R.pick(tones), R, R.range(s0, s1), 0.05), m));
+          // the sheathing behind, across the gaps to the next row and the next board's end
+          const ba = xa === run[0] && run[0] === a + 0.015 ? a : xa, bb = xb === run[1] && run[1] === a + len - 0.015 ? a + len : xb;
+          boards.push(transform(backing([ba, y, -t - 0.03], [bb, y + rh, -t - 0.02], 'pz', R), m));
         }
         a += len;
       }
@@ -269,7 +285,19 @@ export interface GableRoofOptions {
   every: number;
   /** a hole in the boarding (the skylight), in plan */
   hole?: { x0: number; x1: number; z0: number; z1: number };
+  /**
+   * where a dormer's roof takes over (in plan, on the +z slope): from its ridge's foot at `zBack` the opening widens to
+   * `half` either side of `xc` at `zFront`, and on over the eave
+   */
+  notch?: { xc: number; half: number; zBack: number; zFront: number };
   seed?: number;
+}
+
+/** How far either side of the dormer's middle the roof is open at z on slope s (0: not at all). */
+function notchHalf(o: GableRoofOptions, s: -1 | 1, z: number): number {
+  const n = o.notch;
+  if (!n || s < 0 || z <= n.zBack) return 0;
+  return (n.half * (z - n.zBack)) / (n.zFront - n.zBack);
 }
 
 /** A gable roof seen from inside: the boarding on its rafters, a ridge beam, purlins. Ridge along x. */
@@ -298,12 +326,18 @@ export function gableRoofPiece(o: GableRoofOptions): Piece {
         const len = Math.min(o.x1 + ov - x, R.range(6, 12));
         const cuts: Array<[number, number]> = [];
         if (o.hole && zm > o.hole.z0 && zm < o.hole.z1) cuts.push([o.hole.x0, o.hole.x1]);
+        // cut at the course's nearer edge, so the board laps under the dormer's boards rather than leave a gap
+        const nh = notchHalf(o, s, Math.min(za, zb));
+        if (nh > 0) cuts.push([o.notch!.xc - nh, o.notch!.xc + nh]);
         for (const [xa, xb] of minus(x + 0.01, x + len - 0.01, cuts)) {
           // a board between (xa..xb) at the slope from (za, ya) to (zb, yb), 0.08 thick above the line
           const a: V3 = [xa, (ya + yb) / 2, (za + zb) / 2];
           const g = grain(box([0, -0.04, -course / 2 + 0.006], [xb - xa, 0.05, course / 2 - 0.006], { c: 0.012, omit: ['py'] }), 'x');
           const m = new Matrix4().makeTranslation(a[0], a[1] + 0.04, a[2]).multiply(new Matrix4().makeRotationX(s * ang));
           boards.push(transform(coat(g, R.pick(['fir-board', 'fir-board-pale', 'fir-board'] as const), R, R.range(0.62, 0.86), 0.05), m));
+          // the sheathing over it, across the gaps to the next course and the next board's end
+          const ea = xa === x + 0.01 ? -0.01 : 0, eb = xb === x + len - 0.01 ? 0.01 : 0;
+          boards.push(transform(backing([ea, 0.06, -course / 2], [xb - xa + eb, 0.07, course / 2], 'ny', R), m));
         }
         x += len;
       }
@@ -319,6 +353,16 @@ export function gableRoofPiece(o: GableRoofOptions): Piece {
   for (let x = o.x0; x <= o.x1 + 1e-3; x += o.every) {
     for (const s of [-1, 1] as const) {
       const ze = zc + s * (half + ov * 0.9);
+      const nt = o.notch;
+      // a rafter that would cross the dormer stops at its valley
+      if (nt && s > 0 && Math.abs(x - nt.xc) < nt.half + 0.3) {
+        const zv = nt.zBack + ((nt.zFront - nt.zBack) * Math.max(0, Math.abs(x - nt.xc) - 0.3)) / nt.half;
+        if (h && x > h.x0 - 0.3 && x < h.x1 + 0.3 && zSide((h.z0 + h.z1) / 2) === s) {
+          rafter(x, zc, h.z0);
+          if (zv > h.z1) rafter(x, h.z1, zv);
+        } else rafter(x, zc, zv);
+        continue;
+      }
       // a rafter that would cross the skylight is cut at its curb (the curb's trimmers carry it)
       if (h && x > h.x0 - 0.3 && x < h.x1 + 0.3 && zSide((h.z0 + h.z1) / 2) === s) {
         const [n0, n1] = s > 0 ? [h.z0, h.z1] : [h.z1, h.z0];
@@ -327,11 +371,22 @@ export function gableRoofPiece(o: GableRoofOptions): Piece {
       } else rafter(x, zc, ze);
     }
   }
-  if (h) for (const x of [h.x0 - 0.25, h.x1 + 0.25]) rafter(x, zc, zc + zSide((h.z0 + h.z1) / 2) * (half + ov * 0.9));
+  if (h) {
+    for (const x of [h.x0 - 0.25, h.x1 + 0.25]) {
+      const s = zSide((h.z0 + h.z1) / 2);
+      const nt = o.notch;
+      const end = nt && s > 0 && Math.abs(x - nt.xc) < nt.half ? nt.zBack + ((nt.zFront - nt.zBack) * Math.abs(x - nt.xc)) / nt.half : zc + s * (half + ov * 0.9);
+      rafter(x, zc, end);
+    }
+  }
   for (const s of [-1, 1] as const) {
     for (const f of [0.33, 0.66]) {
       const z = zc + s * half * f;
-      const runs: Array<[number, number]> = h && z > h.z0 - 0.4 && z < h.z1 + 0.4 ? minus(o.x0 - ov, o.x1 + ov, [[h.x0 - 0.3, h.x1 + 0.3]]) : [[o.x0 - ov, o.x1 + ov]];
+      const nh = notchHalf(o, s, z);
+      const cuts: Array<[number, number]> = [];
+      if (h && z > h.z0 - 0.4 && z < h.z1 + 0.4) cuts.push([h.x0 - 0.3, h.x1 + 0.3]);
+      if (nh > 0) cuts.push([o.notch!.xc - nh - 0.3, o.notch!.xc + nh + 0.3]);
+      const runs: Array<[number, number]> = cuts.length ? minus(o.x0 - ov, o.x1 + ov, cuts) : [[o.x0 - ov, o.x1 + ov]];
       for (const [xa, xb] of runs) frame.push(coat(member([xa, yAt(z) - 1.0, z], [xb, yAt(z) - 1.0, z], 0.55, 0.7, 0, 0.05), 'fir-frame', R, 0.9, 0.04));
     }
   }
@@ -359,6 +414,7 @@ export function leanToPiece(o: { x0: number; x1: number; z0: number; z1: number;
       const g = grain(box([-course / 2 + 0.006, -0.04, 0], [course / 2 - 0.006, 0.05, l - 0.02], { c: 0.012, omit: ['py'] }), 'z');
       const m = new Matrix4().makeTranslation(xa + (course / 2) * Math.cos(ang), ya - (course / 2) * Math.sin(ang) + 0.04, z).multiply(new Matrix4().makeRotationZ(-ang));
       boards.push(transform(coat(g, R.pick(['fir-board', 'fir-board-pale'] as const), R, R.range(0.62, 0.84), 0.05), m));
+      boards.push(transform(backing([-course / 2, 0.06, 0], [course / 2, 0.07, l], 'ny', R), m));
       z += l;
     }
   }

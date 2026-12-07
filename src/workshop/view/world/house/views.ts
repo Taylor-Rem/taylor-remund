@@ -39,12 +39,13 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    */
   bench: P([0, 21.8, 30.4], [0, 0.6, 1.2], 20),
   /**
-   * The painting: the loft's west gable end, from a few steps in, looking south-west at the round window, which
-   * holds the town below across the canyon and the gondola's line falling to it. The window is the one cool, bright
-   * thing; the rest is amber pools from the lamps on timber and instruments, and blue shadow in the slope of the
-   * roof. Close, eclectic and a little untidy: someone works here.
+   * The painting: the loft's south-west end, from a few steps back, looking south into the dormer at the round
+   * window, which holds the town below across the canyon and the gondola's line falling to it (straight across: the
+   * pose stands on the window's line to the town, by the map; a test holds it). The window is the one cool, bright
+   * thing, the camera on its tripod dark against it; the rest is amber pools from the lamps on timber and the
+   * instruments, and blue shadow up in the dormer's slopes. Close, eclectic and a little untidy: someone works here.
    */
-  vibe: P([-16.2, LOFT + 5.0, 11.5], [-26, LOFT + 6.4, 20.5], 50, { pos: [-16.8, LOFT + 4.8, 12.5], target: [-26, LOFT + 5.8, 19.8], fov: 74 }),
+  vibe: P([-17.6, LOFT + 5.4, 26], [-20, LOFT + 4.6, 42], 50, { pos: [-17.8, LOFT + 5.2, 27.5], target: [-19.8, LOFT + 4.8, 42], fov: 74 }),
   /**
    * The painting: sitting low in the glass bay, looking out east down the canyon to the lake. Two thirds of the
    * picture is the land through the glass: the river winding along the floor, the lake, the far ranges. The hearth is
@@ -54,12 +55,13 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    */
   relax: P([31.4, FB + 3.9, 22.2], [62, FB + 1.4, 14.5], 50, { pos: [31.6, FB + 3.8, 23.5], target: [60, FB + 1.2, 15], fov: 76 }),
   /**
-   * The painting: at the head of the daybed under the roof, looking along it and up the south slope to the skylight.
-   * The rafters converge on the glass; through it the sky, and the top of the far canyon wall at its foot. By day
-   * clouds; on a clear night the stars; in a storm the rain running down the glass. Below, the daybed with its
-   * cushion and blanket, a small lamp and books on the table at its head: the quietest picture in the house.
+   * The painting: at the head of the daybed at the loft's north end, sitting, looking along it and up the north
+   * slope to the skylight. The rafters run down to the eave and the glass between them; through it the sky over the
+   * mountain, and under it the small north window onto the rock. By day clouds; on a clear night the stars; in a
+   * storm the rain running down the glass. Below, the daybed with its cushion and blanket, a small lamp on the table
+   * at its head, books along the wall: the quietest picture in the house.
    */
-  loft: P([-16.4, LOFT + 5.0, 24.6], [-20, LOFT + 5.4, 37.5], 62, { pos: [-16.4, LOFT + 5.0, 24.2], fov: 80 }),
+  loft: P([-17.6, LOFT + 5.0, 14.2], [-20.6, LOFT + 6.0, 1.0], 62, { pos: [-17.8, LOFT + 5.0, 15.2], fov: 80 }),
 };
 
 /** How far the pointer leans the camera from its pose (degrees, each way). */
@@ -92,9 +94,9 @@ export function fovFor(fov: number, aspect: number): number {
 export const APPROACH: Readonly<Record<ViewId, V3>> = {
   room: [-9.5, LOFT + 5.8, 27],
   bench: [0, 19, 28],
-  vibe: [-9.5, LOFT + 5.6, 14],
+  vibe: [-9.5, LOFT + 5.6, 25],
   relax: [24, 1.6, 23],
-  loft: [-9.5, LOFT + 5.8, 30],
+  loft: [-9.5, LOFT + 5.8, 13],
 };
 
 /** The middle of the hall's air: every travel passes near it. */

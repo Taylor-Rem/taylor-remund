@@ -11,7 +11,7 @@ import { finish, MeshData } from '../../kit/mesh.ts';
 import { rng } from '../../kit/rng.ts';
 import { extrude } from '../../kit/solids.ts';
 import { grain } from '../../kit/space.ts';
-import { box, coat, member, wallMatrix, alongOf, type V3, type WallSide } from './house.ts';
+import { backing, box, coat, member, wallMatrix, alongOf, type V3, type WallSide } from './house.ts';
 
 // ---------------------------------------------------------------- windows
 
@@ -157,26 +157,35 @@ export function gableGlassPiece(o: { x: number; z0: number; z1: number; y0: numb
 }
 
 /** The round window's surround: a square of timber with a round opening, an iron ring and a cross of bars. */
-export function roundSurroundPiece(o: { x: number; y: number; z: number; r: number; seed?: number }): Piece {
+/**
+ * A round window's surround: a square timber plate with the round hole, an iron ring at the glass line and its bars.
+ * `at` is the hole's middle on the wall's inside face; `inward` the way the room lies from that wall.
+ */
+export function roundSurroundPiece(o: { at: V3; inward: 'east' | 'north'; r: number; margin?: number; seed?: number }): Piece {
   const R = rng(o.seed ?? 471);
   const b = piece('house-round-window', { ao: false });
-  const s = o.r + 0.9;
+  const s = o.r + (o.margin ?? 0.9);
   const circle: Array<[number, number]> = [];
   for (let k = 0; k < 48; k++) circle.push([Math.cos((k / 48) * Math.PI * 2) * o.r, Math.sin((k / 48) * Math.PI * 2) * o.r]);
-  // the surround: extruded in (x, y), toward +z; stood in the west gable facing east (into the room)
-  const plate = extrude([[-s, -s], [s, -s], [s, s], [-s, s]], 0.5, { holes: [circle.slice().reverse()], radius: 0.06, bevel: 0.04 });
-  const toWall = new Matrix4().makeTranslation(o.x + 0.05, o.y, o.z).multiply(new Matrix4().makeRotationY(Math.PI / 2));
+  // built facing +z (into the room) on the plane z = 0, then stood in its wall
+  const toWall = new Matrix4().makeTranslation(...o.at).multiply(new Matrix4().makeRotationY(o.inward === 'east' ? Math.PI / 2 : Math.PI));
+  const plate = transform(extrude([[-s, -s], [s, -s], [s, s], [-s, s]], 0.5, { holes: [circle.slice().reverse()], radius: 0.06, bevel: 0.04 }), new Matrix4().makeTranslation(0, 0, 0.05));
   b.add(part('wood', transform(coat(plate, 'fir-frame', R, 0.95, 0.04), toWall)));
-  // an iron ring at the glass line and a cross of bars
   const ring: BufferGeometry[] = [];
   const n = 32;
   for (let k = 0; k < n; k++) {
     const a = (k / n) * Math.PI * 2, c = ((k + 1) / n) * Math.PI * 2;
-    ring.push(member([o.x - 0.4, o.y + Math.sin(a) * (o.r - 0.05), o.z + Math.cos(a) * (o.r - 0.05)], [o.x - 0.4, o.y + Math.sin(c) * (o.r - 0.05), o.z + Math.cos(c) * (o.r - 0.05)], 0.14, 0.18, 0, 0.02));
+    ring.push(member([Math.cos(a) * (o.r - 0.05), Math.sin(a) * (o.r - 0.05), -0.4], [Math.cos(c) * (o.r - 0.05), Math.sin(c) * (o.r - 0.05), -0.4], 0.14, 0.18, 0, 0.02));
   }
-  ring.push(member([o.x - 0.38, o.y - o.r, o.z], [o.x - 0.38, o.y + o.r, o.z], 0.1, 0.12, 0, 0.015));
-  ring.push(member([o.x - 0.38, o.y, o.z - o.r], [o.x - 0.38, o.y, o.z + o.r], 0.1, 0.12, 0, 0.015));
-  b.add(part('metal', coat(mergeGeometries(ring), 'iron-bar', R, 1, 0.03)));
+  // the bars: a transom above the middle and two short bars over it (a fan of three lights), so the lower glass, where
+  // the view is, stays one clear light
+  const ty = o.r * 0.36, tx = Math.sqrt(o.r * o.r - ty * ty);
+  ring.push(member([-tx, ty, -0.38], [tx, ty, -0.38], 0.1, 0.12, 0, 0.015));
+  for (const s of [-1, 1]) {
+    const bx = s * o.r * 0.34;
+    ring.push(member([bx, ty, -0.38], [bx, Math.sqrt(o.r * o.r - bx * bx), -0.38], 0.1, 0.12, 0, 0.015));
+  }
+  b.add(part('metal', transform(coat(mergeGeometries(ring), 'iron-bar', R, 1, 0.03), toWall)));
   return b.build();
 }
 
@@ -313,5 +322,49 @@ export function doorPiece(o: { x: number; z0: number; z1: number; floor: number;
   g.push(coat(grain(box([x - 0.1, F, z1], [x + 0.4, top + 0.3, z1 + 0.3]), 'y'), 'fir-frame', R, 0.9, 0.04));
   g.push(coat(grain(box([x - 0.1, top, z0 - 0.3], [x + 0.4, top + 0.3, z1 + 0.3]), 'z'), 'fir-frame', R, 0.9, 0.04));
   b.add(part('wood', mergeGeometries(g)));
+  return b.build();
+}
+
+/**
+ * A gable dormer's roof seen from inside: its two slopes boarded along its ridge, rafters across, the ridge beam, and
+ * the valley rafters where it meets the main roof (which the main roof leaves open: gableRoofPiece's `notch`). Its
+ * face is the wall below it; its ridge runs along z, from `zBack` (in the main roof) out over the face at `zFront`.
+ */
+export function dormerRoofPiece(o: { xc: number; half: number; eave: number; ridge: number; pitch: number; zBack: number; zFront: number; seed?: number }): Piece {
+  const R = rng(o.seed ?? 491);
+  const b = piece('house-dormer', { ao: false });
+  const ang = (o.pitch * Math.PI) / 180;
+  const tan = Math.tan(ang);
+  const ov = 1.2;
+  const uAt = (z: number): number => Math.min(o.half, Math.max(0, (o.half * (z - o.zBack)) / (o.zFront - o.zBack)));
+  const zAt = (u: number): number => o.zBack + ((o.zFront - o.zBack) * Math.min(u, o.half)) / o.half;
+  const boards: BufferGeometry[] = [];
+  const frame: BufferGeometry[] = [];
+  const course = 0.62;
+  const slope = (o.half + 0.4) / Math.cos(ang);
+  for (const s of [-1, 1] as const) {
+    for (let d = 0; d < slope - 1e-3; d += course) {
+      const u = Math.min(slope, d + course / 2) * Math.cos(ang);
+      // the board runs from the valley (where the main roof takes over) out over the face
+      const z0 = zAt(d * Math.cos(ang)), z1 = o.zFront + ov;
+      if (z1 - z0 < 0.1) continue;
+      const g = grain(box([-course / 2 + 0.006, -0.04, 0], [course / 2 - 0.006, 0.05, z1 - z0 - 0.02], { c: 0.012, omit: ['py'] }), 'z');
+      const m = new Matrix4().makeTranslation(o.xc + s * u, o.ridge - u * tan + 0.04, z0).multiply(new Matrix4().makeRotationZ(-s * ang));
+      boards.push(transform(coat(g, R.pick(['fir-board', 'fir-board-pale', 'fir-board'] as const), R, R.range(0.62, 0.86), 0.05), m));
+      boards.push(transform(backing([-course / 2, 0.06, -0.02], [course / 2, 0.07, z1 - z0], 'ny', R), m));
+    }
+  }
+  // rafters across, from the ridge to the valley (or past the eave over the face), every so often from the face back
+  for (let z = o.zFront + ov * 0.8; z > o.zBack + 0.8; z -= 2.3) {
+    const u = z >= o.zFront ? o.half + 0.3 : uAt(z);
+    if (u < 0.6) continue;
+    for (const s of [-1, 1] as const) frame.push(coat(member([o.xc, o.ridge - 0.45, z], [o.xc + s * (u - 0.2), o.ridge - (u - 0.2) * tan - 0.45, z], 0.38, 0.7, 0, 0.05), 'fir-frame', R, R.range(0.85, 1.05), 0.04));
+  }
+  // the ridge beam, and the valleys
+  frame.push(coat(member([o.xc, o.ridge - 0.55, o.zBack - 0.3], [o.xc, o.ridge - 0.55, o.zFront + ov], 0.6, 0.9, 0, 0.05), 'fir-frame', R, 0.88, 0.03));
+  for (const s of [-1, 1] as const) frame.push(coat(member([o.xc + s * o.half, o.eave - 0.35, o.zFront], [o.xc, o.ridge - 0.5, o.zBack], 0.5, 0.85, 0, 0.05), 'fir-frame', R, 0.9, 0.04));
+  const wood = (gs: BufferGeometry[]): BufferGeometry => mergeGeometries(gs);
+  b.add(part('wood', wood(boards)));
+  b.add(part('wood', wood(frame)));
   return b.build();
 }

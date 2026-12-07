@@ -75,9 +75,42 @@ export const HEARTH = { x: 41, w: 4.4, h: 3.4, breast: 7.6, proud: 1.1, slab: 2.
 /** The rock's face along the bay's north side. */
 export const ROCK_Z = BAY.z0;
 
-/** The round window in the west gable, over the Vibe Corner, and the skylight over the daybed in the south slope. */
-export const ROUND = { z: 19.5, y: LOFT + 7.4, r: 3.1 } as const;
-export const SKYLIGHT = { x0: -23.5, x1: -15.5, z0: 31.6, z1: 39.6 } as const;
+/**
+ * The Vibe Corner's dormer: a small cross gable in the roof's south slope at the loft's west end, its face in the south
+ * wall, its ridge running back into the main roof (the lead's correction of the plan, 2026-12-07: the town is straight
+ * across the canyon, a bearing of about 186 degrees, so the round window faces south, from a nook of its own).
+ */
+const DORMER_X0 = -24.2, DORMER_X1 = -14.8, DORMER_PITCH = 50;
+const DORMER_HALF = (DORMER_X1 - DORMER_X0) / 2;
+const DORMER_RIDGE = EAVE + DORMER_HALF * Math.tan((DORMER_PITCH * Math.PI) / 180);
+export const DORMER = {
+  x0: DORMER_X0,
+  x1: DORMER_X1,
+  xc: (DORMER_X0 + DORMER_X1) / 2,
+  half: DORMER_HALF,
+  pitch: DORMER_PITCH,
+  /** its ridge's underside */
+  ridge: DORMER_RIDGE,
+  /** its face (the south wall's inside) and where its ridge runs into the main roof */
+  zFront: HALL.z1,
+  zBack: RIDGE_Z + (RIDGE - DORMER_RIDGE) / TAN,
+} as const;
+/** The dormer's underside at x (its gable's line in the south wall; the eave outside its width). */
+export function dormerY(x: number): number {
+  const u = Math.abs(x - DORMER.xc);
+  return u >= DORMER.half ? EAVE : DORMER.ridge - u * Math.tan((DORMER.pitch * Math.PI) / 180);
+}
+/** How far either side of the dormer's middle its roof reaches at z (the valleys where it meets the main roof). */
+export function dormerHalfAt(z: number): number {
+  return z <= DORMER.zBack ? 0 : (DORMER.half * (z - DORMER.zBack)) / (DORMER.zFront - DORMER.zBack);
+}
+
+/**
+ * The round window in the dormer's face, over the Vibe Corner (its middle on the south wall), and the skylight over
+ * the daybed at the loft's other end, low in the north slope (north light: the sky over the mountain, and the stars).
+ */
+export const ROUND = { x: DORMER.xc, y: LOFT + 5.0, r: 2.4 } as const;
+export const SKYLIGHT = { x0: -23.5, x1: -16.5, z0: -3.5, z1: 2.5 } as const;
 
 /** The wall's thickness (the glass stands this far out from the inside face, in the middle of the reveal). */
 export const WALL_T = 0.8;
@@ -156,13 +189,15 @@ export function panes(): PaneSpec[] {
   // the east gable: its bounding rectangle (the glass itself follows the roof)
   const gy1 = RIDGE;
   out.push({ id: 'east-gable', centre: [HALL.x1 + GLASS_SET, (GABLE.y0 + gy1) / 2, (GABLE.z0 + GABLE.z1) / 2], normal: [1, 0, 0], along: [0, 0, -1], width: GABLE.z1 - GABLE.z0, height: gy1 - GABLE.y0, kind: 'wall' });
-  // the round window
-  out.push({ id: 'round', centre: [HALL.x0 - GLASS_SET, ROUND.y, ROUND.z], normal: [-1, 0, 0], along: [0, 0, 1], width: ROUND.r * 2, height: ROUND.r * 2, kind: 'round' });
-  // the skylight: in the south slope; normal up and south, along +x, so normal × along runs up the slope
+  // the round window, in the dormer's face in the south wall (as the south wall's openings: outward +z, along +x)
+  out.push({ id: 'round', centre: [ROUND.x, ROUND.y, HALL.z1 + GLASS_SET], normal: [0, 0, 1], along: [1, 0, 0], width: ROUND.r * 2, height: ROUND.r * 2, kind: 'round' });
+  // the skylight, in whichever slope it is: normal up and out (north or south), along so that normal × along runs up
+  // the slope (+x on the south slope, -x on the north)
   const s = Math.sin((PITCH * Math.PI) / 180), c = Math.cos((PITCH * Math.PI) / 180);
   const zm = (SKYLIGHT.z0 + SKYLIGHT.z1) / 2;
+  const out1 = zm > RIDGE_Z ? 1 : -1;
   const slope = (SKYLIGHT.z1 - SKYLIGHT.z0) / c;
-  out.push({ id: 'skylight', centre: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY(zm) + 0.25, zm], normal: [0, c, s], along: [1, 0, 0], width: SKYLIGHT.x1 - SKYLIGHT.x0, height: slope, kind: 'skylight' });
+  out.push({ id: 'skylight', centre: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY(zm) + 0.25, zm], normal: [0, c, out1 * s], along: [out1, 0, 0], width: SKYLIGHT.x1 - SKYLIGHT.x0, height: slope, kind: 'skylight' });
   return out;
 }
 

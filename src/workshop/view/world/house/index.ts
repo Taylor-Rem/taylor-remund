@@ -8,11 +8,11 @@ import { Group, type Material, type Mesh, type Object3D } from 'three';
 import type { House, Outside, PaneSpec, Pose, SkyState, Thing, ThingOf, V3, ViewId } from '../contract.ts';
 import type { Piece } from '../../kit/types.ts';
 import { floorsPiece, framePiece, gableRoofPiece, leanToPiece, wallsPiece, type BoardWallOptions, type FrameOptions } from '../kit/house.ts';
-import { doorPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
+import { doorPiece, dormerRoofPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
 import { fireplace, flamePiece, hearthPiece, logsPiece, rockFacePiece, type HearthOptions } from '../kit/house-hearth.ts';
 import {
-  BAY, BENTS, COLLAR_Y, DECK, DOOR, EAST_OPENING, EAVE, EYE, F, FB, GABLE, HALL, HEARTH, LOFT, LOFT_X, OPENINGS, PITCH, POST_W, RAIL_H, RAIL_Z1,
-  RIDGE, RIDGE_Z, ROCK_Z, ROUND, SERVICE, SKYLIGHT, STAIR, STEP, loftPosts, panes, roofY, type Opening,
+  BAY, BENTS, COLLAR_Y, DECK, DOOR, DORMER, EAST_OPENING, EAVE, EYE, F, FB, GABLE, HALL, HEARTH, LOFT, LOFT_X, OPENINGS, PITCH, POST_W, RAIL_H, RAIL_Z1,
+  RIDGE, RIDGE_Z, ROCK_Z, ROUND, SERVICE, SKYLIGHT, STAIR, STEP, dormerY, loftPosts, panes, roofY, type Opening,
 } from './layout.ts';
 import { POSES } from './views.ts';
 import { AREA_FLOOR, GLOW, PLACEMENTS, POOL, VIEW_LIGHTS, lampId, resolvePlacements, type Placement } from './furnish.ts';
@@ -53,6 +53,9 @@ function frameOf(o: Opening): FrameSpec {
   return { side, line, u0: o.a0, u1: o.a1, y0: o.y0, y1: o.y1, cols: o.cols, rows: o.rows, ...(o.sill ? { sill: true } : {}) };
 }
 
+/** Half the round window's square of timber (the wall is cut to it; it fits under the dormer's gable). */
+const ROUND_SQUARE = ROUND.r + 0.6;
+
 const holesOn = (wall: Opening['wall']) => OPENINGS.filter((o) => o.wall === wall).map((o) => ({ u0: o.a0, u1: o.a1, y0: o.y0, y1: o.y1 }));
 
 export function buildHouse(thingOf: ThingOf): HouseBuild {
@@ -63,11 +66,16 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   const walls: BoardWallOptions[] = [
     // north: the service wall (the bench's own) fills the middle low down
     { side: 'north', line: HALL.z0, from: HALL.x0, to: HALL.x1, base: F, top: () => EAVE + 0.4, seed: 801, holes: [{ u0: SERVICE.x0, u1: SERVICE.x1, y0: F - 1, y1: SERVICE.top, lined: false }, ...holesOn('north')] },
-    { side: 'south', line: HALL.z1, from: HALL.x0, to: HALL.x1, base: F, top: () => EAVE + 0.4, seed: 802, holes: holesOn('south') },
-    // the west gable, up to the roof; the door and the round window's square
+    // south: up to the eave, and over the loft's west end up into the dormer's gable, round the round window's square
+    {
+      side: 'south', line: HALL.z1, from: HALL.x0, to: HALL.x1, base: F, seed: 802,
+      top: (x) => (x > DORMER.x0 - 0.4 && x < DORMER.x1 + 0.4 ? Math.max(EAVE, dormerY(x)) + 0.4 : EAVE + 0.4),
+      holes: [...holesOn('south'), { u0: ROUND.x - ROUND_SQUARE, u1: ROUND.x + ROUND_SQUARE, y0: ROUND.y - ROUND_SQUARE, y1: ROUND.y + ROUND_SQUARE, lined: false }],
+    },
+    // the west gable, up to the roof; the door (solid timber above: the up-canyon weather comes from there)
     {
       side: 'west', line: HALL.x0, from: HALL.z0, to: HALL.z1, base: F, top: (z) => roofY(z) + 0.3, seed: 803,
-      holes: [...holesOn('west'), { u0: DOOR.a0, u1: DOOR.a1, y0: F - 1, y1: DOOR.y1, lined: false }, { u0: ROUND.z - ROUND.r - 0.9, u1: ROUND.z + ROUND.r + 0.9, y0: ROUND.y - ROUND.r - 0.9, y1: ROUND.y + ROUND.r + 0.9, lined: false }],
+      holes: [...holesOn('west'), { u0: DOOR.a0, u1: DOOR.a1, y0: F - 1, y1: DOOR.y1, lined: false }],
     },
     // the east gable: boarded up to the gable glass, open into the bay
     { side: 'east', line: HALL.x1, from: HALL.z0, to: HALL.z1, base: F, top: () => GABLE.y0, seed: 804, holes: [{ u0: EAST_OPENING.z0, u1: EAST_OPENING.z1, y0: FB - 1, y1: EAST_OPENING.top, lined: false }] },
@@ -106,7 +114,10 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   // the bay opening's head beam
   members.push({ a: [HALL.x1 - 0.2, EAST_OPENING.top + 0.4, EAST_OPENING.z0 - 0.6], c: [HALL.x1 - 0.2, EAST_OPENING.top + 0.4, EAST_OPENING.z1 + 0.6], w: 0.9, d: 0.8 });
   // wall plates along the eaves
-  for (const z of [HALL.z0 + 0.35, HALL.z1 - 0.35]) members.push({ a: [HALL.x0, EAVE - 0.3, z], c: [HALL.x1, EAVE - 0.3, z], w: 0.8, d: 0.7 });
+  members.push({ a: [HALL.x0, EAVE - 0.3, HALL.z0 + 0.35], c: [HALL.x1, EAVE - 0.3, HALL.z0 + 0.35], w: 0.8, d: 0.7 });
+  // the south plate stops either side of the dormer (its round window comes up through the eave's line)
+  members.push({ a: [HALL.x0, EAVE - 0.3, HALL.z1 - 0.35], c: [DORMER.x0, EAVE - 0.3, HALL.z1 - 0.35], w: 0.8, d: 0.7 });
+  members.push({ a: [DORMER.x1, EAVE - 0.3, HALL.z1 - 0.35], c: [HALL.x1, EAVE - 0.3, HALL.z1 - 0.35], w: 0.8, d: 0.7 });
   // the service wall's head over the bench, and its posts are the bents'
   members.push({ a: [SERVICE.x0 - 0.4, SERVICE.top + 0.25, HALL.z0 + 0.3], c: [SERVICE.x1 + 0.4, SERVICE.top + 0.25, HALL.z0 + 0.3], w: 0.7, d: 0.6 });
   // the loft: its edge beam on the bent and the posts, the posts
@@ -117,7 +128,8 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   architecture.push(framePiece('house-frame', { posts, members, seed: 811 }));
 
   // ---- the roof, and the bay's lean-to
-  architecture.push(gableRoofPiece({ x0: HALL.x0 - 0.4, x1: HALL.x1 + 0.4, z0: HALL.z0, z1: HALL.z1, eave: EAVE, pitch: PITCH, every: 4.2, hole: SKYLIGHT, seed: 821 }));
+  architecture.push(gableRoofPiece({ x0: HALL.x0 - 0.4, x1: HALL.x1 + 0.4, z0: HALL.z0, z1: HALL.z1, eave: EAVE, pitch: PITCH, every: 4.2, hole: SKYLIGHT, notch: { xc: DORMER.xc, half: DORMER.half, zBack: DORMER.zBack, zFront: DORMER.zFront }, seed: 821 }));
+  architecture.push(dormerRoofPiece({ xc: DORMER.xc, half: DORMER.half, eave: EAVE, ridge: DORMER.ridge, pitch: DORMER.pitch, zBack: DORMER.zBack, zFront: DORMER.zFront, seed: 823 }));
   architecture.push(leanToPiece({ x0: BAY.x0, x1: BAY.x1, z0: BAY.z0, z1: BAY.z1, y0: BAY.roofIn, y1: BAY.roofOut, every: 3.1, seed: 822 }));
 
   // ---- floors: the hall, the loft's deck (its edge showing), the bay three steps down
@@ -133,7 +145,7 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   // ---- the joinery: the windows' frames, the gable's glazing, the round window, the skylight, the stair, the rail, the shelves, the door
   architecture.push(windowFramesPiece(OPENINGS.map(frameOf)));
   architecture.push(gableFramePiece({ x: HALL.x1, z0: GABLE.z0, z1: GABLE.z1, y0: GABLE.y0, roofY: (z) => roofY(z), cols: 8, transoms: [GABLE.y0 + 7.5, GABLE.y0 + 15], seed: 841 }));
-  architecture.push(roundSurroundPiece({ x: HALL.x0, y: ROUND.y, z: ROUND.z, r: ROUND.r, seed: 842 }));
+  architecture.push(roundSurroundPiece({ at: [ROUND.x, ROUND.y, HALL.z1], inward: 'north', r: ROUND.r, margin: ROUND_SQUARE - ROUND.r, seed: 842 }));
   architecture.push(skylightFramePiece({ ...SKYLIGHT, roofY: (z) => roofY(z), seed: 843 }));
   architecture.push(stairPiece({ xTop: LOFT_X, z0: STAIR.z0, z1: STAIR.z1, y0: F, y1: LOFT, risers: STAIR.risers, tread: STAIR.tread, seed: 844 }));
   architecture.push(railPiece({ x: LOFT_X - 0.2, z0: HALL.z0 + 0.5, z1: RAIL_Z1, y: LOFT, h: RAIL_H, seed: 845 }));
