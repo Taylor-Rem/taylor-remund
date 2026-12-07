@@ -4,8 +4,35 @@ import { VIEWS, type Pose } from '../../../../src/workshop/view/world/contract.t
 import { APPROACH, HUB, POSES, fovFor, poseFor } from '../../../../src/workshop/view/world/house/views.ts';
 import { travel, waypoints } from '../../../../src/workshop/view/world/house/travel.ts';
 import { clear, panes, solids } from '../../../../src/workshop/view/world/house/layout.ts';
-import { hangingBoxes } from '../../../../src/workshop/view/world/house/furnish.ts';
+import { PLACEMENTS, hangingBoxes, resolvePlacements, type Placement } from '../../../../src/workshop/view/world/house/furnish.ts';
 import { STAND_IN_SIZES } from '../../../../src/workshop/view/world/house/stand-in.ts';
+import { thing } from '../../../../src/workshop/view/world/things/index.ts';
+import type { V3 } from '../../../../src/workshop/view/world/contract.ts';
+
+/**
+ * The things' sizes both ways: the stand-in's (what the page draws without the things) and the things' own (their
+ * table in things/index.ts, read without building a mesh): the travel keeps clear of either.
+ */
+const SIZES: ReadonlyArray<[string, (p: Placement) => V3]> = [
+  ['stand-in sizes', (p) => STAND_IN_SIZES[p.id].size],
+  ['the things\' own sizes', (p) => thing(p.id).size],
+];
+type Box = { min: V3; max: V3; id: string };
+/** Every placed thing's box: the hung ones from where they hang to their foot, the standing ones from the floor up. */
+function thingBoxes(sizeOf: (p: Placement) => V3): Box[] {
+  const at = resolvePlacements(PLACEMENTS, sizeOf);
+  const out: Box[] = [];
+  PLACEMENTS.forEach((p, i) => {
+    if (p.hang !== undefined) return;
+    const s = sizeOf(p), c = at[i]!, r = Math.max(s[0], s[2]) / 2;
+    out.push({ id: p.key ?? p.id, min: [c[0] - r, c[1], c[2] - r], max: [c[0] + r, c[1] + s[1], c[2] + r] });
+  });
+  for (const h of hangingBoxes(sizeOf)) out.push({ id: 'hung', ...h });
+  return out;
+}
+const NEAR = 0.5;
+const inside = (boxes: readonly Box[], p: readonly number[]): Box | undefined => boxes.find((b) => [0, 1, 2].every((i) => p[i]! > b.min[i]! - NEAR && p[i]! < b.max[i]! + NEAR));
+const distance = (b: Box, p: readonly number[]): number => Math.hypot(...[0, 1, 2].map((i) => Math.max(b.min[i]! - p[i]!, 0, p[i]! - b.max[i]!)));
 
 describe('the five views', () => {
   it('each has its painting written beside its pose', () => {
@@ -25,18 +52,35 @@ describe('the five views', () => {
     expect(clear(HUB, 0.4)).toBe(true);
   });
 
-  it('on a screen held upright too: every pose in the open air, and the travel between them clear', () => {
-    const hung = hangingBoxes((p) => STAND_IN_SIZES[p.id].size);
-    const NEAR = 0.5;
-    const inHung = (p: readonly number[]): boolean => hung.some((b) => [0, 1, 2].every((i) => p[i]! > b.min[i]! - NEAR && p[i]! < b.max[i]! + NEAR));
-    const tall = 390 / 844;
-    for (const a of VIEWS) {
-      if (a !== 'bench') expect(clear(poseFor(a, tall).pos, 0.4), `${a} upright`).toBe(true);
-      for (const b of VIEWS) {
-        if (a === b) continue;
-        const pts = travel(poseFor(a, tall), a, poseFor(b, tall), b).samples(400);
-        const blocked = pts.filter((p) => !clear(p, NEAR) || inHung(p));
-        expect(blocked.length, `${a} -> ${b} upright: ${JSON.stringify(blocked.slice(0, 3))}`).toBe(0);
+  it('on a screen held upright and a tablet\'s too: every pose in the open air, and the travel between them clear of everything placed', () => {
+    for (const [name, sizeOf] of SIZES) {
+      const boxes = thingBoxes(sizeOf);
+      for (const aspect of [390 / 844, 820 / 1180]) {
+        for (const a of VIEWS) {
+          if (a !== 'bench') expect(clear(poseFor(a, aspect).pos, 0.4), `${a} at ${aspect.toFixed(2)}`).toBe(true);
+          for (const b of VIEWS) {
+            if (a === b) continue;
+            const pts = travel(poseFor(a, aspect), a, poseFor(b, aspect), b).samples(400);
+            const blocked = pts.filter((p) => !clear(p, NEAR) || inside(boxes, p));
+            expect(blocked.length, `${name}: ${a} -> ${b} at ${aspect.toFixed(2)}: ${JSON.stringify(blocked.slice(0, 3))} ${inside(boxes, blocked[0] ?? [])?.id ?? ''}`).toBe(0);
+          }
+        }
+      }
+    }
+  });
+
+  it('stands no view more than an arm\'s reach from anything that hangs, nor inside anything placed (with either size)', () => {
+    // (an arm's reach: a metre; the hung things are nearer the eye than anything standing, and the head turns but
+    // does not move, so the pose is the whole of it)
+    const ARM = 1 / 0.3;
+    for (const [name, sizeOf] of SIZES) {
+      const boxes = thingBoxes(sizeOf);
+      for (const v of VIEWS) {
+        for (const aspect of [1.6, 390 / 844, 820 / 1180]) {
+          const at = poseFor(v, aspect).pos;
+          for (const b of boxes) if (b.id === 'hung') expect(distance(b, at), `${name}: ${v} at ${aspect.toFixed(2)}`).toBeGreaterThan(ARM);
+          expect(inside(boxes, at)?.id, `${name}: ${v} at ${aspect.toFixed(2)}`).toBeUndefined();
+        }
       }
     }
   });
@@ -55,19 +99,19 @@ describe('the five views', () => {
 describe('the travel between views', () => {
   const pose = (v: (typeof VIEWS)[number]): Pose => POSES[v];
 
-  it('goes through no wall, floor, beam, rail or hanging lamp between any two views, by at least the near plane', () => {
-    // the hanging things (the globes, cord and cup included) at their measured sizes
-    const hung = hangingBoxes((p) => STAND_IN_SIZES[p.id].size);
-    expect(hung.length).toBeGreaterThan(0);
-    const NEAR = 0.5;
-    const inHung = (p: readonly number[]): boolean => hung.some((b) => [0, 1, 2].every((i) => p[i]! > b.min[i]! - NEAR && p[i]! < b.max[i]! + NEAR));
-    for (const a of VIEWS) {
-      for (const b of VIEWS) {
-        if (a === b) continue;
-        const tr = travel(pose(a), a, pose(b), b);
-        const pts = tr.samples(400);
-        const blocked = pts.filter((p) => !clear(p, NEAR) || inHung(p));
-        expect(blocked.length, `${a} -> ${b}: ${JSON.stringify(blocked.slice(0, 3))}`).toBe(0);
+  it('goes through no wall, floor, beam, rail, hanging lamp or anything standing between any two views, by at least the near plane', () => {
+    // every placed thing (the globes, cord and cup included), at the stand-in's sizes and at the things' own
+    for (const [name, sizeOf] of SIZES) {
+      const boxes = thingBoxes(sizeOf);
+      expect(boxes.filter((b) => b.id === 'hung').length).toBeGreaterThan(0);
+      for (const a of VIEWS) {
+        for (const b of VIEWS) {
+          if (a === b) continue;
+          const tr = travel(pose(a), a, pose(b), b);
+          const pts = tr.samples(400);
+          const blocked = pts.filter((p) => !clear(p, NEAR) || inside(boxes, p));
+          expect(blocked.length, `${name}: ${a} -> ${b}: ${JSON.stringify(blocked.slice(0, 3))} ${inside(boxes, blocked[0] ?? [])?.id ?? ''}`).toBe(0);
+        }
       }
     }
   });
