@@ -383,7 +383,7 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   }
   // the deep of the night: the land nearly black, the far range's faces toward the moon keeping a faint cool rim
   col *= 1.0 - 0.94 * uDeep;
-  col += uDeep * alb * uMoonCol * 0.1 * uMoonK * smoothstep(0.3, 0.8, dot(n, uMoonMap)) * smoothstep(2500.0, 8000.0, d) * (1.0 - uOvercast);
+  col += uDeep * alb * uMoonCol * 0.035 * uMoonK * smoothstep(0.3, 0.8, dot(n, uMoonMap)) * smoothstep(2500.0, 8000.0, d) * (1.0 - uOvercast);
   // lightning: the land lit for a moment, the more what faces the strike and the nearer its bearing; enough that the
   // canyon is seen through a wet pane at night for that moment
   vec3 toBolt = normalize(vec3(sin(uBolt.x * DEG), cos(uBolt.x * DEG), 0.7));
@@ -498,7 +498,7 @@ vec3 fallVeil(vec3 lc, vec3 u, float d, float lit) {
   float a = best * (0.35 + 0.6 * strand);
   // white water takes the light it is in: the rock's light, less its colour, a little more of it
   float lum = dot(lc, vec3(0.3, 0.5, 0.2));
-  vec3 water = mix(lc, vec3(lum), 0.45) * (1.18 + 0.3 * lit) + uFoam * (uAmbCol * uAmbK * 0.06 + uSunCol * 0.06 * lit + uMoonCol * 0.05 * uMoonK);
+  vec3 water = mix(lc, vec3(lum), 0.45) * (1.18 + 0.3 * lit) + uFoam * (uAmbCol * uAmbK * 0.06 * (1.0 - 0.9 * uDeep) + uSunCol * 0.06 * lit + uMoonCol * 0.05 * uMoonK * (1.0 - 0.6 * uDeep));
   return mix(lc, water, a);
 }
 
