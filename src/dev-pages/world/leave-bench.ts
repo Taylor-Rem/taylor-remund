@@ -21,8 +21,11 @@ export interface KeyPath {
   key(k: string, t?: number): boolean;
 }
 
-/** Called as the page sets off for `to` from `from`: lets go of everything held when it leaves the bench's view. */
-export function releaseOnLeave(from: ViewId, to: ViewId, gestures: Releasable, input: KeyPath, now: number): boolean {
+/**
+ * Called as the page sets off for `to` from `from` (or flies off free: `to` 'free'): lets go of everything held when it
+ * leaves the bench's view.
+ */
+export function releaseOnLeave(from: ViewId, to: ViewId | 'free', gestures: Releasable, input: KeyPath, now: number): boolean {
   if (from !== 'bench' || to === 'bench') return false;
   gestures.cancelAll(now);
   // still held (by a tap, or by the keys): Escape, which with something held only lets it go where it is
