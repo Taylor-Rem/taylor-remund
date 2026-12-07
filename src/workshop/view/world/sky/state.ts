@@ -3,7 +3,7 @@
 // frame toward what the presentation asks (`SkyModel.step`): the hour within a few frames (a slider being dragged is
 // followed at once, never snapped), the weather over seconds, the water on the glass slower still.
 
-import type { Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../contract.ts';
+import type { Gust, Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../contract.ts';
 import { KEYS_AM, KEYS_PM, LIGHTS, WEATHER, type SkyKey } from '../palette/sky.ts';
 import { houseDir } from './space.ts';
 import { rng, type Rng } from './land/noise.ts';
@@ -275,6 +275,7 @@ export class SkyModel {
     const light = this.lightning.step(dt, this.w.storm, this.w.rain, this.reduced);
     const out = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
     out.look.gust = this.gusts.step(dt, this.w.storm, this.w.rain);
+    out.state.gust = this.gusts.told();
     return out;
   }
 }
@@ -297,8 +298,12 @@ export interface GustNow {
 }
 export const STILL: GustNow = { n: 0, age: -1, k: 0 };
 
-/** The wind's gusts that throw rain at the glass: in a storm every several seconds, now and then in rain, seeded.
- *  (The sound makes its own gusts for now; a gust in `SkyState` would let the two agree.) */
+/** How long after it began a gust is still told to the house (s): its water runs off the glass in ten. */
+export const GUST_LATELY = 12;
+
+/** The wind's gusts that throw rain at the glass: in a storm every several seconds, now and then in rain, seeded. The
+ *  same gusts are told to the house (`SkyState.gust`), so the wind heard swells with the water seen thrown; under
+ *  reduced motion too, where the water is not shown and the wind is still heard. */
 export class Gusts {
   private t = 0;
   private next = 3;
@@ -323,6 +328,13 @@ export class Gusts {
     if (this.n === 0) return STILL;
     const age = this.t - this.at;
     return { n: this.n, age, k: age < 10 ? this.k : 0 };
+  }
+  /** The newest gust as the contract has it (wall time, as `step` is given it): null before the first and once it is
+   *  GUST_LATELY old. */
+  told(): Gust | null {
+    const age = this.t - this.at;
+    if (this.n === 0 || !(age < GUST_LATELY)) return null;
+    return { seq: this.n, strength: clamp(this.k), age };
   }
 }
 
@@ -436,6 +448,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     wet,
     flash,
     strike: lit.strike,
+    gust: null,
   };
   return { state, look };
 }

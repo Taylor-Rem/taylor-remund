@@ -2,7 +2,7 @@
 // through dusk and in a storm at noon, everything eased, no flash under reduced motion.
 
 import { describe, expect, it } from 'vitest';
-import { WEATHERS, type SkyState } from '../../../../src/workshop/view/world/contract.ts';
+import { WEATHERS, type SkyState, type Weather } from '../../../../src/workshop/view/world/contract.ts';
 import { CALM, deepAt, Gusts, SkyModel, coloursAt, compose, defaultSkyline, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
 import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
 import { DEFAULT_PRESENTATION } from '../../../../src/workshop/view/world/contract.ts';
@@ -434,5 +434,50 @@ describe('the gusts on the glass', () => {
   });
   it('is the same for the same seed', () => {
     expect(run(1, 1, 120)).toEqual(run(1, 1, 120));
+  });
+
+  // the contract (`SkyState.gust`, 91bf5132): the sound swells the wind with the gust the glass is shown
+  it('is told to the house: its number rising by one, its strength, its age in wall time, null when none lately', () => {
+    const told = (reducedMotion: boolean) => {
+      const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion, seed: 3 });
+      const out: Array<[number, number] | null> = [];
+      let k = 99, prevSeq = 0, prevAge = -1, t = 0;
+      const step = (weather: Weather, seconds: number) => {
+        m.set({ hour: 23, weather });
+        for (const end = t + seconds; t < end; ) {
+          // frame times from 4 ms to half a second, seeded
+          k = (k * 16807) % 2147483647;
+          const dt = 0.004 + (k / 2147483647) * 0.496;
+          t += dt;
+          const { state, look } = m.step(dt);
+          expect(state.gust).not.toBeUndefined();
+          const g = state.gust ?? null;
+          out.push(g ? [g.seq, g.strength] : null);
+          if (!g) continue;
+          for (const v of [g.seq, g.strength, g.age]) expect(Number.isFinite(v)).toBe(true);
+          expect(g.strength).toBeGreaterThanOrEqual(0);
+          expect(g.strength).toBeLessThanOrEqual(1);
+          expect(g.age).toBeGreaterThanOrEqual(0);
+          expect(g.age).toBeLessThan(12);
+          expect(g.seq - prevSeq === 0 || g.seq - prevSeq === 1).toBe(true);
+          if (g.seq === prevSeq) expect(g.age).toBeGreaterThan(prevAge);
+          // the very gust the glass shows
+          expect(g.seq).toBe(look.gust.n);
+          prevSeq = g.seq;
+          prevAge = g.age;
+        }
+      };
+      step('storm', 600);
+      const stormy = prevSeq;
+      // the weather clears: the last gust is told for a while, then null
+      step('clear', 120);
+      expect(m.step(1 / 60).state.gust).toBeNull();
+      return { out, stormy };
+    };
+    const a = told(false), b = told(true);
+    expect(a.stormy).toBeGreaterThan(35);
+    // and the same under reduced motion: the water is not shown then, the wind is still heard
+    expect(b.out).toEqual(a.out);
+    expect(new SkyModel({ hour: 23, weather: 'clear' }, { reducedMotion: false }).step(1 / 60).state.gust).toBeNull();
   });
 });
