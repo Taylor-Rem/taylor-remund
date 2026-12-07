@@ -25,6 +25,8 @@ export interface LandBake {
   /** the cable, CABLE_SAMPLES points, three floats each (map m); and whether each sample is seen from the eye */
   cable: Float32Array;
   cableSeen: Uint8Array;
+  /** where the fall's spray hangs (fall.ts SPRAYS × SPRAY_FLOATS: map x, y, z, radius in metres) */
+  spray: Float32Array;
   ms: { map: number; survey: number; layIn: number; marks: number };
   counts: { marks: number; trees: number; lights: number };
 }
@@ -33,9 +35,12 @@ export const CABLE_SAMPLES = 160;
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
-export function bakeLand(eye: P3, ppd: number, seed = 7): LandBake {
+/** The land round an eye at `ppd` pixels a degree. `coarse` is the first picture: the map on wider grids, no single
+ *  trees (the forests' tone carries them), everything else as the full one, so the full one replaces it without a
+ *  jump. */
+export function bakeLand(eye: P3, ppd: number, seed = 7, coarse = false): LandBake {
   const t0 = now();
-  const world = makeCanyon('a');
+  const world = makeCanyon('a', coarse);
   const t1 = now();
   const pano = panoOf(ppd);
   const s = survey(world, eye, pano);
@@ -47,7 +52,7 @@ export function bakeLand(eye: P3, ppd: number, seed = 7): LandBake {
   landStrokes(s, field, MB, r);
   ledgePines(s, field, MB, r);
   river(s, MB, r);
-  paintFall(s, MB, r);
+  const spray = paintFall(s, MB, r);
   // the town's clearing: no tree is painted over the houses
   const tc = s.see({ ...world.town.centre, z: world.town.centre.z + 4 });
   const clear = Math.atan2(260, tc.d) * (180 / Math.PI) * ppd;
@@ -56,7 +61,7 @@ export function bakeLand(eye: P3, ppd: number, seed = 7): LandBake {
     if (dx > pano.w / 2) dx = pano.w - dx;
     return dx < clear && Math.abs(y - tc.y) < clear * 0.35;
   };
-  const nTrees = trees(s, MB, rng(seed * 31 + 5), near);
+  const nTrees = coarse ? 0 : trees(s, MB, rng(seed * 31 + 5), near);
   const lightsRaw = town(s, MB, rng(seed + 7));
   const marks = MB.data();
   const t4 = now();
@@ -88,6 +93,7 @@ export function bakeLand(eye: P3, ppd: number, seed = 7): LandBake {
     lights: new Float32Array(lights),
     cable,
     cableSeen,
+    spray,
     ms: { map: t1 - t0, survey: t2 - t1, layIn: t3 - t2, marks: t4 - t3 },
     counts: { marks: marks.length / 20, trees: nTrees, lights: lights.length / 5 },
   };

@@ -8,6 +8,7 @@ import {
   Color,
   DoubleSide,
   FrontSide,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   NoBlending,
   ShaderMaterial,
@@ -18,7 +19,7 @@ import {
   type Texture,
 } from 'three';
 import { FRAME, GONDOLA, LIGHTS } from '../palette/sky.ts';
-import { NOISE, OUTSIDE_FN, OUTSIDE_UNIFORMS } from '../sky/glsl.ts';
+import { HAZE, NOISE, OUTSIDE_FN, OUTSIDE_UNIFORMS } from '../sky/glsl.ts';
 
 export type Uniforms = Record<string, IUniform>;
 
@@ -31,6 +32,16 @@ export function outsideUniforms(): Uniforms {
     uL1: { value: null as Texture | null },
     uL2: { value: null as Texture | null },
     uPano: { value: new Vector4(1, 1, -62, 74) },
+    // the first, coarse picture while the full one takes its place (uMix 0 → 1)
+    uM0: { value: null as Texture | null },
+    uM1: { value: null as Texture | null },
+    uM2: { value: null as Texture | null },
+    uPanoM: { value: new Vector4(1, 1, -62, 74) },
+    uMix: { value: 1 },
+    uSpray: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+    uSprayM: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+    uFoam: v3(),
+    uFogDist: { value: 2e5 },
     uLand: { value: 0 },
     uEye: v3(),
     uUnit: { value: 0.3 },
@@ -269,12 +280,14 @@ void main() {
 const CABLE_FS = /* glsl */ `
 uniform vec3 uCol;
 uniform vec3 uHaze;
+uniform vec3 uFogC;
 uniform vec3 uAmb;
 uniform float uFogD;
 varying float vDist;
+${HAZE}
 void main() {
-  float hz = min(0.85, 1.0 - exp(-vDist / 9000.0) + (1.0 - exp(-vDist / uFogD)));
-  vec3 c = mix(uCol * (0.08 + uAmb * 0.9), uHaze, hz);
+  vec3 c = mix(uCol * (0.08 + uAmb * 0.9), uHaze, hazeOf(vDist));
+  c = mix(c, uFogC, 1.0 - exp(-vDist / uFogD));
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -282,7 +295,7 @@ void main() {
 `;
 
 export function cableMaterial(): ShaderMaterial {
-  return new ShaderMaterial({ uniforms: { uCol: { value: new Color(GONDOLA.cable) }, uHaze: { value: new Vector3() }, uAmb: { value: new Vector3() }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) } }, vertexShader: CABLE_VS, fragmentShader: CABLE_FS, toneMapped: false });
+  return new ShaderMaterial({ uniforms: { uCol: { value: new Color(GONDOLA.cable) }, uHaze: { value: new Vector3() }, uFogC: { value: new Vector3() }, uAmb: { value: new Vector3() }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) } }, vertexShader: CABLE_VS, fragmentShader: CABLE_FS, toneMapped: false });
 }
 
 const CABIN_VS = /* glsl */ `
@@ -328,6 +341,11 @@ export function cabinMaterial(part: CabinPart): ShaderMaterial {
     fragmentShader: CABIN_FS,
     toneMapped: false,
   });
+}
+
+/** What `glass` hands back once the outside is gone: drawn by nothing, compiled by nothing. */
+export function inertMaterial(): MeshBasicMaterial {
+  return new MeshBasicMaterial({ visible: false });
 }
 
 // ---- the development page's plain frame

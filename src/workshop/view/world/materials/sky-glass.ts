@@ -57,7 +57,8 @@ void main() {
   // the pane's own coordinates in metres: x along, y up its height
   vec2 p = vec2(dot(rel, uPA), dot(rel, uPU)) * uMetres;
   vec2 half_ = uPS * 0.5 * uMetres;
-  if (uKind > 1.5 && length(p) > min(half_.x, half_.y) + 0.002) discard;
+  // a round pane is the disc of the opening's width
+  if (uKind > 1.5 && length(p) > half_.x + 0.002) discard;
   vec3 V = normalize(vWorld - cameraPosition);
   float pa = max(length(fwidth(p)), 1e-5);
   float t = uReduced > 0.5 ? uSeed * 7.0 : uTime;
@@ -116,7 +117,7 @@ void main() {
   float cold = max(snow, uSnowCover * 0.8) + uWeather.w * 0.35;
   vec2 e = half_ - abs(p);
   float edge = min(e.x, e.y);
-  if (uKind > 1.5) edge = min(half_.x, half_.y) - length(p);
+  if (uKind > 1.5) edge = half_.x - length(p);
   float frost = 0.0;
   if (cold > 0.003) {
     float fr = fbm4(p * 9.0 + uSeed) * 0.07 + fbm4(p * 40.0) * 0.02;
@@ -168,11 +169,20 @@ void main() {
 }
 `;
 
-/** One pane's material. `shared` is the outside's uniforms (the same objects, so the state reaches every pane). */
+/** A pane's own axes: `along` its width, `up` the glass (contract.ts: `normal × along`, so up the slope on a
+ *  skylight), `normal` out of the house. Water runs toward `-up` and pools at the edge `centre - up * height / 2`. */
+export function paneAxes(pane: PaneSpec): { along: Vector3; up: Vector3; normal: Vector3; low: Vector3 } {
+  const along = new Vector3(...pane.along).normalize();
+  const normal = new Vector3(...pane.normal).normalize();
+  const up = new Vector3().crossVectors(normal, along).normalize();
+  const low = new Vector3(...pane.centre).addScaledVector(up, -pane.height / 2);
+  return { along, up, normal, low };
+}
+
+/** One pane's material. `shared` is the outside's uniforms (the same objects, so the state reaches every pane). The
+ *  shader's y runs along `up` and the skylight's water gathers where y = -height / 2. */
 export function glassMaterial(pane: PaneSpec, shared: Uniforms, seed: number, metres: number): ShaderMaterial {
-  const A = new Vector3(...pane.along).normalize();
-  const N = new Vector3(...pane.normal).normalize();
-  const U = new Vector3().crossVectors(N, A).normalize();
+  const { along: A, up: U, normal: N } = paneAxes(pane);
   const kind = pane.kind === 'wall' ? 0 : pane.kind === 'skylight' ? 1 : 2;
   return new ShaderMaterial({
     uniforms: {
