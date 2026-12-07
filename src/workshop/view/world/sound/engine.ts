@@ -6,7 +6,7 @@
  *   wall L+R    → merge → gain ────────────┤
  *   wind bed    → band-pass (moves) → gain ┤
  *               → low-pass → gain ─────────┤→ outside → hush (low-pass) ┐
- *   grains: drop, drip, thunder → gain → pan ┘                          ├→ bus → master (on, off, mute) → ceiling → out
+ *   grains: drop, drip → gain → pan; thunder → low-pass → gain → pan ┘                          ├→ bus → master (on, off, mute) → ceiling → out
  *   fire breath → gain → pan, crackle grains → gain → pan → room ───────┘
  *
  * AFTER ANY CHANGE TO THE GRAPH, run the browser check: nothing in `npm run verify` hears the graph itself. The unit
@@ -26,17 +26,18 @@
  */
 import type { SkyState, SoundScene, V3 } from '../contract.ts';
 import { dbToGain, ease, seedOf, seeded, softCeiling, wobble, type Buf } from './dsp.ts';
-import { hear, targets, TUNING, type SkyHeard } from './levels.ts';
-import { VARIANTS, GRAIN_IDS, type GrainId, type Rendered } from './render.ts';
-import { Crackle, Stream, Thunder, type Grain } from './schedule.ts';
+import { hear, panOf, targets, TUNING, type SkyHeard } from './levels.ts';
+import { VARIANTS, GRAIN_IDS, THUNDER_KINDS, grainRate, type GrainId, type Rendered } from './render.ts';
+import { Crackle, Stream, Thunderer, type Grain, type ThunderVoice } from './schedule.ts';
+import type { ThunderKind } from './render.ts';
 
 /** Grains start this far ahead of `now` (s): late enough never to be in the past, early enough to be with the frame. */
 const AHEAD = 0.06;
 /** At most this many grains sound at once (a storm's drops and a fire's crackle together stay well under it). */
 const MAX_GRAINS = 64;
-/** The ceiling: straight to -15 dBFS, never past -12. */
-export const CEILING_DB = -12;
-export const KNEE_DB = -15;
+/** The ceiling: straight to -10 dBFS, never past -6 (a near strike's crack may reach it; the beds sit far under). */
+export const CEILING_DB = -6;
+export const KNEE_DB = -10;
 
 /** A low-pass or high-pass node's `Q` for a linear Q (Web Audio reads those two in dB: 0.5 is -6.02, 0.707 is -3.01). */
 export const qDb = (linear: number): number => 20 * Math.log10(linear);
@@ -89,8 +90,8 @@ export const GRAIN_SPREAD = {
 
 export { renderAll, renderAllSoftly, type Rendered } from './render.ts';
 
-const toBuffer = (ctx: BaseAudioContext, b: Buf): AudioBuffer => {
-  const ab = ctx.createBuffer(1, b.length, ctx.sampleRate);
+const toBuffer = (ctx: BaseAudioContext, b: Buf, rate = ctx.sampleRate): AudioBuffer => {
+  const ab = ctx.createBuffer(1, b.length, rate);
   ab.copyToChannel(b as Float32Array<ArrayBuffer>, 0);
   return ab;
 };
@@ -102,6 +103,9 @@ export interface Meter {
   hushHz: number;
   strikes: number;
   rolls: number;
+  /** thunders sounding now, and the last few scheduled (newest first) */
+  thunders: number;
+  log: readonly ThunderVoice[];
   grains: number;
 }
 
@@ -119,12 +123,17 @@ export class Engine {
   private readonly breath: { g: GainNode; p: StereoPannerNode };
   private readonly sources: AudioBufferSourceNode[] = [];
   private readonly grainBufs: Record<GrainId, AudioBuffer[]>;
+  /** thunder's samples, made into buffers only when first played (they are long: the graph is built sooner without them) */
+  private readonly thunderRaw: Record<ThunderKind, Buf[]>;
+  private readonly thunderBufs = new Map<string, AudioBuffer>();
   private readonly cur = { glass: 0, wall: 0, wind: 0, breath: 0, crackle: 0, drop: 0, drip: 0, thunder: 0, hushHz: TUNING.hushHz[0] as number, panGlass: 0, panOverhead: 0, panFire: 0 };
   private readonly set = new Map<AudioParam, number>();
   private readonly crackle: Crackle;
   private readonly drops: Stream;
   private readonly drips: Stream;
-  private readonly thunder: Thunder;
+  private readonly thunder: Thunderer;
+  private readonly thunderNodes = new Map<number, { s: AudioBufferSourceNode; g: GainNode }>();
+  private log: ThunderVoice[] = [];
   private readonly gusts: (t: number) => number;
   private t = 0;
   private now = 0;
@@ -202,11 +211,13 @@ export class Engine {
     loop(rendered.beds.breath, GRAPH.offsets.breath).connect(this.breath.g).connect(this.breath.p).connect(this.room);
 
     this.grainBufs = {} as Record<GrainId, AudioBuffer[]>;
-    for (const id of GRAIN_IDS) this.grainBufs[id] = rendered.grains[id].map((b) => toBuffer(c, b));
+    for (const id of GRAIN_IDS) if (!(THUNDER_KINDS as readonly string[]).includes(id)) this.grainBufs[id] = rendered.grains[id].map((b) => toBuffer(c, b));
+    this.thunderRaw = { grumble: rendered.grains.grumble, roll: rendered.grains.roll, crack: rendered.grains.crack };
     this.crackle = new Crackle(seedOf(`crackle.${seed}`));
     this.drops = new Stream(seedOf(`drops.${seed}`));
     this.drips = new Stream(seedOf(`drips.${seed}`));
-    this.thunder = new Thunder(seedOf(`thunder.${seed}`), VARIANTS.thunder);
+    const kinds = { grumble: VARIANTS.grumble, roll: VARIANTS.roll, crack: VARIANTS.crack };
+    this.thunder = new Thunderer(seedOf(`thunder.${seed}`), kinds, (kind: ThunderKind, v) => this.thunderRaw[kind][v]!.length / grainRate(kind, c.sampleRate));
     this.gusts = wobble(seeded(seedOf(`gusts.${seed}`)), GRAPH.gusts.lo, GRAPH.gusts.hi, GRAPH.gusts.voices);
   }
 
@@ -235,7 +246,7 @@ export class Engine {
   }
 
   /** One frame: ease toward the sky's and the place's targets, set the nodes, start this step's grains. */
-  step(dt: number, sky: SkyHeard & Pick<SkyState, 'flash'>, listener: V3, facing: V3, now: number): void {
+  step(dt: number, sky: SkyHeard & Pick<SkyState, 'flash' | 'strike'>, listener: V3, facing: V3, now: number): void {
     if (this.stopped || !(dt > 0)) return;
     const dtc = Math.min(dt, 0.25);
     this.t += dtc;
@@ -282,11 +293,57 @@ export class Engine {
       const s = GRAIN_SPREAD.drip(gr.r);
       this.grain('drip', gr, at, k.drip * s.gain * on('drip'), k.panGlass + s.pan, s.rate, this.outside);
     }
-    for (const roll of this.thunder.step(dtc, sky.flash)) {
+    // thunder: a strike's, when it is due (or the fallback's, from the flash); the quietest give way to the newest
+    const th = this.thunder.step(dtc, sky.flash, sky.strike, (toward) => panOf(listener, facing, [listener[0] + toward[0]! * 100, listener[1], listener[2] + toward[2]! * 100]));
+    for (const x of th.stop) {
+      const v = this.thunderNodes.get(x.id);
+      if (!v) continue;
+      this.thunderNodes.delete(x.id);
+      const when = Math.max(at + x.at, this.ctx.currentTime);
+      v.g.gain.setTargetAtTime(0, when, 0.08);
+      try {
+        v.s.stop(when + 0.6);
+      } catch {
+        /* already stopped */
+      }
+    }
+    for (const v of th.start) {
       this.rolls++;
-      this.play(this.grainBufs.thunder[roll.variant % this.grainBufs.thunder.length]!, at + roll.at, k.thunder * roll.strength * on('thunder'), roll.pan, 1, this.outside);
+      this.log = [v, ...this.log].slice(0, 8);
+      this.playThunder(v, at, k.thunder * on('thunder'));
     }
     this.last = { rate: tg.rate };
+  }
+
+  private playThunder(v: ThunderVoice, at: number, outside: number): void {
+    const c = this.ctx;
+    const s = c.createBufferSource();
+    const key = `${v.kind}#${v.variant}`;
+    let buf = this.thunderBufs.get(key);
+    if (!buf) {
+      buf = toBuffer(c, this.thunderRaw[v.kind][v.variant]!, grainRate(v.kind, c.sampleRate));
+      this.thunderBufs.set(key, buf);
+    }
+    s.buffer = buf;
+    s.playbackRate.value = v.rate;
+    const f = c.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = v.cutoff;
+    f.Q.value = qDb(Math.SQRT1_2); // in dB for a low-pass: see the header
+    const g = c.createGain();
+    g.gain.value = v.gain * outside;
+    const p = c.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, v.pan));
+    s.connect(f).connect(g).connect(p).connect(this.outside);
+    this.thunderNodes.set(v.id, { s, g });
+    s.onended = () => {
+      this.thunderNodes.delete(v.id);
+      s.disconnect();
+      f.disconnect();
+      g.disconnect();
+      p.disconnect();
+    };
+    s.start(Math.max(at + v.at, c.currentTime));
   }
 
   private readonly heard = (id: SourceId): number => (!this.solo || this.solo.has(id) ? 1 : 0);
@@ -327,6 +384,8 @@ export class Engine {
       hushHz: k.hushHz,
       strikes: this.thunder.strikes,
       rolls: this.rolls,
+      thunders: this.thunder.voices,
+      log: this.log,
       grains: this.ends.filter((e) => e > this.now).length,
     };
   }

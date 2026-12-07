@@ -10,7 +10,7 @@ import { clamp01, dbToGain } from './dsp.ts';
 
 export const TUNING = {
   /** each source's gain at full strength, dB, on a bed rendered at -20 dBFS RMS or a grain at -3 dBFS peak (render.ts) */
-  db: { glass: -29, wall: -31, wind: -20, breath: -24, crackle: -20, drop: -30, drip: -31, thunder: -27 },
+  db: { glass: -29, wall: -31, wind: -20, breath: -24, crackle: -20, drop: -30, drip: -31 },
   /** the wind's low breath under its moving band, as a share of the band's level (for headphones) */
   windLow: 0.35,
   /** the glass: half as loud at this distance (m) */
@@ -42,6 +42,35 @@ export const TUNING = {
   /** the outside in the heaviest rain, this much quieter (dB), rising from nothing at this much rain */
   stormDb: -1.5,
   stormFrom: 0.6,
+  /**
+   * Thunder, by strike (Taylor, 2026-12-07: loud after a near strike, small and big, nearly continuous in a storm).
+   * A strike's weight is the geometric mean of its power and its nearness (1 at `near` metres, 0 at `far`); the
+   * weight chooses the kind (a crack from `crack` up, a roll from `roll`, a grumble under) and the level, between
+   * the points of `db` (weight, dB on a grain rendered at -3 dBFS peak). The air takes the top off with distance:
+   * the voice's low-pass is `cutoff` Hz at `near`, falling as distance to the power `cutoffFall`, never under
+   * `cutoffMin`. The sound arrives at `sound` m/s after the strike, never sooner than `delay[0]` nor later than
+   * `delay[1]` seconds; a strike whose thunder has been gone `stale` seconds is let go.
+   */
+  thunder: {
+    near: 350,
+    far: 12000,
+    crack: 0.62,
+    roll: 0.3,
+    db: [
+      [0, -30],
+      [0.3, -20],
+      [0.62, -10.5],
+      [1, -5],
+    ] as readonly (readonly [number, number])[],
+    cutoff: 8000,
+    cutoffFall: 0.62,
+    cutoffMin: 650,
+    sound: 343,
+    delay: [0.3, 12] as const,
+    stale: 2,
+    /** at most this many thunders at once: the quietest gives way */
+    voices: 10,
+  },
   /** a pan is never harder than this */
   panMax: 0.75,
   /** how quickly the levels follow the sky and the listener (s, time constant) */
@@ -168,6 +197,46 @@ export function hear(scene: SoundScene, listener: V3, facing: V3): Heard {
   return { glass, wall: clamp01(cover / TUNING.wallFull), overhead, fire };
 }
 
+/** What a strike's thunder is: its kind, its level (linear, on the rendered grain), its top, its pitch. */
+export interface ThunderOf {
+  kind: 'grumble' | 'roll' | 'crack';
+  weight: number;
+  gain: number;
+  db: number;
+  cutoff: number;
+  rate: number;
+}
+
+/** The thunder of a strike of `power` (0..1) at `distance` metres; `r` (0..1, seeded) varies its pitch a little. */
+export function thunderOf(power: number, distance: number, r: number): ThunderOf {
+  const T = TUNING.thunder;
+  const d = Math.max(T.near, distance);
+  const nearness = clamp01(Math.log(T.far / d) / Math.log(T.far / T.near));
+  const weight = Math.sqrt(clamp01(power) * nearness);
+  const kind = weight >= T.crack ? 'crack' : weight >= T.roll ? 'roll' : 'grumble';
+  let db = T.db[0]![1];
+  for (let i = 1; i < T.db.length; i++) {
+    const [w0, d0] = T.db[i - 1]!, [w1, d1] = T.db[i]!;
+    if (weight <= w1) {
+      db = d0 + ((d1 - d0) * (weight - w0)) / (w1 - w0);
+      break;
+    }
+    db = d1;
+  }
+  const cutoff = Math.max(T.cutoffMin, T.cutoff * Math.pow(T.near / d, T.cutoffFall));
+  // bigger is a little deeper
+  const rate = 1.08 - 0.16 * weight + (r - 0.5) * 0.12;
+  return { kind, weight, gain: dbToGain(db), db, cutoff, rate };
+}
+
+/** When a strike's thunder arrives (s from now), or null if it has come and gone already. */
+export function thunderDelay(distance: number, age: number): number | null {
+  const T = TUNING.thunder;
+  const d = distance / T.sound - Math.max(0, age);
+  if (d < -T.stale) return null;
+  return Math.min(T.delay[1], Math.max(T.delay[0], d));
+}
+
 /** The sky's values the sound follows (a `SkyState` will do). */
 export type SkyHeard = Pick<SkyState, 'rain' | 'snow' | 'wind' | 'wet' | 'dark'>;
 
@@ -210,7 +279,8 @@ export function targets(sky: SkyHeard, h: Heard): Targets {
     crackle: g('crackle') * h.fire.near,
     drop: g('drop') * h.overhead.near * hush,
     drip: g('drip') * (0.35 + 0.65 * h.glass.near) * hush,
-    thunder: g('thunder') * hush,
+    // thunder's own level comes with each strike (`thunderOf`); this is what the house and the snow do to it
+    thunder: hush,
     rate: {
       crackle: h.fire.near > 0 ? TUNING.rate.crackle * fire : 0,
       drop: h.overhead.near > 0.02 ? TUNING.rate.drop * (0.15 + 0.85 * rain) * (rain > 0.02 ? 1 : 0) : 0,
