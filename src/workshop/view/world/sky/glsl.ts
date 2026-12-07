@@ -64,7 +64,11 @@ uniform float uWet;
 uniform float uSnowCover;
 uniform float uDark;
 uniform float uFlash;
-uniform float uBoltAz;
+// the bolt being drawn: (bearing, elevation of its top, of its foot, its channel's light now), (seed, kind: 0 inside
+// a cloud 1 cloud to cloud 2 to the ground, power, distance m), (the cloud round it lit now, how far round, -, -)
+uniform vec4 uBolt;
+uniform vec4 uBolt2;
+uniform vec4 uBolt3;
 // the fall's spray: where each cloud of it hangs (house space, radius in house units), its height in metres
 uniform vec4 uSpray[4];
 uniform vec4 uSprayM[4];
@@ -206,11 +210,14 @@ vec4 clouds(vec3 m) {
   // a fair night's few clouds are shapes darker than the sky, against the stars, their moonward edges faintly lit
   // (the moonlit edge only a thread, and only toward the moon: the moon's colour is far brighter than the night sky)
   base = mix(base, skyGrad(elOf(m)) * 0.55 + uMoonCol * pow(side, 3.0) * 0.008 * uMoonK * (0.3 + 0.7 * exp(-md / 40.0)), fairNight);
-  // lightning lights the cloud from inside, round where it strikes: thick cloud glows, the gaps stay dark
-  if (uFlash > 0.02) {
-    float fd = angDiff(azOf(m), uBoltAz);
-    float inside = exp(-fd * fd / 500.0) * smoothstep(1.0, 8.0, elOf(m)) * (1.0 - smoothstep(25.0, 55.0, elOf(m)));
-    base += uFlashCol * uFlash * inside * (0.18 + 0.6 * thick) * (0.55 + 0.45 * vnoise(q * 3.0));
+  // lightning lights the cloud from inside, round where it strikes (above a bolt's top, or the whole of a flicker
+  // inside a far cloud): thick cloud glows, the gaps stay dark
+  if (uBolt3.x > 0.01) {
+    float fd = angDiff(azOf(m), uBolt.x);
+    float de = (elOf(m) - uBolt.y - 2.0) * 1.6;
+    float R = uBolt3.y;
+    float inside = exp(-(fd * fd + de * de) / (R * R)) * smoothstep(0.5, 4.0, elOf(m));
+    base += uFlashCol * uBolt3.x * inside * (0.22 + 0.8 * thick) * (0.5 + 0.5 * vnoise(q * 3.0)) * 1.3;
   }
   // toward the horizon a cloud is far: the air takes it
   // (a low deck the more so: it thins into the paler air over the far ranges, never ending in a hard line)
@@ -364,7 +371,11 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     wc += uGlowCore * spath * sparkle * uSunK * 0.9;
     col = mix(col, wc, water);
   }
-  col += uFlashCol * uFlash * 0.3 * alb * (0.3 + n.z) * (0.35 + 0.65 * exp(-pow(angDiff(azOf(m), uBoltAz) / 45.0, 2.0)));
+  // lightning: the land lit for a moment, the more what faces the strike and the nearer its bearing; enough that the
+  // canyon is seen through a wet pane at night for that moment
+  vec3 toBolt = normalize(vec3(sin(uBolt.x * DEG), cos(uBolt.x * DEG), 0.7));
+  float facing = 0.35 + 0.65 * max(0.0, dot(n, toBolt));
+  col += uFlashCol * uFlash * 0.75 * alb * facing * (0.35 + 0.65 * exp(-pow(angDiff(azOf(m), uBolt.x) / 55.0, 2.0)));
   // the planes: our near land warm, the far wall cool
   float pale = smoothstep(0.35, 0.7, bright);
   col = mix(col, uNearWarm, 0.15 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
@@ -417,17 +428,25 @@ vec3 air(vec3 col, vec3 m, float landD) {
       col = mix(col, rc, ln * on * (0.26 - float(i) * 0.07) * (1.0 - 0.65 * uDark) * min(1.0, 0.5 / px + 0.2));
     }
     if (snow > 0.01) {
-      vec2 cs = vec2(0.22, 0.22) * (1.0 + float(i) * 0.6);
-      vec2 p = vec2(x + uTime * (0.3 + 1.2 * uWeather2.x), y + uTime * 0.9) / cs;
-      vec2 cl = floor(p), f = fract(p);
-      float h = hash12(cl + float(i) * 31.0);
-      float on = step(1.0 - snow * 0.55, h);
-      vec2 c = vec2(0.25 + 0.5 * hash12(cl + 5.3), 0.25 + 0.5 * hash12(cl + 7.9));
-      c.x += sin(uTime * 0.8 + h * 30.0) * 0.12;
+      // flakes drift: each column of cells falls at its own pace from its own start, so no two neighbours keep step and
+      // no grid shows; each flake its own place in its cell, its own size and sway; the nearest layer's flakes are
+      // larger and softer (out of focus), the far ones small points
+      vec2 cs = vec2(0.26, 0.26) * (1.0 + float(i) * 0.6);
+      float fi = float(i);
+      float xs = (x + uTime * (0.3 + 1.2 * uWeather2.x)) / cs.x;
+      float colI = floor(xs);
+      float sp = 0.55 + 0.9 * hash12(vec2(colI, 13.1 + fi));
+      float ys = (y + uTime * 0.9 * sp) / cs.y + hash12(vec2(colI, 5.7 + fi)) * 17.0;
+      vec2 cl = vec2(colI, floor(ys)), f = vec2(fract(xs), fract(ys));
+      float h = hash12(cl + fi * 31.0);
+      float on = step(1.0 - snow * 0.42, h);
+      vec2 c = vec2(0.15 + 0.7 * hash12(cl + 5.3), 0.15 + 0.7 * hash12(cl + 7.9));
+      c.x += sin(uTime * (0.5 + 0.7 * hash12(cl + 2.2)) + h * 30.0) * 0.14;
       float px = max(pa * R / cs.x, 0.01);
-      float rr = max(0.07, px * 1.1);
-      float dot1 = smoothstep(rr, rr * 0.4, length(f - c));
-      col = mix(col, uSnowCol * (0.35 + 0.65 * (1.0 - uDark)), dot1 * on * (0.85 - float(i) * 0.2));
+      float size = (0.045 + 0.06 * hash12(cl + 9.4)) * (i == 0 ? 1.7 : 1.0);
+      float rr = max(size, px * 1.1);
+      float dot1 = smoothstep(rr, rr * (i == 0 ? 0.05 : 0.45), length(f - c));
+      col = mix(col, uSnowCol * (0.35 + 0.65 * (1.0 - uDark)), dot1 * on * (i == 0 ? 0.6 : 0.85 - fi * 0.2));
     }
   }
   return col;
@@ -445,26 +464,32 @@ vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 of
   float dd = depthOf(texture2D(L1, panoUV(u, pano))) / max(0.06, cos(elOf(u) * DEG));
   bool found = false;
   if (dd < offL * 30.0) {
-    float t0 = 0.0, t1 = max(1.0, offL * 0.2);
+    // (f is how far in front of the land the walker stands: above nothing while it is in front, below once behind)
+    float t0 = 0.0, t1 = max(1.0, offL * 0.2), f0 = 1.0, f1 = 0.0;
     for (int k = 0; k < 10; k++) {
       vec3 P = off + m * t1;
       float r = length(P);
       vec3 uu = P / r;
       float dl = depthOf(texture2D(L1, panoUV(uu, pano))) / max(0.06, cos(elOf(uu) * DEG));
-      if (dl <= r) { found = true; break; }
+      f1 = dl - r;
+      if (f1 <= 0.0) { found = true; break; }
       t0 = t1;
+      f0 = f1;
       t1 *= 1.55;
     }
     if (found) {
-      for (int k = 0; k < 4; k++) {
+      for (int k = 0; k < 5; k++) {
         float tm = 0.5 * (t0 + t1);
         vec3 P = off + m * tm;
         float r = length(P);
         vec3 uu = P / r;
-        float dl = depthOf(texture2D(L1, panoUV(uu, pano))) / max(0.06, cos(elOf(uu) * DEG));
-        if (dl <= r) t1 = tm; else t0 = tm;
+        float fm = depthOf(texture2D(L1, panoUV(uu, pano))) / max(0.06, cos(elOf(uu) * DEG)) - r;
+        if (fm <= 0.0) { t1 = tm; f1 = fm; } else { t0 = tm; f0 = fm; }
       }
-      u = normalize(off + m * t1);
+      // and the last step by proportion, where the land lies between the two (taking the far end of the last step
+      // would set every ray that ends in it at one distance, and the wall close by would be drawn smeared and stepped)
+      float tc = t0 < 0.001 ? t1 : t0 + (t1 - t0) * clamp(f0 / max(1e-4, f0 - f1), 0.0, 1.0);
+      u = normalize(off + m * tc);
     } else dd = t1;
   }
   if (!found) {
@@ -511,6 +536,57 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
   return col;
 }
 
+// ---- the bolt: a channel from the cloud's base to the ground (or along the base, cloud to cloud), jagged at three
+// scales, with a few branches fading to their tips; a hot core a pixel or two wide and a glow round it. Its size is
+// its distance's: a near one is tall and its jags large
+float boltJag(float x, float seed) {
+  return (vnoise(vec2(x * 0.35, seed)) - 0.5) * 3.2 + (vnoise(vec2(x * 1.6, seed + 9.0)) - 0.5) * 1.1 + (vnoise(vec2(x * 6.0, seed + 23.0)) - 0.5) * 0.35;
+}
+vec3 boltLight(vec3 m, float landD) {
+  // (a pixel's size in degrees, taken before any branch)
+  float pix = max(length(fwidth(m)) / DEG, 0.004);
+  if (uBolt2.y < 0.5 || landD < uBolt2.w) return vec3(0.0);
+  float az = azOf(m), el = elOf(m);
+  float sd = mod(az - uBolt.x + 540.0, 360.0) - 180.0;
+  float H = max(uBolt.y - uBolt.z, 1.0);
+  float seed = uBolt2.x, pw = uBolt2.z;
+  if (abs(sd) > H * 0.9 + 30.0 * pw + 6.0) return vec3(0.0);
+  float best = 1e3, bw = 0.0;
+  if (uBolt2.y > 1.5) {
+    float s = H / 12.0;
+    if (el < uBolt.y + 0.3 && el > uBolt.z) {
+      float d = abs(sd - boltJag(el / s, seed) * s);
+      best = d;
+      bw = 1.0;
+    }
+    for (int i = 0; i < 4; i++) {
+      float fi = float(i);
+      float e0 = uBolt.y - H * (0.1 + 0.5 * hash12(vec2(seed + 3.0, fi)));
+      float len = H * (0.12 + 0.3 * hash12(vec2(seed + 5.0, fi)));
+      if (el > e0 || el < e0 - len) continue;
+      float side = hash12(vec2(seed, fi)) < 0.5 ? -1.0 : 1.0;
+      float x = boltJag(e0 / s, seed) * s + side * (e0 - el) * (0.35 + 0.6 * hash12(vec2(seed + 7.0, fi))) + boltJag(el / s * 1.7, seed + 40.0 + fi) * s * 0.5;
+      float d = abs(sd - x);
+      float wgt = 0.55 * (1.0 - (e0 - el) / len);
+      if (d * (1.0 / max(wgt, 0.05)) < best * (1.0 / max(bw, 0.05))) {
+        best = d;
+        bw = wgt;
+      }
+    }
+  } else {
+    float span = 8.0 + 18.0 * pw;
+    if (abs(sd) < span && el > uBolt.y - 8.0) {
+      float s = span / 10.0;
+      best = abs(el - (uBolt.y - 1.0 + boltJag(sd / s, seed) * s * 0.4));
+      bw = 0.8 * (1.0 - smoothstep(span * 0.7, span, abs(sd)));
+    }
+  }
+  if (bw <= 0.0) return vec3(0.0);
+  float core = pix * (0.8 + 1.0 * pw);
+  float c = (1.0 - smoothstep(core * 0.5, core * 1.6, best)) * 3.0 + exp(-best / (0.2 + 0.5 * pw)) * 0.35 + exp(-best / (1.5 + 3.0 * pw)) * 0.08;
+  return uFlashCol * c * bw * uBolt.w * exp(-uBolt2.w / 25000.0);
+}
+
 // the night is painted a few times lighter than its light would make it: a lit room's picture is graded for the room,
 // and its tone curve sinks a night's true values into black (the ridge, the low sky, the land would all go)
 #define NIGHT_LIFT (1.0 + 2.0 * uDark)
@@ -523,14 +599,6 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   vec4 cl = clouds(m);
   col = mix(col, cl.rgb, cl.a);
   col += (uOverCloud * 0.55 + uHaze) * uDark * uOvercast * (1.0 - smoothstep(-5.0, 35.0, elOf(m)));
-  // lightning: a bolt from the cloud's base to the land, briefly
-  if (uFlash > 0.02) {
-    float el = elOf(m);
-    float jag = (vnoise(vec2(el * 0.5, uBoltAz)) - 0.5) * 5.0 + (vnoise(vec2(el * 2.7, uBoltAz + 9.0)) - 0.5) * 1.4;
-    float dx = angDiff(azOf(m), uBoltAz + jag);
-    float bolt = smoothstep(0.16, 0.0, dx) * smoothstep(0.0, 2.0, el) * (1.0 - smoothstep(16.0, 24.0, el));
-    col += uFlashCol * (bolt * 2.5 + exp(-dx / 2.5) * 0.12) * smoothstep(0.35, 0.8, uFlash);
-  }
   float landD = 1e9;
   float landCov = 0.0;
   if (uLand > 0.001) {
@@ -551,6 +619,8 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   }
   // the spray at the fall's feet: soft and see-through, lit as the land round it, drifting a little
   if (uLand > 0.001) col = spray(col, normalize(dHouse), camHouse, landD);
+  // the bolt, in front of whatever land is beyond it and behind whatever is nearer
+  if (uBolt.w > 0.01) col += boltLight(m, landD);
   // fog over the sky too
   // (the land has had its fog by its distance: this is for the sky)
   col = mix(col, uFogCol, uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));

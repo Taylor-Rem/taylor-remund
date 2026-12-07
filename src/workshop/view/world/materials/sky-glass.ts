@@ -133,8 +133,10 @@ void main() {
       float front = half_.y + 0.2 - gt * (0.6 + 0.5 * hash12(vec2(gi, 1.2))) * 1.4;
       float body = smoothstep(front - 0.05, front + 0.05, p.y) * (1.0 - smoothstep(2.4, 4.0, gt));
       float rip = vnoise(vec2(p.x * 9.0 / S, (p.y + gt * 0.9) * 4.0 / S)) - 0.5;
+      // (a film, not drops: the view through it a little bent and dimmed, no glints of its own, so it is never a
+      // pale blob on the pane)
       float sheet = body * (0.55 + 0.45 * smoothstep(-0.2, 0.3, rip));
-      if (sheet > mask) { mask = sheet * 0.8; n = vec2(rip * 0.8, 0.25 + rip * 0.5); thick = 0.4; glintK = 0.5 + 1.5 * smoothstep(0.25, 0.45, abs(rip)); }
+      if (sheet * 0.5 > mask) { mask = sheet * 0.5; n = vec2(rip * 0.3, 0.0); thick = 0.2; glintK = 0.0; }
     }
   }
   // a skylight: water gathers along its lower edge

@@ -122,7 +122,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   dome.renderOrder = 10;
   object.add(dome);
 
-  const model = new SkyModel(DEFAULT_PRESENTATION, { reducedMotion: o.reducedMotion });
+  const model = new SkyModel(DEFAULT_PRESENTATION, { reducedMotion: o.reducedMotion, eyeZ: houseToMap(o.eye).z });
   let opened = false;
   let time = 0;
   let look: Look | null = null;
@@ -215,6 +215,8 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at };
     if (stats.firstMs === null) stats = { ...stats, firstMs: at, firstBake: full ? null : b.ms };
     stage = full ? 'full' : 'coarse';
+    // (for the development pages' scripts: which picture is up)
+    dome.userData.stage = stage;
     settle();
   }
 
@@ -314,6 +316,13 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     if (!opened) {
       model.settle();
       opened = true;
+    }
+    // (for development stills: the dome's userData can hold the outside's clock still, `hold: true`, and move it on by
+    // `advance` seconds at the next frame, so a strike's rise and fall can be photographed frame by frame)
+    const dev = dome.userData as { hold?: boolean; advance?: number };
+    if (dev.hold) {
+      dt = dev.advance ?? 0;
+      dev.advance = 0;
     }
     // under reduced motion the outside's clock runs slow (rain, snow, the cabin); the shaders do not slow it again
     time += o.reducedMotion ? dt * 0.3 : dt;
@@ -477,7 +486,10 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   u.uSnowCover!.value = k.snowCover;
   u.uDark!.value = k.dark;
   u.uFlash!.value = k.flash;
-  u.uBoltAz!.value = k.boltAz;
+  const b = k.bolt;
+  (u.uBolt!.value as Vector4).set(b.az, b.elTop, b.elBottom, b.channel);
+  (u.uBolt2!.value as Vector4).set(b.seed, b.kind, b.power, b.distance);
+  (u.uBolt3!.value as Vector4).set(b.glow, b.reach, 0, 0);
   const pairs: Array<[string, Rgb]> = [
     ['uZenith', k.zenith], ['uHigh', k.high], ['uMid', k.mid], ['uLow', k.low], ['uGlow', k.glow], ['uGlowCore', k.glowCore],
     ['uBelt', k.belt], ['uEarthShadow', k.earthShadow], ['uCloudCol', k.cloud], ['uCloudLit', k.cloudLit], ['uCloudDark', k.cloudDark],

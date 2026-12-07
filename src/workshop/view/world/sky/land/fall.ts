@@ -27,17 +27,12 @@ const STAGES: Stage[] = [
 
 /** How much wider than the map's stream the falling water is drawn: a fall seen across a canyon reads by its curtain
  *  and its spray, not by the width of the channel that feeds it. */
-const CURTAIN = 3;
+const CURTAIN = 2;
 /** The most spray clouds the shader draws, and the floats each takes (map x, y, z, radius in metres). */
 export const SPRAYS = 4;
 export const SPRAY_FLOATS = 4;
 
 type RGB = [number, number, number];
-
-const h = (a: number, b: number): number => {
-  const x = Math.sin(a * 127.1 + Math.floor(b / 40) * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
 
 interface Piece {
   ax: number;
@@ -107,7 +102,7 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
   for (let i = 0; i < out.length - 1; i++) if (out[i]!.kind === 'leap' && out[i + 1]!.kind !== 'leap') out[i]!.foot = true;
 
   const foam = rgbOf(LAND.foam), rock = rgbOf(LAND.nearRock), deep = rgbOf(LAND.rockDeep);
-  const forest = rgbOf(LAND.forest), forestDeep = rgbOf(LAND.forestDeep), water = rgbOf(LAND.water);
+  const forest = rgbOf(LAND.forest), water = rgbOf(LAND.water);
   const wetRock = mix(rock, deep, 0.55);
   let nSpray = 0;
   const addSpray = (x: number, y: number, d: number, radius: number): void => {
@@ -135,45 +130,32 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
     // narrow at the lip, spreading as it drops
     const W = p.wd * CURTAIN * (0.5 + 0.85 * p.f) * (0.82 + 0.36 * Math.abs(Math.sin(p.ay * 0.37 + p.ax * 0.11)));
     if (p.kind === 'leap') {
-      // where it leaves the notch at the top: dark lips of the gully either side
-      if (p.lip && p.first) {
-        const L = W * 1.4;
-        for (const sg of [-1, 1]) {
-          const a = ang + Math.PI + sg * 0.55;
-          M.add(p.ax + (Math.cos(a) * L) / 2, p.ay + (Math.sin(a) * L) / 2, a, L, Math.max(1, W * 0.25), P(forestDeep, 0.25), { bristles: 2, dry: 0.2 });
-        }
-      }
-      // the curtain: strands side by side with the rock showing between some, a blue-grey body (water takes the light
-      // it is in: a step above the rock in shade, white only where the sun catches it) and a few paler threads
-      const n = Math.max(3, Math.round(W / 2.4));
+      // the curtain: a few soft strands with the wall showing between them, each continuous down the leap (no dashes),
+      // its water nearly the wall's own value (water takes the light it is in: a little paler than the rock in shade,
+      // gently lighter in sun), one paler thread down the middle. It sits in the wall as part of it: the eye should
+      // find the lake and the far range first and the fall second (Taylor, 2026-12-07)
+      // (the panorama is seen magnified in the house's big glass, a pixel of it three or more of the screen's: so the
+      // curtain is laid first as a wide wash barely off the rock's value, and the strands over it, each a step paler,
+      // so no edge of the water is a hard step from rock to white)
+      M.add(mx, my, ang, len * 2.4, Math.max(2, W * 1.5), P(mix(rock, mix(foam, water, 0.5), 0.2), 0.45), { bristles: 1, dry: 0, bend: 0 });
+      const n = Math.max(2, Math.min(4, Math.round(W / 3)));
       for (let j = 0; j < n; j++) {
         const t = (j + 0.5) / n - 0.5;
-        const o = t * W + range(r, -0.3, 0.3) * (W / n);
-        const edge = Math.abs(t) * 2;
-        const thread = h(j, p.ay) < 0.32;
-        const alb = edge > 0.8 ? mix(mix(foam, water, 0.4), rock, 0.45) : thread ? mix(foam, water, 0.12) : mix(mix(foam, water, range(r, 0.38, 0.5)), rock, 0.12);
-        const amb = edge > 0.8 ? 0.46 : thread ? range(r, 0.64, 0.7) : range(r, 0.5, 0.58);
-        const L = len * (edge > 0.6 ? range(r, 0.6, 1.8) : range(r, 1.4, 2.4));
-        M.add(mx + nx * o, my + ny * o + range(r, -0.4, 0.4) * len, ang + range(r, -0.025, 0.025), L, Math.max(1, (W / n) * (thread ? range(r, 0.5, 0.8) : range(r, 0.8, 1.3))), P(alb, amb), { bristles: 3, dry: 0.1 + 0.15 * p.f + 0.2 * edge, bend: range(r, -0.05, 0.05) });
+        const o = t * W * 0.8 + Math.sin(j * 2.1 + p.ay * 0.05) * 0.2 * (W / n);
+        const thread = j === Math.floor(n / 2);
+        const alb = thread ? mix(rock, mix(foam, water, 0.25), 0.55) : mix(rock, mix(foam, water, 0.4), 0.38);
+        const amb = thread ? 0.5 : 0.47;
+        M.add(mx + nx * o, my + ny * o, ang, len * 2.6, Math.max(1.5, (W / n) * (thread ? 0.6 : 0.7)), P(alb, amb), { bristles: 1, dry: 0, bend: 0 });
       }
-      if (p.foot) {
-        // the water strikes the rock and bursts a little wider: short bright strokes splaying from its foot (the
-        // spray over it is the shader's)
-        for (let j = 0; j < 5; j++) {
-          const t = (j + 0.5) / 5 - 0.5;
-          const a = ang - t * 0.9;
-          const L = W * range(r, 0.5, 0.9);
-          M.add(p.bx + nx * t * W * 1.2 - Math.cos(a) * L * 0.35, p.by + ny * t * W * 1.2 - Math.sin(a) * L * 0.35, a, L, Math.max(1, W * 0.22), P(mix(foam, water, 0.25), 0.62), { bristles: 3, dry: 0.45 });
-        }
-        addSpray(p.bx, p.by, p.d, 3.4 + 1.2 * p.f);
-      }
+      // at its foot the water goes into mist, which the shader draws soft and lit as the land round it: no drawn figure
+      if (p.foot) addSpray(p.bx, p.by, p.d, 3.4 + 1.2 * p.f);
     } else if (p.kind === 'ledge') {
       // a step: the water slides down the ledge's slope as a sheet, jogging sideways, and the step's face under it
       // is in shadow (no wider than the water)
-      const n = Math.max(3, Math.round(W / 2.4));
+      const n = Math.max(2, Math.min(4, Math.round(W / 3)));
       for (let j = 0; j < n; j++) {
         const t = (j + 0.5) / n - 0.5;
-        M.add(mx + nx * t * W, my + ny * t * W, ang + range(r, -0.05, 0.05), len * range(r, 1.2, 1.8), Math.max(1, (W / n) * range(r, 1.4, 2)), P(t > 0.2 ? mix(mix(foam, water, 0.35), rock, 0.15) : mix(foam, water, 0.2), t > 0.2 ? 0.55 : 0.66), { bristles: 3, dry: 0.3, bend: range(r, -0.1, 0.1) });
+        M.add(mx + nx * t * W, my + ny * t * W, ang, len * 2, Math.max(1, (W / n) * 0.9), P(mix(rock, mix(foam, water, 0.35), 0.45), 0.5), { bristles: 1, dry: 0 });
       }
       M.add(mx, my + W * 0.5, range(r, -0.05, 0.05), W * 0.9, Math.max(1, W * 0.18), P(wetRock, 0.2), { bristles: 3, dry: 0.35 });
     } else if (p.kind === 'pool') {
@@ -226,8 +208,8 @@ function pool(s: Survey, M: MarkSink, r: Rng, P: (alb: RGB, amb: number, extra?:
     const far = t < -0.2;
     M.add(mx + range(r, -0.05, 0.05) * rx, cy + t * ry, range(r, -0.03, 0.03), half * 2, (ry * 2.1) / rows, P(far ? mix(c.water, c.foam, 0.2) : mix(c.water, c.deep, 0.35), far ? 0.7 : 0.4, { water: far ? 0.9 : 0.35, nx: 0, ny: 0 }), { bristles: 3, dry: 0.12 });
   }
-  // where the fall comes in at the back: churned white
-  for (let j = 0; j < 6; j++) M.add(mx + range(r, -0.3, 0.3) * W, cy - ry * range(r, 0.4, 0.85), range(r, -0.9, 0.9), W * range(r, 0.3, 0.6), Math.max(1, W * 0.2), P(mix(c.foam, c.water, 0.3), 0.64, flat), { bristles: 3, dry: 0.5, bend: range(r, -0.3, 0.3) });
+  // where the fall comes in at the back: a paler, broken patch lying flat on the water (no splayed figure)
+  for (let j = 0; j < 3; j++) M.add(mx + range(r, -0.25, 0.25) * W, cy - ry * range(r, 0.45, 0.8), range(r, -0.12, 0.12), W * range(r, 0.4, 0.7), Math.max(1, W * 0.16), P(mix(c.water, c.foam, 0.35), 0.52, flat), { bristles: 1, dry: 0 });
   // the near lip catching the sky, broken where the water spills over it
   const gap = (r() < 0.5 ? -1 : 1) * rx * 0.3;
   for (let j = 0; j < 5; j++) {

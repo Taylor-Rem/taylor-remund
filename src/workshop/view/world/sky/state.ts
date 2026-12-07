@@ -7,6 +7,8 @@ import type { Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../cont
 import { KEYS_AM, KEYS_PM, LIGHTS, WEATHER, type SkyKey } from '../palette/sky.ts';
 import { houseDir } from './space.ts';
 import { rng, type Rng } from './land/noise.ts';
+import { Lightning, NO_BOLT, type BoltView, type LightningFrame } from './lightning.ts';
+import { WORKSHOP_Z } from './land/geo.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
@@ -164,7 +166,8 @@ export interface Look extends KeyColours {
   snowCover: number;
   dark: number;
   flash: number;
-  boltAz: number;
+  /** the bolt being drawn and the cloud lit round it */
+  bolt: BoltView;
   fogCol: Rgb;
   overZenith: Rgb;
   overLow: Rgb;
@@ -196,6 +199,9 @@ export interface ModelOptions {
   /** the skyline's elevation (degrees) at a bearing, seen from the house */
   skyline?: (az: number) => number;
   seed?: number;
+  /** the eye's height and the canyon's floor under the storm (map metres): where a bolt's top and foot are seen */
+  eyeZ?: number;
+  floorZ?: number;
 }
 
 /** The sky's running state. `set` says where to go; `step` moves toward it and returns this frame's state and look. */
@@ -205,9 +211,7 @@ export class SkyModel {
   private w: WeatherMix;
   private wet = 0;
   private snowCover = 0;
-  private flashT = -1;
-  private nextStrike = 6;
-  private boltAz = 120;
+  private readonly lightning: Lightning;
   private readonly r: Rng;
   private readonly reduced: boolean;
   skyline: (az: number) => number;
@@ -221,6 +225,7 @@ export class SkyModel {
     this.reduced = o.reducedMotion;
     this.skyline = o.skyline ?? defaultSkyline;
     this.r = rng(o.seed ?? 9);
+    this.lightning = new Lightning(this.r, o.eyeZ ?? WORKSHOP_Z + 1.6, o.floorZ ?? WORKSHOP_Z - 211);
   }
 
   set(p: Presentation): void {
@@ -253,39 +258,18 @@ export class SkyModel {
     const rainNow = this.w.rain;
     this.wet += (rainNow - this.wet) * (1 - Math.exp(-dt / (rainNow > this.wet ? EASE.wetUp : EASE.wetDown)));
     this.snowCover += (this.w.snow - this.snowCover) * (1 - Math.exp(-dt / (this.w.snow > this.snowCover ? EASE.snowUp : EASE.snowDown)));
-    const flash = this.lightning(dt);
-    return compose(this.hour, this.w, this.wet, this.snowCover, flash, this.boltAz, this.skyline);
-  }
-
-  /** Lightning in a storm: a slow rise, one or two beats, a slow fall; seconds between; none under reduced motion. */
-  private lightning(dt: number): number {
-    if (this.reduced) return 0;
-    if (this.flashT >= 0) {
-      this.flashT += dt;
-      if (this.flashT > FLASH_LEN) this.flashT = -1;
-    } else if (this.w.storm > 0.6) {
-      this.nextStrike -= dt;
-      if (this.nextStrike <= 0) {
-        this.flashT = 0;
-        this.nextStrike = 7 + this.r() * 16;
-        this.boltAz = 60 + this.r() * 150;
-      }
-    }
-    return this.flashT < 0 ? 0 : flashCurve(this.flashT) * Math.min(1, this.w.storm * 1.2);
+    // lightning in a storm (now and then a far one in rain): its strikes for the thunder, its light and its bolt
+    const light = this.lightning.step(dt, this.w.storm, this.w.rain, this.reduced);
+    return compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
   }
 }
 
-export const FLASH_LEN = 1.5;
-/** The flash's shape over its second and a half: never a strobe. */
-export function flashCurve(t: number): number {
-  if (t < 0 || t > FLASH_LEN) return 0;
-  const beat1 = smooth(0, 0.14, t) * (1 - smooth(0.16, 0.34, t) * 0.55);
-  const beat2 = smooth(0.32, 0.46, t) * 0.25;
-  return clamp(beat1 + beat2) * (1 - smooth(0.5, FLASH_LEN, t));
-}
+/** No lightning. */
+export const CALM: LightningFrame = { flash: 0, strike: null, bolt: NO_BOLT };
 
 /** The whole state for an hour, a weather mix and the water and snow lying. */
-export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, flash: number, boltAz: number, skyline: (az: number) => number): { state: SkyState; look: Look } {
+export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number): { state: SkyState; look: Look } {
+  const flash = lit.flash;
   const sun = sunAt(hour), moon = moonAt(hour);
   const cols = coloursAt(hour);
   const overcast = smooth(0.45, 0.95, w.cloud);
@@ -351,7 +335,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     snowCover,
     dark,
     flash,
-    boltAz,
+    bolt: lit.bolt,
     fogCol,
     overZenith,
     overLow,
@@ -386,6 +370,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     wind: w.wind,
     wet,
     flash,
+    strike: lit.strike,
   };
   return { state, look };
 }

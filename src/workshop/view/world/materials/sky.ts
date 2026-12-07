@@ -70,7 +70,9 @@ export function outsideUniforms(): Uniforms {
     uSnowCover: { value: 0 },
     uDark: { value: 0 },
     uFlash: { value: 0 },
-    uBoltAz: { value: 0 },
+    uBolt: { value: new Vector4() },
+    uBolt2: { value: new Vector4(0, 0, 0, 1e9) },
+    uBolt3: { value: new Vector4(0, 20, 0, 0) },
     uDebug: { value: 0 },
   };
   for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol']) u[k] = v3();
