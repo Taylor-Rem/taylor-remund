@@ -332,6 +332,8 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
   glow.scale.set(1, 1, 0.75);
   object.add(glow);
   const glowColour = new Color(...houseLinear('fire-light'));
+  const moon = moonPatch(build);
+  object.add(moon.mesh);
   for (const t of build.things) {
     const obj = drawThing(t.piece, { castShadow: true });
     obj.position.set(...t.placement.at);
@@ -412,6 +414,85 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
         f.obj.rotation.set(0, o.reducedMotion ? f.phase : f.phase + t * 0.35, sway, 'YXZ');
       }
       glowMat.color.copy(glowColour).multiplyScalar(FIRE.glow * breath);
+      moon.update(sky, share);
+    },
+  };
+}
+
+/** How bright the moon's patch is at full (the moon's own strength is at most about 0.35). */
+const MOON_PATCH = 0.42;
+/** How far the patch leans with the moon (0: straight down). */
+const LEAN_TO_MOON = 0.35;
+
+/**
+ * The moonlit sky through the skylight (the loft by night: "a bed under a window, not a window in the dark"): a faint
+ * cool patch of the glass's square on the daybed and the boards round it, when the moon is up and the sky clear
+ * enough to show it (the sky's moon strength says both), brighter when the moon is on the glass's side. It falls
+ * mostly straight down from the glass and leans a little away from the moon (the moon itself stands too low here
+ * ever to throw the square onto the bed). Painted, like the lamps' pools: it adds to what is under it and writes no
+ * depth. Fades with the house's share (none in the bench's view).
+ */
+function moonPatch(build: HouseBuild): { mesh: Mesh; update(sky: SkyState, share: number): void } {
+  const mat = lightPoolMaterial();
+  const mesh = lightPoolMesh(mat, 1, 31);
+  mesh.name = 'house-moon-patch';
+  mesh.visible = false;
+  const bed = build.things.find((t) => t.placement.id === 'daybed');
+  // the bed's top (its mattress, where the cushion lies) and its footprint, turned with it
+  const bedTop = bed ? bed.placement.at[1] + bed.thing.size[1] * 0.6 + 0.04 : 0;
+  const turned = bed ? Math.abs(Math.sin((bed.placement.yaw * Math.PI) / 180)) > 0.7 : false;
+  const half = bed ? (turned ? [bed.thing.size[2] / 2, bed.thing.size[0] / 2] : [bed.thing.size[0] / 2, bed.thing.size[2] / 2]) : [0, 0];
+  const onBed = (x: number, z: number): boolean => !!bed && Math.abs(x - bed.placement.at[0]) < half[0]! && Math.abs(z - bed.placement.at[2]) < half[1]!;
+  const corners: V3[] = [];
+  for (const x of [SKYLIGHT.x0, SKYLIGHT.x1]) for (const z of [SKYLIGHT.z0, SKYLIGHT.z1]) corners.push([x, roofY(z), z]);
+  const mid: V3 = [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY((SKYLIGHT.z0 + SKYLIGHT.z1) / 2), (SKYLIGHT.z0 + SKYLIGHT.z1) / 2];
+  // the slope's outward normal (the skylight is in the south slope: up and south)
+  const pitch = (PITCH * Math.PI) / 180;
+  const normal: V3 = [0, Math.cos(pitch), Math.sin(pitch)];
+  return {
+    mesh,
+    update(sky, share) {
+      const m = sky.moon.dir;
+      const day = Math.min(1, Math.max(0, (sky.ambient.strength - 0.06) / 0.94));
+      const through = Math.min(1, Math.max(0, m[0] * normal[0] + m[1] * normal[1] + m[2] * normal[2]));
+      const k = sky.moon.strength * (1 - day) * share * MOON_PATCH * (0.45 + 0.55 * through) * Math.min(1, Math.max(0, m[1] * 6));
+      if (k < 0.002) {
+        mesh.visible = false;
+        return;
+      }
+      // the way the light falls: mostly down, leaning a little away from the moon
+      const lx = m[0] * LEAN_TO_MOON, lz = m[2] * LEAN_TO_MOON;
+      const ll = Math.hypot(lx, 1, lz);
+      const d: V3 = [lx / ll, 1 / ll, lz / ll];
+      // where the glass's middle falls: on the bed if it lands there, else on the loft's boards
+      const land = (p: V3, y: number): [number, number] => {
+        const t = (p[1] - y) / d[1];
+        return [p[0] - d[0] * t, p[2] - d[2] * t];
+      };
+      let y = bedTop;
+      let [cx, cz] = land(mid, y);
+      if (!onBed(cx, cz)) {
+        y = LOFT + 0.05;
+        [cx, cz] = land(mid, y);
+      }
+      // only on the loft (not out over the rail into the hall)
+      if (cx > LOFT_X - 0.6 || cx < HALL.x0 + 0.3 || cz < HALL.z0 + 0.3 || cz > HALL.z1 - 0.3) {
+        mesh.visible = false;
+        return;
+      }
+      // its size: the glass's square thrown onto that height (an ellipse round it; the pool's edge is soft anyway)
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const c of corners) {
+        const [x, z] = land(c, y);
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+      mesh.position.set(cx, y, cz);
+      mesh.scale.set(Math.max(0.5, (x1 - x0) * 0.55), 1, Math.max(0.5, (z1 - z0) * 0.55));
+      mat.color.fromArray(sky.moon.colour).multiplyScalar(k);
+      mesh.visible = true;
     },
   };
 }

@@ -65,13 +65,13 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    */
   relax: P([29.5, FB + 6.2, 25], [48, FB + 3.5, 17.5], 58, { pos: [27, FB + 6.0, 28.5], target: [41.9, FB + 2.8, 15.1], fov: 62 }, { left: 30, right: 50, up: 14, down: 20 }),
   /**
-   * The painting: lying back on the daybed, head on its cushion, looking up through the skylight in the south slope.
-   * The ridge beam across the top, the rafters running away down the slope either side of the glass, the boards lit
-   * from below by the lamp at the bed's head; in the glass only sky: by day the clouds going over, on a clear night
-   * the stars and the moon when it is up, in a storm the rain running down the glass toward its low edge. The
+   * The painting: a bed under a window. From the loft's north end by the rail, looking down the length of the loft:
+   * the daybed under the skylight, its lamp at its head the one warm light, the boards round it; above it the glass
+   * between the rafters with the sky in it (by day a soft cool fill falls from it onto the bed and the boards, on a
+   * clear night with the moon up a faint moonlit patch); at the far end the round window over the Vibe Corner. The
    * quietest picture in the house.
    */
-  loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }, { left: 28, right: 28, up: 8, down: 30 }),
+  loft: P([-15, LOFT + 5.4, 2], [-21.5, LOFT + 9.4, 24], 62, { fov: 80 }),
 };
 
 /**
