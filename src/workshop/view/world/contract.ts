@@ -15,6 +15,7 @@
 
 import type { Camera, Material, Object3D, WebGLRenderer } from 'three';
 import type { Piece } from '../kit/types.ts';
+import type { Materials, Tier } from '../types.ts';
 
 export const UNIT_M = 0.3;
 export type V3 = readonly [number, number, number];
@@ -174,3 +175,22 @@ export interface Thing {
 
 /** Implemented in view/world/things/index.ts as `thing`. */
 export type ThingOf = (id: ThingId) => Thing;
+
+/**
+ * The materials a thing's piece is realised with. The things name classes the bench's materials do not have (cloth,
+ * leather, clay, leaf, a lamp's shade, clear glass, lacquer, a glow), so a thing is never realised with the bench's
+ * materials alone:
+ *
+ *   const mats = thingMaterials(benchMaterials, { tier });   // once for a scene, shared by every thing in it
+ *   realize(thing('sofa').build(3), mats);
+ *
+ * Every class the bench has is handed on to `base`, so a thing's steel, brass and wood are the bench's very own.
+ * `setLit` says how far the lamps are on (0 off, 1 on): shades, globes and flames glow by it. The house drives it
+ * (from `SkyState.dark`, eased) and puts the real light at each thing's `glow`, so the two never disagree.
+ */
+export interface ThingMaterials extends Materials {
+  setLit(level: number): void;
+}
+
+/** Implemented in view/world/things/index.ts as `thingMaterials`. */
+export type ThingMaterialsOf = (base: Materials, opts: { tier: Tier }) => ThingMaterials;
