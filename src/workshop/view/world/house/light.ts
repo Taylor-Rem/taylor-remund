@@ -57,8 +57,24 @@ export interface LampSpec {
   pool?: { at: V3; radius: number };
 }
 
+/**
+ * A window the sky's own light comes in by: a real light a little inside it (when a view lists it), the colour of the
+ * sky, as strong as the day is. `night` is the share it keeps after dark (the cool of the night sky through the
+ * glass, a painter's blue against the lamps' amber); 0, none.
+ */
+export interface SkySpec {
+  id: string;
+  at: V3;
+  /** in full daylight */
+  intensity: number;
+  distance: number;
+  night?: number;
+}
+
 /** How many real point lights the house keeps (`views`): the count never changes, they move between sources. */
 export const SLOTS = 4;
+/** A lamp's shade reads as on long before its light is at full: the shades' glow is its light's share times this. */
+const SHADE_GAIN = 2.5;
 /** How bright a painted pool is against its lamp's light, at full. */
 const POOL_GAIN = 0.42;
 /** The sun's shadow is drawn again when its direction has turned this far (radians), or at least this often (s). */
@@ -126,12 +142,18 @@ export class HouseLights {
   /** each lamp's full strength and the share it keeps by day, in the order of the lamps */
   private readonly specPower: number[];
   private readonly specDay: number[];
+  /** the windows the sky's light comes in by (sources a view may give a slot, never lamps) */
+  private readonly skies: Array<{ src: Source; spec: SkySpec }>;
+  private readonly white = new Color(1, 1, 1);
+  /** 0..1 this frame: how lit the lamps' shades, globes and flames are (the strongest share of a lamp in view) */
+  shades = 0;
 
   constructor(o: {
     centre: V3;
     reach: number;
     lamps: readonly LampSpec[];
     fire: { at: V3; intensity: number; distance: number };
+    skies?: readonly SkySpec[];
     reducedMotion: boolean;
     views?: Readonly<Record<ViewId, readonly string[]>> | null;
     shadow?: 'static' | 'live';
@@ -179,13 +201,15 @@ export class HouseLights {
     this.fireAt = new Vector3(...o.fire.at);
     this.fireSrc = { id: 'fire', at: new Vector3(...o.fire.at), colour: col('fire-light'), distance: o.fire.distance, power: 0, pool: null };
     this.sources.push(this.fireSrc);
-    this.byId = new Map(this.sources.map((s) => [s.id, s]));
+    this.skies = (o.skies ?? []).map((spec) => ({ spec, src: { id: spec.id, at: new Vector3(...spec.at), colour: new Color(1, 1, 1), distance: spec.distance, power: 0, pool: null } }));
+    this.byId = new Map([...this.sources, ...this.skies.map((s) => s.src)].map((s) => [s.id, s]));
     this.specPower = o.lamps.map((l) => l.intensity);
     this.specDay = o.lamps.map((l) => l.day ?? 0);
     this.fireBase = o.fire.intensity;
     const n = this.views ? SLOTS : this.sources.length;
     for (let i = 0; i < n; i++) {
-      const src = this.sources[i]!;
+      // (a slot starts on some source; which one does not matter, the frame sets it)
+      const src = this.sources[Math.min(i, this.sources.length - 1)]!;
       const light = new PointLight(src.colour, 0, src.distance, 2);
       light.name = this.views ? `house-light-slot:${i}` : `house-light:${src.id}`;
       light.position.copy(src.at);
@@ -231,12 +255,30 @@ export class HouseLights {
     this.fireSrc.power = this.fireBase * fireFlicker(t, this.reducedMotion) * (0.45 + 0.55 * level) * Math.max(0.15, w);
     // the fire's light wanders a little as the flames lean (so the light on the stone moves); still under reduced motion
     if (!this.reducedMotion) this.fireSrc.at.set(this.fireAt.x + 0.16 * Math.sin(t * 1.7) + 0.06 * Math.sin(t * 4.3), this.fireAt.y + 0.1 * Math.sin(t * 2.3 + 1), this.fireAt.z);
+    // the windows: the sky's colour (its hue, a little toward white), as strong as the day, or their night share
+    const day = Math.min(1, Math.max(0, (sky.ambient.strength - 0.06) / 0.94));
+    for (const { src, spec } of this.skies) {
+      const c = sky.ambient.sky;
+      const m = Math.max(1e-4, c[0], c[1], c[2]);
+      src.colour.setRGB(c[0] / m, c[1] / m, c[2] / m).lerp(this.white, 0.3);
+      src.power = spec.intensity * Math.max(day, (spec.night ?? 0) * (1 - day)) * w;
+    }
     this.real.clear();
+    // the shades: as lit as the strongest lamp of those this view lights (a lamp left on by day included)
+    const shadesFrom = (weights: ReadonlyMap<string, number>): number => {
+      let s = level;
+      for (let i = 0; i < this.sources.length - 1; i++) {
+        const wi = weights.get(this.sources[i]!.id);
+        if (wi) s = Math.max(s, this.specDay[i]! * wi);
+      }
+      return Math.min(1, s * SHADE_GAIN);
+    };
     if (!this.views) {
       for (let i = 0; i < this.points.length; i++) {
         this.points[i]!.intensity = this.sources[i]!.power;
         this.real.set(this.sources[i]!.id, 1);
       }
+      this.shades = shadesFrom(this.real);
       return;
     }
     // the slots: the sources both views want at full, then those leaving or arriving, cross-faded
@@ -260,6 +302,7 @@ export class HouseLights {
       p.intensity = src.power * wnt[1];
       this.real.set(src.id, wnt[1]);
     }
+    this.shades = shadesFrom(this.real);
     // the painted pools: a lamp's own light where it has no real one
     for (let i = 0; i < this.sources.length - 1; i++) {
       const s = this.sources[i]!;

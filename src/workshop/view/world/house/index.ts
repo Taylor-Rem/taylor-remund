@@ -18,7 +18,7 @@ import {
 } from './layout.ts';
 import { POSES } from './views.ts';
 import { AREA_FLOOR, GLOW, PLACEMENTS, POOL, VIEW_LIGHTS, lampId, resolvePlacements, type Placement } from './furnish.ts';
-import { HouseLights, fireFlicker, lampLevel, type LampSpec } from './light.ts';
+import { HouseLights, fireFlicker, lampLevel, type LampSpec, type SkySpec } from './light.ts';
 import { mergeStatic } from '../kit/house-merge.ts';
 import { houseLinear } from '../palette/house.ts';
 
@@ -27,6 +27,17 @@ import { houseLinear } from '../palette/house.ts';
  * how far that reaches, the flames' gain (over 1: their hot middles bloom), the glow on the firebox's back.
  */
 const FIRE = { light: 220, reach: 40, flame: 3.2, glow: 0.9 } as const;
+
+/**
+ * The windows the sky's light comes in by, as sources a view may light (house/furnish.ts VIEW_LIGHTS): the skylight's
+ * soft cool fill falling on the daybed and the boards round the glass, by day only; the round window's cool light on
+ * the Vibe Corner's floor and the piano's top, a little of it kept at night (blue against the lamps' amber).
+ */
+const SKYLIGHT_MID = (SKYLIGHT.z0 + SKYLIGHT.z1) / 2;
+const SKIES: readonly SkySpec[] = [
+  { id: 'sky@loft', at: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY(SKYLIGHT_MID) - 8, SKYLIGHT_MID], intensity: 70, distance: 30 },
+  { id: 'window@vibe', at: [ROUND.x, ROUND.y - 0.4, HALL.z1 - 2.2], intensity: 40, distance: 24, night: 0.3 },
+];
 
 export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
@@ -212,8 +223,9 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
       // the glow is in the thing's own space (front +z): turned by its yaw
       const yaw = (pl.yaw * Math.PI) / 180;
       const g = thing.glow.at;
-      const lat: V3 = [at[0] + g[0] * Math.cos(yaw) + g[2] * Math.sin(yaw), at[1] + g[1], at[2] - g[0] * Math.sin(yaw) + g[2] * Math.cos(yaw)];
       const spec = GLOW[pl.id] ?? { intensity: 30, distance: 16 };
+      // (lifted where the lamp's own body is too near its bulb, so the light does not burn it out)
+      const lat: V3 = [at[0] + g[0] * Math.cos(yaw) + g[2] * Math.sin(yaw), at[1] + g[1] + (spec.lift ?? 0), at[2] - g[0] * Math.sin(yaw) + g[2] * Math.cos(yaw)];
       // its painted pool lies on its area's floor under it, just above the rugs
       const pool = { at: [lat[0], AREA_FLOOR[pl.area] + 0.24, lat[2]] as V3, radius: POOL[pl.id] ?? 3 };
       lamps.push({ id: lampId(pl), at: lat, intensity: spec.intensity, distance: Math.max(spec.distance, thing.glow.reach), colour: 'lamp-warm', light: thing.glow.colour, day: pl.area === 'vibe' ? 0.25 : 0, pool });
@@ -329,6 +341,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     reach: 52,
     lamps: build.lamps,
     fire: { at: build.fire.light, intensity: FIRE.light, distance: FIRE.reach },
+    skies: SKIES,
     reducedMotion: o.reducedMotion,
     views: speed.lights === 'views' ? VIEW_LIGHTS : null,
     shadow: speed.shadow,
@@ -368,7 +381,8 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
       const target = lampLevel(sky.dark);
       lit = lit < 0 ? target : lit + (target - lit) * (1 - Math.exp(-2.5 * Math.min(0.1, dt)));
       lights.apply(sky, t, share, lit, dt);
-      o.things?.setLit?.(lit);
+      // (the shades glow whenever their lights are on, a lamp left on by day included)
+      o.things?.setLit?.(lights.shades);
       // the flames: each licks up and falls on its own phase, leans, and turns slowly (so their cards never line up);
       // all of them as bright as the fire's breath. Under reduced motion they stand still and glow steadily.
       const breath = fireFlicker(t, o.reducedMotion);

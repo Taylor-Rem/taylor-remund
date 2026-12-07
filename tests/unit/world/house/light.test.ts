@@ -77,6 +77,33 @@ describe('the rooms\' light', () => {
       for (let k = 0; k < 1; k += 0.01) expect(Math.abs(slotWeight(ia, ib, k + 0.01) - slotWeight(ia, ib, k))).toBeLessThan(0.04);
     }
   });
+
+  it('lights a window by the sky (by day, and its night share after dark), and glows the shades whenever a lamp in view is on', () => {
+    const lamps = [
+      { id: 'a', at: [0, 2, 0] as [number, number, number], intensity: 50, distance: 10, colour: 'lamp-warm' as const },
+      { id: 'left-on', at: [4, 2, 0] as [number, number, number], intensity: 50, distance: 10, colour: 'lamp-warm' as const, day: 0.25 },
+    ];
+    const views = { room: ['a'], bench: [], vibe: ['left-on', 'win'], relax: ['fire'], loft: ['sky'] } as const;
+    const skies = [{ id: 'win', at: [0, 4, 0] as [number, number, number], intensity: 40, distance: 20, night: 0.3 }, { id: 'sky', at: [0, 9, 0] as [number, number, number], intensity: 70, distance: 30 }];
+    const L = new HouseLights({ centre: [0, 5, 18], reach: 50, lamps, fire: { at: [40, -3, 10], intensity: 140, distance: 30 }, skies, reducedMotion: true, views });
+    const power = (id: string): number => L.points.find((_, i) => [...L.real.keys()][i] === id)?.intensity ?? 0;
+    const noon = standInSky({ hour: 12, weather: 'clear' }), night = standInSky({ hour: 23, weather: 'clear' });
+    for (const v of ['loft', 'vibe', 'room'] as const) {
+      L.setViews(v, v, 0);
+      L.apply(noon, 0, 1, 0);
+      if (v === 'loft') expect(power('sky')).toBeGreaterThan(30);
+      if (v === 'vibe') {
+        expect(power('win')).toBeGreaterThan(20);
+        // a lamp left on by day: its shade glows with it
+        expect(L.shades).toBeGreaterThan(0.5);
+      }
+      if (v === 'room') expect(L.shades).toBe(0);
+      L.apply(night, 0, 1, 1);
+      if (v === 'loft') expect(power('sky')).toBe(0);
+      if (v === 'vibe') expect(power('win')).toBeGreaterThan(5);
+      expect(L.shades).toBe(1);
+    }
+  });
 });
 
 describe('the stand-in sky', () => {

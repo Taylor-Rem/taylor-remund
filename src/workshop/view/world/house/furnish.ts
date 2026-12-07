@@ -138,9 +138,10 @@ export const VIEW_LIGHTS: Readonly<Record<ViewId, readonly string[]>> = {
   room: ['floorLamp@hall', 'fire', 'globe-rug', 'globe-sofa'],
   // the bench has its own lamp; the house's share there is nothing
   bench: [],
-  vibe: ['floorLamp@vibe', 'tableLamp@vibe'],
+  // (the round window's cool light against the lamps' amber; the skylight's fill on the daybed: index.ts SKIES)
+  vibe: ['floorLamp@vibe', 'tableLamp@vibe', 'window@vibe'],
   relax: ['fire', 'globe-rug', 'globe-sofa', 'lantern@relax'],
-  loft: ['tableLamp@loft'],
+  loft: ['tableLamp@loft', 'sky@loft'],
 };
 
 /** The floor a placement's area stands on (house units): where a lamp's painted pool lies. */
@@ -196,9 +197,10 @@ export function hangingBoxes(sizeOf: (p: Placement) => V3, placements: readonly 
 }
 
 /** How bright a glowing thing's light is at full, and how far it reaches (the house's lamps are the glowing things). */
-export const GLOW: Partial<Record<ThingId, { intensity: number; distance: number }>> = {
+export const GLOW: Partial<Record<ThingId, { intensity: number; distance: number; lift?: number }>> = {
   floorLamp: { intensity: 110, distance: 24 },
-  tableLamp: { intensity: 34, distance: 16 },
+  // (its light at the shade's top, not at the bulb: the glazed gourd under the bulb sat too near it and burnt out)
+  tableLamp: { intensity: 30, distance: 20, lift: 0.7 },
   // (low: in the bay at night the fire leads)
   pendantGlobe: { intensity: 130, distance: 30 },
   lantern: { intensity: 30, distance: 16 },
