@@ -74,6 +74,28 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
   loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }, { left: 28, right: 28, up: 8, down: 30 }),
 };
 
+/**
+ * How loud the bench's own sounds are in each view (dB; Taylor, 2026-12-07: "too loud when you're in other rooms ...
+ * I honestly wouldn't even hate it if you couldn't hear the workbench at all from the other rooms"): full at the
+ * bench, a hint from the rail over the same hall that something is working down there, nothing from the rooms
+ * beyond. `null`: not heard.
+ */
+export const BENCH_HEARD: Readonly<Record<ViewId, number | null>> = { bench: 0, room: -24, vibe: null, relax: null, loft: null };
+
+/** Where silence starts, for easing into and out of it (dB). */
+const QUIET = -60;
+
+/**
+ * The bench's level (gain, 0..1) travelling from view `a` to `b` at eased progress k (at rest: a = b): eased in
+ * decibels, so a fade sounds even all the way down; silent wherever it is not heard and the travel is over.
+ */
+export function benchHeard(a: ViewId, b: ViewId, k: number): number {
+  const da = BENCH_HEARD[a] ?? QUIET, db = BENCH_HEARD[b] ?? QUIET;
+  const t = Math.min(1, Math.max(0, k));
+  const d = da + (db - da) * t;
+  return d <= QUIET + 1e-9 ? 0 : 10 ** (d / 20);
+}
+
 /** How far the pointer leans the camera from its pose (degrees, each way). */
 export const LEAN = { yaw: 3.5, pitch: 2.2 } as const;
 

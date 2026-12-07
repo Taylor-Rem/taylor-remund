@@ -18,7 +18,8 @@ import type { StationViewFactory } from '../../workshop/view/types.ts';
 import { realize as realizeWith } from '../../workshop/view/kit/realize.ts';
 import { DEFAULT_PRESENTATION, VIEWS, WEATHERS, type Outside, type Pose, type Presentation, type SkyState, type ViewId, type Weather } from '../../workshop/view/world/contract.ts';
 import { buildHouse, mountHouse, type MountedHouse } from '../../workshop/view/world/house/index.ts';
-import { LEAN, poseFor, turnLimits } from '../../workshop/view/world/house/views.ts';
+import { LEAN, benchHeard, poseFor, turnLimits } from '../../workshop/view/world/house/views.ts';
+import { Mixer } from '../../workshop/audio/mixer.ts';
 import { HeadTurn, TURN_KEYS } from '../../workshop/view/world/house/turn.ts';
 import { coveredControls, watchControls } from './controls.ts';
 import { smoother, travel, type Travel } from '../../workshop/view/world/house/travel.ts';
@@ -281,6 +282,7 @@ export async function bootWorld(): Promise<void> {
   let tSky = 0;
   const hemiSky = new Color(), hemiGround = new Color();
   const facing = new Vector3();
+  let benchLevel = -1;
   // the presentation runs on the wall clock, not on the simulation's clamped steps (a travel takes the seconds it
   // says); capped, so a tab come back from the background does not jump
   let lastWall = -1;
@@ -321,6 +323,10 @@ export async function bootWorld(): Promise<void> {
     // the listener is the camera (as it travels, the rain grows toward the glass and the fire toward the hearth)
     cam.getWorldDirection(facing);
     sound.update(dt, skyNow, [cam.position.x, cam.position.y, cam.position.z], [facing.x, facing.y, facing.z]);
+    // the bench's own sounds follow where one stands (full at the bench, faint from the rail, none beyond), eased
+    // along the travel; the bench's mixer glides to each new level
+    const heard = benchHeard(lookA, lookB, lookK);
+    if (Math.abs(heard - benchLevel) > 1e-3 || (heard === 0 && benchLevel !== 0)) Mixer.setHeard((benchLevel = heard));
     const amb = H.lights.ambient(skyNow, hemiSky, hemiGround);
     look.apply(lookA, lookB, lookK, w, amb);
     // the post chain's room fall-off and its teal shadows belong to the bench alone (off wherever the house shows)
@@ -504,6 +510,9 @@ export async function bootWorld(): Promise<void> {
       peek = p;
     },
     sound,
+    benchHeard: () => benchLevel,
+    // (the bench's mixers' masters now, for checking that they follow)
+    benchMasters: () => [...(Mixer as unknown as { live: Set<Mixer> }).live].map((m) => m.master.gain.value),
     covered: coveredControls,
   };
   // (every control must be pressable: the console says if one is covered)
