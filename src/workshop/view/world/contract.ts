@@ -80,8 +80,12 @@ export interface PaneSpec {
   centre: V3;
   /** unit vector pointing out of the house */
   normal: V3;
-  /** unit vector along the glass's width (its height is normal × along, upward for a wall's pane) */
+  /** unit vector along the glass's width. For every pane `normal × along` points up the glass: straight up for a
+   *  wall's pane and a round one, up the roof's slope for a skylight, so water runs toward `-(normal × along)` and
+   *  pools at that edge. */
   along: V3;
+  /** The box the opening fills, along `along` and along `normal × along`. The glass itself may be any shape in that
+   *  plane and inside that box (a gable's glazing follows the roof; a round pane is the disc of diameter `width`). */
   width: number;
   height: number;
   /** a skylight lies in the roof: water pools and runs down its slope; a round pane is the Vibe Corner's window */
@@ -104,15 +108,20 @@ export interface Outside {
   /** Added to the scene once by the house. It draws everything beyond the glass: sky, sun, moon, stars, cloud, the
    *  canyon and its lights, the fall beside the building, rain and snow in the air. */
   readonly object: Object3D;
-  /** Resolves when the first picture of the land is up. The page may show before it does. */
+  /** Resolves when the first picture of the land is up. The page may show before it does and never waits on it.
+   *  It always settles: it resolves on `dispose`, and if the land cannot be made it resolves with the sky alone
+   *  (and says so on the console), so nothing that awaits it can hang. */
   readonly ready: Promise<void>;
   /** What to show. May be called every frame (a slider being dragged). */
   set(p: Presentation): void;
-  /** Once a frame, after `set`. Returns the state the house lights itself from this frame. */
+  /** Once a frame, after `set`. Returns the state the house lights itself from this frame. `dt` is wall time in
+   *  seconds (capped by the caller); the camera may hang from a rig, so its place is read in world space. */
   update(dt: number, camera: Camera): SkyState;
   /** The material for one pane, seen from indoors: clear when dry; drops and running water in rain; mist at the
    *  edges in the cold; by night a faint reflection of the lit room. One material a pane, made once. */
   glass(pane: PaneSpec): Material;
+  /** Frees everything it made (targets, textures, materials, the worker, listeners). After it, `set`, `update` and
+   *  `glass` do nothing and make nothing. */
   dispose(): void;
 }
 
