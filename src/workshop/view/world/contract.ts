@@ -78,6 +78,22 @@ export interface SkyState {
    *  are not shown then, the thunder is still heard. Optional only until the sky fills it; without it the sound
    *  falls back on rises in `flash`. */
   strike?: Strike | null;
+  /** The newest gust of wind in rain or a storm, or null when there has been none lately. The sky throws water at
+   *  the glass with it; the sound takes the wind's swell from it, so what is heard and what is seen are one gust
+   *  (Taylor, 2026-12-07, of the gust on the glass: "awesome"). It is given under reduced motion too: the water on
+   *  the glass is not shown then, the wind is still heard. Optional only until the sky fills it; without it the
+   *  sound makes gusts of its own. */
+  gust?: Gust | null;
+}
+
+/** One gust, as the sky made it. */
+export interface Gust {
+  /** rises by one with every gust, as a strike's does */
+  seq: number;
+  /** 0..1: how hard it blows */
+  strength: number;
+  /** seconds since it began, wall time; a gust is over within a few seconds of its start */
+  age: number;
 }
 
 /** One lightning strike, as the sky made it. */
