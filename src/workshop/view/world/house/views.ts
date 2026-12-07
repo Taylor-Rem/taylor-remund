@@ -11,14 +11,20 @@
  */
 import type { Pose, V3, ViewId } from '../contract.ts';
 import { F, FB, LOFT } from './layout.ts';
+import type { TurnLimits } from './turn.ts';
 
 /** A pose, and how it changes on a screen held upright. */
 export interface ViewPose extends Pose {
   /** On a tall screen: another place and aim, and a lens (degrees, vertical) for a 390×844 window. */
   phone?: Partial<Pose>;
+  /** How far the head may turn from the pose (house/turn.ts): narrower where something unfinished lies beyond. None:
+   *  the head does not turn (the bench's view, whose pointer is the bench's). */
+  turn?: TurnLimits;
 }
 
-const P = (pos: V3, target: V3, fov: number, phone?: Partial<Pose>): ViewPose => ({ pos, target, fov, ...(phone ? { phone } : {}) });
+/** The usual room to look round: about fifty degrees either way, twenty up and down. */
+const ROUND: TurnLimits = { yaw: 50, up: 20, down: 20 };
+const P = (pos: V3, target: V3, fov: number, phone?: Partial<Pose>, turn: TurnLimits | null = ROUND): ViewPose => ({ pos, target, fov, ...(phone ? { phone } : {}), ...(turn ? { turn } : {}) });
 
 // What each view is a picture of, written before the view was built and kept on its pose (a comment: these are notes
 // for whoever composes the view, never words a visitor reads).
@@ -37,7 +43,7 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * and through its window, the mountain right there beyond the glass. (Nominal: the bench's own camera at home,
    * 1440×900; the page asks the rig.)
    */
-  bench: P([0, 21.8, 30.4], [0, 0.6, 1.2], 20),
+  bench: P([0, 21.8, 30.4], [0, 0.6, 1.2], 20, undefined, null),
   /**
    * The painting: the loft's south-west end, from a few steps back, looking south into the dormer at the round
    * window, which holds the town below across the canyon and the gondola's line falling to it (straight across: the
@@ -62,11 +68,16 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * the stars and the moon when it is up, in a storm the rain running down the glass toward its low edge. The
    * quietest picture in the house.
    */
-  loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }),
+  loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }, { yaw: 28, up: 8, down: 30 }),
 };
 
 /** How far the pointer leans the camera from its pose (degrees, each way). */
 export const LEAN = { yaw: 3.5, pitch: 2.2 } as const;
+
+/** How far the head may turn in a view (none in the bench's). */
+export function turnLimits(id: ViewId): TurnLimits | null {
+  return POSES[id].turn ?? null;
+}
 
 /** The pose for a screen of this aspect (width / height): the phone's on a tall screen, the lens widened between. */
 export function poseFor(id: ViewId, aspect: number): Pose {

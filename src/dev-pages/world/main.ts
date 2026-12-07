@@ -18,7 +18,8 @@ import type { StationViewFactory } from '../../workshop/view/types.ts';
 import { realize as realizeWith } from '../../workshop/view/kit/realize.ts';
 import { DEFAULT_PRESENTATION, VIEWS, WEATHERS, type Outside, type Pose, type Presentation, type SkyState, type ViewId, type Weather } from '../../workshop/view/world/contract.ts';
 import { buildHouse, mountHouse, type MountedHouse } from '../../workshop/view/world/house/index.ts';
-import { LEAN, poseFor } from '../../workshop/view/world/house/views.ts';
+import { LEAN, poseFor, turnLimits } from '../../workshop/view/world/house/views.ts';
+import { HeadTurn, TURN_KEYS } from '../../workshop/view/world/house/turn.ts';
 import { smoother, travel, type Travel } from '../../workshop/view/world/house/travel.ts';
 import { standInSky } from '../../workshop/view/world/house/stand-in.ts';
 import { SERVICE } from '../../workshop/view/world/house/layout.ts';
@@ -203,6 +204,13 @@ export async function bootWorld(): Promise<void> {
   // a development look from anywhere (`__world.peek(pose)`, for close stills), held in place of the view's pose
   let peek: Pose | null = null;
   const lean = { x: 0, y: 0, gx: 0, gy: 0 };
+  // looking round from where one stands (house/turn.ts): a drag on the veil, or the arrow keys, in a view of the house
+  const head = new HeadTurn(turnLimits);
+  let drag: { id: number; x: number; y: number } | null = null;
+  const arrows = new Set<string>();
+  const cursor = (): void => {
+    veil.style.cursor = head.active ? (drag ? 'grabbing' : 'grab') : '';
+  };
   const aspect = (): number => canvas.clientWidth / Math.max(1, canvas.clientHeight);
   /** The bench's own camera at home, as a pose (asked of the rig). */
   const benchHome = (): Pose => {
@@ -216,6 +224,15 @@ export async function bootWorld(): Promise<void> {
     const target = p.clone().addScaledVector(d, rigFocus());
     pose = keep;
     return { pos: [p.x, p.y, p.z], target: [target.x, target.y, target.z], fov: rigFov };
+  };
+  /** Where the camera is looking now (the head's turn and the lean included), as a pose. */
+  const looking = (): Pose => {
+    const p = here();
+    if (!pose) return p;
+    const d = new Vector3();
+    cam.getWorldDirection(d);
+    const dist = Math.hypot(p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]);
+    return { pos: p.pos, target: [p.pos[0] + d.x * dist, p.pos[1] + d.y * dist, p.pos[2] + d.z * dist], fov: p.fov };
   };
   /** Where the camera is now, as a pose. */
   const here = (): Pose => {
@@ -241,10 +258,12 @@ export async function bootWorld(): Promise<void> {
     tmpDir.set(pose.target[0] - pose.pos[0], pose.target[1] - pose.pos[1], pose.target[2] - pose.pos[2]);
     const dist = tmpDir.length();
     tmpDir.normalize();
-    if (lean.x !== 0 || lean.y !== 0) {
-      tmpDir.applyAxisAngle(up, (-lean.x * LEAN.yaw * Math.PI) / 180);
+    // and the head turned round from it (degrees: yaw + left, pitch + up)
+    const yawDeg = -lean.x * LEAN.yaw + head.yaw, pitchDeg = -lean.y * LEAN.pitch + head.pitch;
+    if (yawDeg !== 0 || pitchDeg !== 0) {
+      tmpDir.applyAxisAngle(up, (yawDeg * Math.PI) / 180);
       tmpRight.crossVectors(tmpDir, up).normalize();
-      tmpDir.applyAxisAngle(tmpRight, (-lean.y * LEAN.pitch * Math.PI) / 180);
+      tmpDir.applyAxisAngle(tmpRight, (pitchDeg * Math.PI) / 180);
     }
     cam.lookAt(pose.pos[0] + tmpDir.x * dist, pose.pos[1] + tmpDir.y * dist, pose.pos[2] + tmpDir.z * dist);
     cam.fov = pose.fov;
@@ -282,9 +301,15 @@ export async function bootWorld(): Promise<void> {
     } else if (view !== 'bench') pose = peek ?? poseFor(view, aspect());
     // the lean, eased; none under reduced motion, none in the bench's view
     const ease = 1 - Math.exp(-3.5 * Math.min(0.1, dt));
-    const on = !reducedMotion && view !== 'bench' && !trip;
+    const on = !reducedMotion && view !== 'bench' && !trip && !drag;
     lean.x += ((on ? lean.gx : 0) - lean.x) * ease;
     lean.y += ((on ? lean.gy : 0) - lean.y) * ease;
+    // the head: the arrow keys held turn it; it eases to where the drag or the keys left it
+    if (head.active && arrows.size) {
+      const a = TURN_KEYS * dt;
+      head.by((arrows.has('ArrowLeft') ? a : 0) - (arrows.has('ArrowRight') ? a : 0), (arrows.has('ArrowUp') ? a : 0) - (arrows.has('ArrowDown') ? a : 0));
+    }
+    head.update(dt);
     // the sky and the rooms
     skyNow = outside ? outside.update(dt, cam) : standInSky(presentation, tSky);
     const share = (v: ViewId): number => (v === 'bench' ? 0 : 1);
@@ -306,6 +331,10 @@ export async function bootWorld(): Promise<void> {
   function arrive(to: ViewId): void {
     trip = null;
     view = to;
+    // at rest in a view of the house the head may turn, from the view's own pose; in the bench's it may not
+    head.enter(to);
+    drag = null;
+    cursor();
     if (to === 'bench') {
       pose = null;
       cam.fov = rigFov;
@@ -328,7 +357,13 @@ export async function bootWorld(): Promise<void> {
     if (!trip) releaseOnLeave(view, to, ws!.gestures, performance.now());
     // from mid-flight: from whichever end of the flight the camera is nearer
     const fromId: ViewId = trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
-    const from = here();
+    // from where the camera is really looking (the head turned, the lean), which then let go: no jump
+    const from = looking();
+    head.leave();
+    lean.x = lean.y = 0;
+    drag = null;
+    arrows.clear();
+    cursor();
     if (how === 'travel') {
       const toPose = to === 'bench' ? benchHome() : poseFor(to, aspect());
       trip = { tr: travel(from, fromId, toPose, to), t: 0, from: fromId, to };
@@ -365,15 +400,43 @@ export async function bootWorld(): Promise<void> {
         go(VIEWS[i - 1]!);
         return;
       }
+      // the arrows turn the head in a view of the house (held: they turn it on)
+      if (head.active && e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) arrows.add(e.key);
       if ((view !== 'bench' || trip) && BENCH_KEYS.has(e.key)) e.preventDefault();
     },
     { capture: true },
   );
+  addEventListener('keyup', (e) => arrows.delete(e.key));
+  addEventListener('blur', () => arrows.clear());
   for (const b of nav.querySelectorAll('button')) b.addEventListener('click', () => isView(b.dataset['view'] ?? null) && go(b.dataset['view'] as ViewId));
   addEventListener('pointermove', (e) => {
+    // (the lean follows a mouse, never a finger)
+    if (e.pointerType === 'touch') return;
     lean.gx = Math.max(-1, Math.min(1, (e.clientX / Math.max(1, innerWidth)) * 2 - 1));
     lean.gy = Math.max(-1, Math.min(1, (e.clientY / Math.max(1, innerHeight)) * 2 - 1));
   });
+  // the drag: on the veil only (so one that starts on a control never turns the head); the picture follows the
+  // pointer, about a degree of the lens for each degree of the screen; one pointer at a time
+  veil.addEventListener('pointerdown', (e) => {
+    if (!head.active || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    veil.setPointerCapture(e.pointerId);
+    cursor();
+  });
+  veil.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const k = cam.fov / Math.max(1, innerHeight);
+    head.by((e.clientX - drag.x) * k, (e.clientY - drag.y) * k);
+    drag.x = e.clientX;
+    drag.y = e.clientY;
+  });
+  const endDrag = (e: PointerEvent): void => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null;
+    cursor();
+  };
+  veil.addEventListener('pointerup', endDrag);
+  veil.addEventListener('pointercancel', endDrag);
   veil.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
 
   // ---- frame times (rAF intervals; with ?gpusync=1 and an unthrottled browser they are the frame's cost)
@@ -396,7 +459,7 @@ export async function bootWorld(): Promise<void> {
       `${view}${trip ? ` → ${trip.to}` : ''} · ${presentation.hour.toFixed(2)}h ${presentation.weather} · dark ${skyNow.dark.toFixed(2)}\n` +
       `sky: ${found.sky} · things: ${found.things}${found.missing.length && found.things === 'mixed' ? ` (${found.missing.length} stand-ins)` : ''}\n` +
       `${s.scene.calls} draws · ${(s.scene.triangles / 1e6).toFixed(2)} M tris · ${med.toFixed(1)} ms/frame · house ${Math.round(tBuild)} ms\n` +
-      `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · [ ] hour · W weather · S sound`;
+      `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · drag or arrows: look round · [ ] hour · W weather · S sound`;
   }
   setInterval(say, 500);
 
@@ -432,6 +495,8 @@ export async function bootWorld(): Promise<void> {
     stats: () => ({ stage: stage.stats(), house: H.stats, build: Math.round(tBuild) }),
     frames: (n = 300) => times.slice(-n),
     camera: () => ({ pos: cam.position.toArray(), fov: cam.fov }),
+    head: () => ({ yaw: head.yaw, pitch: head.pitch, active: head.active }),
+    turn: (yaw: number, pitch: number) => head.by(yaw, pitch),
     peek: (p: Pose | null) => {
       peek = p;
     },

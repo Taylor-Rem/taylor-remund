@@ -27,12 +27,15 @@
       canvas#stage { display: block; width: 100vw; height: 100vh; touch-action: none; }
       #veil { position: fixed; inset: 0; display: none; touch-action: none; }
       canvas#fade { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; opacity: 0; }
-      #views { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 5; }
+      /* (top: the sky's control sits at the bottom) */
+      #views { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); display: flex; gap: 4px; z-index: 5; }
       #views button {
         font: 12px/1 ui-monospace, Menlo, monospace; color: #e9dfc8; background: rgba(18, 41, 44, 0.62);
         border: 1px solid rgba(233, 223, 200, 0.28); border-radius: 3px; padding: 7px 10px; cursor: pointer;
       }
       #views button[aria-pressed='true'] { background: rgba(233, 223, 200, 0.85); color: #12292c; }
+      /* on a narrow screen, under the sound's switch */
+      @media (max-width: 640px) { #views { top: 52px; } }
       /* the sound's switch beside the sky's control, top right */
       #controls { position: fixed; right: 8px; top: 8px; z-index: 5; display: flex; gap: 6px; align-items: flex-start; }
       #hud {
