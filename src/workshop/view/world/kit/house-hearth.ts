@@ -136,6 +136,15 @@ export function rockFacePiece(o: { x0: number; x1: number; face: number; y0: num
     }
     y += rh * R.range(0.8, 0.95);
   }
+  // the rock behind them, dark, so a gap between two boulders shows more rock and not the night (in strips under the
+  // ceiling)
+  const strips = Math.max(1, Math.ceil((o.x1 - o.x0) / 2));
+  for (let i = 0; i < strips; i++) {
+    const xa = o.x0 + ((o.x1 - o.x0) * i) / strips, xb = o.x0 + ((o.x1 - o.x0) * (i + 1)) / strips;
+    const yt = o.ceiling ? Math.min(o.ceiling(xa), o.ceiling(xb)) - 0.05 : o.y1;
+    if (yt <= o.y0) continue;
+    g.push(rockColour(box([xa, o.y0 - 0.1, o.face - 3.2], [xb, yt, o.face - 2.2], { c: 0.02 }), R, 'rock-dark', 0.5));
+  }
   b.add(part('rubber', mergeGeometries(g)));
   return b.build();
 }
@@ -175,12 +184,13 @@ function fieldstone(R: Rng, w: number, h: number, d: number, square = R.range(2.
     const u = Math.abs(x / (w / 2)), v = Math.abs(y / (h / 2)), s = Math.abs(z / (d / 2));
     const nrm = Math.pow(u ** square + v ** square + s ** square, 1 / square);
     const k = nrm > 1e-6 ? 1 / nrm : 1;
-    const f = 1 + 0.08 * n(((x * k) / k0) * 2.4, ((y * k) / k0) * 2.4, ((z * k) / k0) * 2.4);
+    // its outline: irregular at the stone's own scale, and knobbly at a fixed one (so a big stone is no smoother)
+    const f = 1 + 0.12 * n(((x * k) / k0) * 2.0, ((y * k) / k0) * 2.0, ((z * k) / k0) * 2.0) + 0.035 * n(x * k * 2.2 + 7, y * k * 2.2, z * k * 2.2);
     const px = x * k * f, py = y * k * f;
     let pz = z * k;
-    // the face: flattened, a little lumpy, set a touch askew
+    // the face: flattened nearly flat, a little lumpy, set a touch askew
     // (blended in from the stone's girth, so its edge stays closed)
-    if (pz > 0) pz = pz * 0.6 + Math.min(1, pz / (0.25 * d)) * (0.04 * n(px * 2.6, py * 2.6, 3.3) + tilt * px);
+    if (pz > 0) pz = pz * 0.42 + Math.min(1, pz / (0.25 * d)) * (0.045 * n(px * 2.6, py * 2.6, 3.3) + 0.02 * n(px * 7, py * 7, 9.1) + tilt * px);
     return [px, py, pz];
   });
   return g;
@@ -214,7 +224,7 @@ export function hearthPiece(o: HearthOptions): Piece {
         new Matrix4().makeTranslation(o2.end < 0 ? x0 - proud + d / 2 : x1 + proud - d / 2, (ya + yb) / 2, zf - (xa + xb) / 2).multiply(new Matrix4().makeRotationY((o2.end * Math.PI) / 2))
       : new Matrix4().makeTranslation((xa + xb) / 2, (ya + yb) / 2, (o2.front ?? zf) - d / 2 + proud);
     transform(g, m.multiply(new Matrix4().makeRotationZ(R.spread(0.05))));
-    stones.push(coat(g, o2.tone ?? R.pick(tones), R, o2.shade ?? R.range(0.72, 1.04), 0.1));
+    stones.push(coat(g, o2.tone ?? R.pick(tones), R, o2.shade ?? R.range(0.45, 0.95), 0.16));
   };
   // where nothing is coursed: the firebox, and the lintel's bed either side of it
   const holes = [
@@ -265,7 +275,7 @@ export function hearthPiece(o: HearthOptions): Piece {
     }
   }
   // the lintel: one long rough stone over the opening, deeper than the rest
-  lay(fx0 - lintelOver, fy1 + 0.02, fx1 + lintelOver, fy1 + lintelH, { tone: 'stone-warm', shade: 0.86, d: 1.25, square: 9 });
+  lay(fx0 - lintelOver, fy1 + 0.02, fx1 + lintelOver, fy1 + lintelH, { tone: 'stone-cool', shade: 0.66, d: 1.25, square: 7 });
   // the firebox: a back of sooted stones, its cheeks and its throat sooted, its floor
   let by = fy0;
   while (by < fy1 + 0.1) {
@@ -291,7 +301,7 @@ export function hearthPiece(o: HearthOptions): Piece {
     const g = fieldstone(R, w, dep, th, 9, 28);
     // its face up: the stone's +z to +y
     transform(g, new Matrix4().makeTranslation(o.x + R.spread(0.1), f.slabTop - th * 0.3, zf + o.slab / 2 - 0.1).multiply(new Matrix4().makeRotationX(-Math.PI / 2)));
-    stones.push(coat(g, 'stone-pale', R, 0.86, 0.04));
+    stones.push(coat(g, 'stone-cool', R, 0.62, 0.12));
   }
   // the mantel: an oak beam laid on the stones above the lintel
   wood.push(coat(grain(box([x0 - 0.5, mantelY, zf - 0.3], [x1 + 0.5, mantelY + 0.62, zf + 0.75], { c: 0.08, wear: 1 }), 'x'), 'oak-tread', R, 0.78, 0.04));
@@ -313,7 +323,7 @@ function firebox(o: HearthOptions): { slabTop: number; fx0: number; fx1: number;
  */
 export function fireplace(o: HearthOptions): { floor: V3; light: V3; glow: V3 } {
   const f = firebox(o);
-  return { floor: [o.x, f.slabTop, o.face - 0.35], light: [o.x, f.slabTop + 2.0, o.face + o.proud + 1.1], glow: [o.x, f.slabTop + 1.1, f.back + 0.32] };
+  return { floor: [o.x, f.slabTop, o.face - 0.35], light: [o.x, f.slabTop + 1.6, o.face + o.proud + 2.0], glow: [o.x, f.slabTop + 1.1, f.back + 0.32] };
 }
 
 /** How high the grate holds the logs over the firebox's floor. */
@@ -378,8 +388,9 @@ export function firePiece(seed = 621): Piece {
     // (down: the log's local -x is down once it is laid along x)
     transform(e, new Matrix4().makeTranslation(-L.r * 0.28, -L.len * 0.43, 0));
     transform(e, place);
-    const ec = houseMix('ember', 'flame', R.range(0.1, 0.45));
-    colour(e, [ec[0] * 0.75, ec[1] * 0.65, ec[2] * 0.6], R, 0.2, 0);
+    // (orange, never red: a saturated red that bright is carried to pink by the tone curve)
+    const ec = houseMix('ember', 'flame', R.range(0.3, 0.6));
+    colour(e, [ec[0] * 0.75, ec[1] * 0.8, ec[2] * 0.2], R, 0.2, 0);
     glow.push(finishOne(e));
   }
   // the ember bed under the grate: small lumps, glowing, hotter toward the middle
@@ -388,8 +399,9 @@ export function firePiece(seed = 621): Piece {
     const x = R.spread(1.5), z = R.spread(0.75);
     transform(g, new Matrix4().makeTranslation(x, 0.04, z));
     const hot = Math.max(0, 1 - Math.hypot(x / 1.5, z / 0.75));
-    const c = houseMix('ember', 'flame', 0.15 + hot * 0.5);
-    colour(g, [c[0] * (0.45 + hot * 0.4), c[1] * (0.4 + hot * 0.4), c[2] * (0.4 + hot * 0.4)], R, 0.25, 0);
+    const c = houseMix('ember', 'flame', 0.3 + hot * 0.45);
+    const k = 0.4 + hot * 0.4;
+    colour(g, [c[0] * k, c[1] * k * 1.1, c[2] * k * 0.2], R, 0.25, 0);
     glow.push(finishOne(g));
   }
   b.add(part('wood', mergeGeometries(logs)));

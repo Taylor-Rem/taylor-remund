@@ -53,7 +53,7 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * its seat and a mug on the table at its elbow. On the right the glass, thin dark bars, and the canyon going east
    * to the lake beyond it; at night the rain on it. Sheltered, and surrounded by something enormous.
    */
-  relax: P([35, FB + 3.7, 27.6], [45.5, FB + 2.0, 12.5], 50, { pos: [35.4, FB + 3.7, 26.2], target: [42.7, FB + 1.6, 11.9], fov: 80 }),
+  relax: P([37.0, FB + 3.7, 27.2], [46.1, FB + 2.0, 12.5], 56, { pos: [35.4, FB + 3.7, 26.2], target: [42.7, FB + 1.6, 11.9], fov: 80 }),
   /**
    * The painting: at the head of the daybed at the loft's north end, sitting, looking along it and up the north
    * slope to the skylight. The rafters run down to the eave and the glass between them; through it the sky over the
