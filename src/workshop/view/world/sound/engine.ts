@@ -1,0 +1,288 @@
+/**
+ * The world's sound: the graph (plan WD4). Web Audio used directly, on any `BaseAudioContext`, so the page's live
+ * context and an `OfflineAudioContext` (the measuring) run the very same code:
+ *
+ *   glass bed  → gain → pan ─┐
+ *   wall L+R   → merge → gain ┤
+ *   wind bed   → low-pass → gain ┤
+ *   fire breath → gain → pan ┤→ bus → hush (low-pass) → master (on, off, mute) → ceiling → out
+ *   grains: crackle, drop, drip, thunder → gain → pan ┘
+ *
+ * `step` is called once a frame with `now` (the context's time, or the offline render's): it eases every level over
+ * `dt` (nothing follows the frame rate), sets the nodes, and starts the grains that fall in this step a little ahead
+ * of `now`, so none starts in the past.
+ */
+import type { SkyState, SoundScene, V3 } from '../contract.ts';
+import { dbToGain, ease, seedOf, seeded, softCeiling, wobble, type Buf } from './dsp.ts';
+import { hear, targets, TUNING, type SkyHeard } from './levels.ts';
+import { renderBed, renderGrain, VARIANTS, BED_IDS, GRAIN_IDS, type BedId, type GrainId } from './render.ts';
+import { Crackle, Stream, Thunder, type Grain } from './schedule.ts';
+
+/** Grains start this far ahead of `now` (s): late enough never to be in the past, early enough to be with the frame. */
+const AHEAD = 0.06;
+/** At most this many grains sound at once (a storm's drops and a fire's crackle together stay well under it). */
+const MAX_GRAINS = 40;
+/** The ceiling: straight to -15 dBFS, never past -12. */
+export const CEILING_DB = -12;
+const KNEE_DB = -15;
+/** On, off and the mute fade with this time constant (s): settled in about a second. */
+export const FADE_TAU = 0.3;
+
+/** Everything rendered, ready to be made into buffers. */
+export interface Rendered {
+  beds: Record<BedId, Buf>;
+  grains: Record<GrainId, Buf[]>;
+}
+
+/** Render every bed and grain at `sr` (pure; about a tenth of a second of work each for the beds). */
+export function renderAll(sr: number): Rendered {
+  const beds = {} as Record<BedId, Buf>;
+  for (const id of BED_IDS) beds[id] = renderBed(id, sr);
+  const grains = {} as Record<GrainId, Buf[]>;
+  for (const id of GRAIN_IDS) grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
+  return { beds, grains };
+}
+
+/** The same work in pieces, yielding between them, so a page stays responsive while it renders. */
+export async function renderAllSoftly(sr: number, yieldFn: () => Promise<void>): Promise<Rendered> {
+  const beds = {} as Record<BedId, Buf>;
+  for (const id of BED_IDS) {
+    beds[id] = renderBed(id, sr);
+    await yieldFn();
+  }
+  const grains = {} as Record<GrainId, Buf[]>;
+  for (const id of GRAIN_IDS) {
+    grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
+    await yieldFn();
+  }
+  return { beds, grains };
+}
+
+const toBuffer = (ctx: BaseAudioContext, b: Buf): AudioBuffer => {
+  const ab = ctx.createBuffer(1, b.length, ctx.sampleRate);
+  ab.copyToChannel(b as Float32Array<ArrayBuffer>, 0);
+  return ab;
+};
+
+/** What the page shows: the levels as they are now (eased), in dB, and the counts. */
+export interface Meter {
+  db: Record<'glass' | 'wall' | 'wind' | 'breath' | 'crackle' | 'drop' | 'drip', number>;
+  rate: { crackle: number; drop: number; drip: number };
+  hushHz: number;
+  strikes: number;
+  rolls: number;
+  grains: number;
+}
+
+export class Engine {
+  private readonly bus: GainNode;
+  private readonly hushF: BiquadFilterNode;
+  readonly master: GainNode;
+  private readonly glass: { g: GainNode; p: StereoPannerNode };
+  private readonly wall: GainNode;
+  private readonly wind: { g: GainNode; f: BiquadFilterNode };
+  private readonly breath: { g: GainNode; p: StereoPannerNode };
+  private readonly sources: AudioBufferSourceNode[] = [];
+  private readonly grainBufs: Record<GrainId, AudioBuffer[]>;
+  private readonly cur = { glass: 0, wall: 0, wind: 0, breath: 0, crackle: 0, drop: 0, drip: 0, thunder: 0, hushHz: TUNING.hushHz[0] as number, panGlass: 0, panOverhead: 0, panFire: 0 };
+  private readonly set = new Map<AudioParam, number>();
+  private readonly crackle: Crackle;
+  private readonly drops: Stream;
+  private readonly drips: Stream;
+  private readonly thunder: Thunder;
+  private readonly gusts: (t: number) => number;
+  private t = 0;
+  private now = 0;
+  /** when each grain still sounding ends (context time): a cap on how many at once, kept without `onended` so an offline render counts as a live one does */
+  private ends: number[] = [];
+  private rolls = 0;
+  private stopped = false;
+  private last: { rate: { crackle: number; drop: number; drip: number } } = { rate: { crackle: 0, drop: 0, drip: 0 } };
+
+  readonly ctx: BaseAudioContext;
+  private readonly scene: SoundScene;
+
+  constructor(ctx: BaseAudioContext, rendered: Rendered, scene: SoundScene, out: AudioNode = ctx.destination, seed = 1) {
+    this.ctx = ctx;
+    this.scene = scene;
+    const c = ctx;
+    this.bus = c.createGain();
+    this.hushF = c.createBiquadFilter();
+    this.hushF.type = 'lowpass';
+    this.hushF.frequency.value = TUNING.hushHz[0];
+    this.hushF.Q.value = 0.5;
+    this.master = c.createGain();
+    this.master.gain.value = 0;
+    const ceiling = c.createWaveShaper();
+    const n = 2049;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) curve[i] = softCeiling((i / (n - 1)) * 2 - 1, dbToGain(KNEE_DB), dbToGain(CEILING_DB));
+    ceiling.curve = curve;
+    this.bus.connect(this.hushF).connect(this.master).connect(ceiling).connect(out);
+
+    const loop = (b: Buf, offset: number): AudioBufferSourceNode => {
+      const s = c.createBufferSource();
+      s.buffer = toBuffer(c, b);
+      s.loop = true;
+      this.sources.push(s);
+      s.start(0, offset * s.buffer.duration);
+      return s;
+    };
+    const gain = (): GainNode => {
+      const g = c.createGain();
+      g.gain.value = 0;
+      return g;
+    };
+    // glass
+    this.glass = { g: gain(), p: c.createStereoPanner() };
+    loop(rendered.beds.glass, 0.11).connect(this.glass.g).connect(this.glass.p).connect(this.bus);
+    // the wall: two sides
+    const merge = c.createChannelMerger(2);
+    loop(rendered.beds.wallL, 0.37).connect(merge, 0, 0);
+    loop(rendered.beds.wallR, 0.73).connect(merge, 0, 1);
+    this.wall = gain();
+    merge.connect(this.wall).connect(this.bus);
+    // wind
+    this.wind = { g: gain(), f: c.createBiquadFilter() };
+    this.wind.f.type = 'lowpass';
+    this.wind.f.frequency.value = 500;
+    this.wind.f.Q.value = 0.6;
+    loop(rendered.beds.wind, 0.53).connect(this.wind.f).connect(this.wind.g).connect(this.bus);
+    // the fire's breath
+    this.breath = { g: gain(), p: c.createStereoPanner() };
+    loop(rendered.beds.breath, 0.29).connect(this.breath.g).connect(this.breath.p).connect(this.bus);
+
+    this.grainBufs = {} as Record<GrainId, AudioBuffer[]>;
+    for (const id of GRAIN_IDS) this.grainBufs[id] = rendered.grains[id].map((b) => toBuffer(c, b));
+    this.crackle = new Crackle(seedOf(`crackle.${seed}`));
+    this.drops = new Stream(seedOf(`drops.${seed}`));
+    this.drips = new Stream(seedOf(`drips.${seed}`));
+    this.thunder = new Thunder(seedOf(`thunder.${seed}`), VARIANTS.thunder);
+    this.gusts = wobble(seeded(seedOf(`gusts.${seed}`)), 0.04, 0.22, 4);
+  }
+
+  /** Set a parameter toward `v`, gliding a little (no zipper), and only when it has moved. */
+  private glide(p: AudioParam, v: number, now: number, tau = 0.05): void {
+    const was = this.set.get(p);
+    if (was !== undefined && Math.abs(v - was) <= Math.max(1e-5, Math.abs(was) * 0.004)) return;
+    this.set.set(p, v);
+    p.setTargetAtTime(v, now, tau);
+  }
+
+  /** On or off (with the mute and the tab folded in): the master fades. */
+  setAudible(on: boolean, now: number, tau = FADE_TAU): void {
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setTargetAtTime(on ? 1 : 0, now, tau);
+  }
+
+  /** Jump every level to where the sky and the place put it (a measurement starts settled; the page never needs it). */
+  settle(sky: SkyHeard, listener: V3, facing: V3): void {
+    const tg = targets(sky, hear(this.scene, listener, facing));
+    Object.assign(this.cur, { glass: tg.glass, wall: tg.wall, wind: tg.wind, breath: tg.breath, crackle: tg.crackle, drop: tg.drop, drip: tg.drip, thunder: tg.thunder, hushHz: tg.hushHz, panGlass: tg.pan.glass, panOverhead: tg.pan.overhead, panFire: tg.pan.fire });
+  }
+
+  /** One frame: ease toward the sky's and the place's targets, set the nodes, start this step's grains. */
+  step(dt: number, sky: SkyHeard & Pick<SkyState, 'flash'>, listener: V3, facing: V3, now: number): void {
+    if (this.stopped || !(dt > 0)) return;
+    const dtc = Math.min(dt, 0.25);
+    this.t += dtc;
+    this.now = now;
+    const tg = targets(sky, hear(this.scene, listener, facing));
+    const k = this.cur;
+    const e = (v: number, to: number): number => ease(v, to, dtc, TUNING.tau);
+    k.glass = e(k.glass, tg.glass);
+    k.wall = e(k.wall, tg.wall);
+    k.wind = e(k.wind, tg.wind);
+    k.breath = e(k.breath, tg.breath);
+    k.crackle = e(k.crackle, tg.crackle);
+    k.drop = e(k.drop, tg.drop);
+    k.drip = e(k.drip, tg.drip);
+    k.thunder = e(k.thunder, tg.thunder);
+    k.hushHz = e(k.hushHz, tg.hushHz);
+    k.panGlass = e(k.panGlass, tg.pan.glass);
+    k.panOverhead = e(k.panOverhead, tg.pan.overhead);
+    k.panFire = e(k.panFire, tg.pan.fire);
+    // the wind gusts: it rises and falls, never a steady hiss
+    const gust = 0.5 + 0.5 * this.gusts(this.t);
+    this.glide(this.glass.g.gain, k.glass, now);
+    this.glide(this.glass.p.pan, k.panGlass, now, 0.1);
+    this.glide(this.wall.gain, k.wall, now);
+    this.glide(this.wind.g.gain, k.wind * (0.3 + 0.9 * gust), now, 0.12);
+    this.glide(this.wind.f.frequency, 260 + 900 * Math.min(1, sky.wind) * (0.35 + 0.65 * gust), now, 0.12);
+    this.glide(this.breath.g.gain, k.breath, now);
+    this.glide(this.breath.p.pan, k.panFire, now, 0.1);
+    this.glide(this.hushF.frequency, k.hushHz, now, 0.1);
+
+    const at = now + AHEAD;
+    // the fire's crackle: gain skewed toward quiet, a little pitch either way
+    for (const gr of this.crackle.step(dtc, k.crackle > 1e-4 ? tg.rate.crackle : 0)) {
+      this.grain('crackle', gr, at, k.crackle * (0.2 + 0.8 * gr.r[1] ** 2), k.panFire + (gr.r[2] - 0.5) * 0.15, 0.85 + 0.35 * gr.r[2]);
+    }
+    for (const gr of this.drops.step(dtc, k.drop > 1e-4 ? tg.rate.drop : 0)) {
+      this.grain('drop', gr, at, k.drop * (0.25 + 0.75 * gr.r[1]), k.panOverhead + (gr.r[2] - 0.5) * 0.5, 0.9 + 0.2 * gr.r[2]);
+    }
+    for (const gr of this.drips.step(dtc, tg.rate.drip)) {
+      this.grain('drip', gr, at, k.drip * (0.4 + 0.6 * gr.r[1]), k.panGlass + (gr.r[2] - 0.5) * 0.6, 0.92 + 0.16 * gr.r[2]);
+    }
+    for (const roll of this.thunder.step(dtc, sky.flash)) {
+      this.rolls++;
+      this.play(this.grainBufs.thunder[roll.variant % this.grainBufs.thunder.length]!, at + roll.at, k.thunder * roll.strength, roll.pan, 1);
+    }
+    this.last = { rate: tg.rate };
+  }
+
+  private grain(id: GrainId, gr: Grain, at: number, gain: number, pan: number, rate: number): void {
+    const bufs = this.grainBufs[id];
+    this.play(bufs[Math.floor(gr.r[0] * bufs.length) % bufs.length]!, at + gr.at, gain, pan, rate);
+  }
+
+  private play(buf: AudioBuffer, when: number, gain: number, pan: number, rate: number): void {
+    if (gain < 1e-4) return;
+    this.ends = this.ends.filter((e) => e > this.now);
+    if (this.ends.length >= MAX_GRAINS) return;
+    this.ends.push(when + buf.duration / rate);
+    const c = this.ctx;
+    const s = c.createBufferSource();
+    s.buffer = buf;
+    s.playbackRate.value = rate;
+    const g = c.createGain();
+    g.gain.value = gain;
+    const p = c.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, pan));
+    s.connect(g).connect(p).connect(this.bus);
+    s.onended = () => {
+      s.disconnect();
+      g.disconnect();
+      p.disconnect();
+    };
+    s.start(Math.max(when, c.currentTime));
+  }
+
+  meter(): Meter {
+    const db = (v: number): number => (v > 0 ? 20 * Math.log10(v) : -Infinity);
+    const k = this.cur;
+    return {
+      db: { glass: db(k.glass), wall: db(k.wall), wind: db(k.wind), breath: db(k.breath), crackle: db(k.crackle), drop: db(k.drop), drip: db(k.drip) },
+      rate: this.last.rate,
+      hushHz: k.hushHz,
+      strikes: this.thunder.strikes,
+      rolls: this.rolls,
+      grains: this.ends.filter((e) => e > this.now).length,
+    };
+  }
+
+  /** Stop every source (the context is the caller's to close). */
+  stop(): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    for (const s of this.sources) {
+      try {
+        s.stop();
+      } catch {
+        /* never started */
+      }
+      s.disconnect();
+    }
+    this.master.disconnect();
+  }
+}
