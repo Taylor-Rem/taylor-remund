@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Engine, GRAPH, qDb, type Rendered } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { BED_IDS, GRAIN_IDS, VARIANTS } from '../../../../src/workshop/view/world/sound/render.ts';
 import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/world-sound/house.ts';
+import type { V3 } from '../../../../src/workshop/view/world/contract.ts';
 import { WEATHER_SKY } from '../../../../src/dev-pages/world-sound/presets.ts';
 
 const scene = { panes: PANES, hearth: HEARTH };
@@ -225,6 +226,27 @@ describe('starting, stopping, failing: the switch never lies and never throws', 
     s.dispose();
   });
 
+  test('nothing thrown inside a frame leaves update: the page\'s picture never stops for the sound', async () => {
+    vi.useFakeTimers();
+    const s = await fresh();
+    s.setOn(true);
+    FakeWorker.made[0]!.answer();
+    await settle();
+    expect(s.status).toBe('on');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const bad = new Proxy({ ...sky }, {
+      get(target, k) {
+        if (k === 'rain') throw new Error('a sky that throws');
+        return (target as Record<string | symbol, unknown>)[k];
+      },
+    }) as unknown as typeof sky;
+    for (let i = 0; i < 5; i++) expect(() => s.update(1 / 60, bad, relax.pos, facingOf(relax))).not.toThrow();
+    expect(errors).toHaveBeenCalledTimes(1);
+    // and a good frame after it still plays
+    expect(() => s.update(1 / 60, sky, relax.pos, facingOf(relax))).not.toThrow();
+    errors.mockRestore();
+    s.dispose();
+  });
   test('the graph cannot be built from what came back: off again, the context closed, nothing thrown', async () => {
     vi.useFakeTimers();
     const s = await fresh();
@@ -268,6 +290,27 @@ describe('the graph as built', () => {
     for (const f of band.frequency.targets) expect(f).toBeGreaterThanOrEqual(200), expect(f).toBeLessThanOrEqual(800);
   });
 
+  test('thunder already playing fades and stops when the sound goes silent, and does not carry on when it comes back', () => {
+    const c = new FakeContext();
+    const e = new Engine(c as unknown as BaseAudioContext, tiny(), scene);
+    e.setAudible(true, 0);
+    let t = 0;
+    const strike = { seq: 1, power: 1, toward: [1, 0, 0] as V3, distance: 400, age: 0 };
+    for (let i = 0; i < 120; i++) {
+      e.step(1 / 60, { ...sky, strike: { ...strike, age: t } }, relax.pos, facingOf(relax), t);
+      t += 1 / 60;
+    }
+    expect(e.meter().thunders).toBe(1);
+    const before = c.nodes.filter((n) => n.kind === 'gain').map((n) => n.gain.targets.length);
+    e.setAudible(false, t);
+    expect(e.meter().thunders).toBe(0);
+    // its own gain was sent toward silence
+    const after = c.nodes.filter((n) => n.kind === 'gain');
+    expect(after.some((n, i) => n.gain.targets.length > (before[i] ?? 0) && n.gain.targets.at(-1) === 0 && n !== after[0])).toBe(true);
+    e.setAudible(true, t + 5);
+    for (let i = 0; i < 60; i++) e.step(1 / 60, { ...sky, strike: { ...strike, age: t } }, relax.pos, facingOf(relax), t + 5 + i / 60);
+    expect(e.meter().thunders).toBe(0);
+  });
   test('a roll waiting from a strike before a silence is let go when the sound comes back', () => {
     const run = (silence: boolean): number => {
       const c = new FakeContext();

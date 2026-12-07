@@ -8,13 +8,14 @@ import { dcOf, lengthOf, loudnessOf, peakOf, spectrum } from '../../../../src/wo
 import { REF_LOUDNESS } from '../../../../src/workshop/audio/render.ts';
 import { ease, gainToDb, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
 import { renderAll } from '../../../../src/workshop/view/world/sound/engine.ts';
-import { hear, panOf, solidAngle, targets, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
+import { hear, panOf, solidAngle, targets, thunderDelay, thunderOf, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
 import { BED_IDS, BED_RMS_DB, GRAIN_IDS, GRAIN_PEAK_DB, VARIANTS, renderBed, renderGrain } from '../../../../src/workshop/view/world/sound/render.ts';
-import { Crackle, Stream, THUNDER, Thunder } from '../../../../src/workshop/view/world/sound/schedule.ts';
+import { Crackle, Stream, THUNDER, Thunder, Thunderer, type ThunderVoice } from '../../../../src/workshop/view/world/sound/schedule.ts';
+import type { SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/world-sound/house.ts';
-import type { V3 } from '../../../../src/workshop/view/world/contract.ts';
-import { MEASURED, WEATHER_SKY, strikeFlash } from '../../../../src/dev-pages/world-sound/presets.ts';
-import { loudness2, loudnessBand, loudnessSmall, mixdown } from './mixdown.ts';
+import type { Strike, V3 } from '../../../../src/workshop/view/world/contract.ts';
+import { MEASURED, STRIKE_SIZES, WEATHER_SKY, stormStrikes, strikeAt, strikeFlash, type StrikeAt, type StrikeSize } from '../../../../src/dev-pages/world-sound/presets.ts';
+import { loudness2, loudnessBand, loudnessSmall, mixdown, soundingShare } from './mixdown.ts';
 
 const SR = 48000;
 /** the seeds the storm is measured on (as the browser check: tests/unit/world/sound/spectrograms.ts) */
@@ -91,15 +92,31 @@ describe('the grains: safe edges, no DC, each as designed', () => {
       }
     });
   }
-  test('thunder some way off: slow to start, its body between 150 and 600 Hz (heard on a laptop), nothing bright, long', () => {
-    for (let v = 0; v < VARIANTS.thunder; v++) {
-      const b = renderGrain('thunder', v, SR);
-      const p = peakOf(b);
-      expect(peakOf(b.slice(0, Math.round(0.1 * SR))) / p, `thunder#${v}: its first 100 ms`).toBeLessThan(0.15);
-      expect(share(b, SR, 150, 600), `thunder#${v}: its body`).toBeGreaterThan(40);
-      expect(share(b, SR, 2000, SR / 2), `thunder#${v}: above 2 kHz`).toBeLessThan(1);
-      expect(lengthOf(b, SR), `thunder#${v}: heard for`).toBeGreaterThan(6);
+  test('thunder in three kinds: a grumble slow to start and low; a roll and a crack with a boom; a crack\'s tear between 600 Hz and 5 kHz; each with a body a laptop plays', () => {
+    const mean = (k: 'grumble' | 'roll' | 'crack'): number => {
+      let s = 0;
+      for (let v = 0; v < VARIANTS[k]; v++) s += renderGrain(k, v, SR).length / SR;
+      return s / VARIANTS[k];
+    };
+    for (let v = 0; v < VARIANTS.grumble; v++) {
+      const b = renderGrain('grumble', v, SR);
+      expect(peakOf(b.slice(0, Math.round(0.1 * SR))) / peakOf(b), `grumble#${v}: its first 100 ms`).toBeLessThan(0.15);
+      expect(share(b, SR, 150, 600), `grumble#${v}: its body`).toBeGreaterThan(30);
+      expect(share(b, SR, 2000, SR / 2), `grumble#${v}: above 2 kHz`).toBeLessThan(1);
     }
+    for (let v = 0; v < VARIANTS.crack; v++) {
+      const b = renderGrain('crack', v, SR);
+      // the tear and the boom are its loudest moment, at once
+      expect(peakOf(b.slice(0, Math.round(0.3 * SR))) / peakOf(b), `crack#${v}: its first 300 ms`).toBeGreaterThan(0.9);
+      const tear = b.slice(0, Math.round(0.4 * SR));
+      expect(share(tear, SR, 600, 5000), `crack#${v}: the tear`).toBeGreaterThan(5);
+      expect(share(b, SR, 150, 700), `crack#${v}: its body`).toBeGreaterThan(20);
+      expect(above(b, SR, 8000), `crack#${v}: above 8 kHz`).toBeLessThan(0.5);
+    }
+    // longer the bigger
+    expect(mean('grumble')).toBeLessThan(mean('roll'));
+    expect(mean('roll')).toBeLessThan(mean('crack'));
+    expect(mean('crack')).toBeGreaterThan(15);
   });
   test('a drop from underneath the roof\'s glass is a dull knock: a soft attack, its energy between 300 Hz and 3 kHz, little above 5 kHz', () => {
     for (let v = 0; v < VARIANTS.drop; v++) {
@@ -307,6 +324,199 @@ describe('thunder: one strike, one roll, three to eight seconds after', () => {
   });
 });
 
+describe('thunder by strike (Taylor, 2026-12-07): one for each strike, by its distance and its size', () => {
+  const kinds = { grumble: VARIANTS.grumble, roll: VARIANTS.roll, crack: VARIANTS.crack };
+  const seconds = (k: string): number => (k === 'crack' ? 18 : k === 'roll' ? 13 : 10);
+  const toward: V3 = [1, 0, 0];
+  const strike = (seq: number, power: number, distance: number, age = 0): Strike => ({ seq, power, toward, distance, age });
+  /** step a Thunderer through `secs` at `hz`, the sky's strike at each time from `sky(t)`; every thunder started, with its time */
+  const run = (sky: (t: number) => Strike | null | undefined, secs: number, hz = 60, flash: (t: number) => number = () => 0) => {
+    const th = new Thunderer(7, kinds, seconds);
+    const out: { t: number; v: ThunderVoice }[] = [];
+    let stops = 0;
+    let most = 0;
+    for (let i = 0; i < secs * hz; i++) {
+      const r = th.step(1 / hz, flash(i / hz), sky(i / hz), () => 0);
+      for (const v of r.start) out.push({ t: i / hz + v.at, v });
+      stops += r.stop.length;
+      most = Math.max(most, th.voices);
+    }
+    return { out, stops, most, th };
+  };
+  test('one thunder for each seq, never twice: the same strike seen for many frames is one thunder', () => {
+    const a = run((t) => (t < 1 ? null : t < 6 ? strike(1, 0.5, 1000, t - 1) : strike(2, 0.5, 1000, t - 6)), 30).out;
+    expect(a.length).toBe(2);
+    // and seen again after another
+    const b = run((t) => (t < 3 ? strike(1, 0.5, 700, t) : t < 6 ? strike(2, 0.5, 700, t - 3) : strike(1, 0.5, 700, t)), 30).out;
+    expect(b.length).toBe(2);
+  });
+  test('it arrives distance / 343 s after the strike, its age counted: a strike first seen late is still on time', () => {
+    for (const age of [0, 2, 5]) {
+      const a = run((t) => (t < 1 ? null : strike(1, 0.5, 3430, t - 1 + age)), 20).out;
+      expect(a.length).toBe(1);
+      expect(a[0]!.t, `age ${age}`).toBeCloseTo(1 + 10 - age, 1);
+    }
+    expect(thunderDelay(100, 0)).toBe(TUNING.thunder.delay[0]);
+    expect(thunderDelay(20000, 0)).toBe(TUNING.thunder.delay[1]);
+    // long gone: a strike seen half a minute late a kilometre off has had its thunder already
+    expect(thunderDelay(1000, 30)).toBe(null);
+    expect(run((t) => strike(1, 0.5, 1000, t + 30), 20).out.length).toBe(0);
+  });
+  test('louder and of a bigger kind the bigger and the nearer; darker the farther', () => {
+    const at = (p: number, d: number) => thunderOf(p, d, 0.5);
+    for (const d of [400, 1500, 5000, 11000]) for (const [p, q] of [[0.1, 0.4], [0.4, 0.8], [0.8, 1]] as const) expect(at(q, d).gain, `${p} to ${q} at ${d} m`).toBeGreaterThan(at(p, d).gain);
+    for (const p of [0.2, 0.6, 1]) {
+      for (const [d, e] of [[400, 1500], [1500, 5000], [5000, 11000]] as const) {
+        expect(at(p, e).gain, `${p} at ${d} to ${e} m`).toBeLessThan(at(p, d).gain);
+        expect(at(p, e).cutoff).toBeLessThan(at(p, d).cutoff);
+      }
+    }
+    expect(at(1, 400).kind).toBe('crack');
+    expect(at(0.55, 2500).kind).toBe('roll');
+    expect(at(0.15, 8000).kind).toBe('grumble');
+    expect(at(1, 9000).kind).not.toBe('crack');
+  });
+  test('many at once: never more than the cap; the quietest gives way to a louder newcomer, a quieter newcomer is let go', () => {
+    // a big strike, then a run of middling ones close together, then small ones while they all sound
+    const list = [strike(1, 1, 400), ...Array.from({ length: 14 }, (_, i) => strike(i + 2, 0.5, 1500)), ...Array.from({ length: 10 }, (_, i) => strike(i + 16, 0.02, 1500))];
+    const r = run((t) => list[Math.min(list.length - 1, Math.floor(t / 0.4))]!, 30);
+    expect(r.most).toBeLessThanOrEqual(TUNING.thunder.voices);
+    expect(r.stops, 'some gave way').toBeGreaterThan(0);
+    expect(r.out.length, 'some were let go').toBeLessThan(list.length);
+    expect(r.out.filter((x) => x.v.kind === 'crack').length).toBe(1);
+  });
+  test('an older sky with no strike: the flash is heard instead; a sky that sends strike is not heard again through its flash', () => {
+    expect(run(() => undefined, 20, 60, (t) => strikeFlash(t - 1)).out.length).toBe(1);
+    expect(run(() => null, 20, 60, (t) => strikeFlash(t - 1)).out.length).toBe(0);
+  });
+  test('under reduced motion the sky sends strikes with no flash: the thunder is still heard', () => {
+    expect(run((t) => strike(1, 0.8, 900, t), 10, 60, () => 0).out.length).toBe(1);
+  });
+
+  test('a strike that is not all numbers is ignored, never the loudest; a direction that is not one gives the middle', () => {
+    for (const bad of [{ power: NaN }, { distance: NaN }, { age: NaN }, { power: Infinity }, { distance: -Infinity }, { age: Infinity }]) {
+      const s = { ...strike(1, 0.8, 900), ...bad };
+      const r = run(() => s, 15);
+      expect(r.out.length, JSON.stringify(bad)).toBe(0);
+    }
+    for (const toward of [[NaN, 0, 1], [0, 0, 0], [Infinity, 0, 0]] as V3[]) {
+      const s = { ...strike(1, 0.8, 900), toward };
+      const th = new Thunderer(7, kinds, seconds);
+      const out: ThunderVoice[] = [];
+      for (let i = 0; i < 15 * 60; i++) out.push(...th.step(1 / 60, 0, s, (d) => d[0]! * 0.5).start);
+      expect(out.length, String(toward)).toBe(1);
+      expect(out[0]!.pan, String(toward)).toBe(0);
+    }
+    // a power over one counts as one, and the thunder's numbers are all numbers
+    const big = run(() => strike(1, 7, 400), 10).out[0]!.v;
+    for (const k of ['gain', 'db', 'cutoff', 'rate', 'pan', 'at'] as const) expect(Number.isFinite(big[k]), k).toBe(true);
+    expect(thunderOf(NaN, 400, 0.5).db).toBe(thunderOf(0, 400, 0.5).db);
+    expect(Number.isFinite(thunderOf(0.5, NaN, NaN).rate)).toBe(true);
+    expect(thunderOf(0.5, NaN, 0.5).kind).toBe('grumble');
+  });
+  test('after a strike that was not all numbers, thunder carries on; a waiting entry whose time is not a number is let go', () => {
+    const r = run((t) => (t < 2 ? { ...strike(1, 0.5, 1000), distance: NaN } : t < 4 ? { ...strike(2, 0.5, 1000), age: NaN } : strike(3, 0.5, 1000, t - 4)), 15);
+    expect(r.out.length).toBe(1);
+    const th = new Thunderer(7, kinds, seconds);
+    (th as unknown as { pending: { due: number; v: unknown }[] }).pending.push({ due: NaN, v: {} });
+    let n = 0;
+    for (let i = 0; i < 15 * 60; i++) n += th.step(1 / 60, 0, i < 60 ? null : strike(1, 0.5, 1000, i / 60 - 1), () => 0).start.length;
+    expect(n).toBe(1);
+    expect(th.waiting).toBe(0);
+  });
+  test('a seq smaller than the last is a new run (the sky made again): its strikes are heard', () => {
+    const th = new Thunderer(7, kinds, seconds);
+    for (const run of [0, 1]) for (let s = 1; s <= 20; s++) for (let i = 0; i < 60; i++) th.step(1 / 60, 0, strike(s, 0.1, 9000, i / 60), () => 0);
+    expect(th.strikes).toBe(40);
+  });
+  test('a long frame does not make waiting thunder late: the clock is the wall time given', () => {
+    const th = new Thunderer(7, kinds, seconds);
+    let t = 0;
+    const at: number[] = [];
+    const step = (dt: number) => {
+      for (const v of th.step(dt, 0, t >= 1 ? strike(1, 0.5, 3430, t - 1) : null, () => 0).start) at.push(t + v.at);
+      t += dt;
+    };
+    while (t < 5) step(1 / 60);
+    step(3);
+    while (t < 14) step(1 / 60);
+    expect(at.length).toBe(1);
+    expect(at[0]!).toBeCloseTo(11, 1);
+  });
+  test('a burst of strikes is limited by its sum: a crack does not start within 1.5 s of another, and a newcomer never ousts one in its first seconds', () => {
+    const every = Array.from({ length: 240 }, (_, i) => strike(i + 1, 1, 400, 0));
+    const r = run((t) => every[Math.min(239, Math.floor(t * 60))]!, 20);
+    const cracks = r.out.filter((x) => x.v.kind === 'crack').map((x) => x.t);
+    for (let i = 1; i < cracks.length; i++) expect(cracks[i]! - cracks[i - 1]!).toBeGreaterThanOrEqual(TUNING.thunder.gap.crack - 1e-9);
+    // and a roll not within 0.6 s of a roll or a crack before it
+    const big = r.out.filter((x) => x.v.kind !== 'grumble');
+    for (const x of big.filter((y) => y.v.kind === 'roll')) for (const y of big) if (y.t < x.t) expect(x.t - y.t).toBeGreaterThanOrEqual(TUNING.thunder.gap.roll - 1e-9);
+    expect(r.most).toBeLessThanOrEqual(TUNING.thunder.voices);
+  });
+  test('the fallback too is small, middling and now and then big: a full flash is not always a crack', () => {
+    const count = { grumble: 0, roll: 0, crack: 0 };
+    for (let seed = 1; seed <= 80; seed++) {
+      const th = new Thunderer(seed, kinds, seconds);
+      for (let i = 0; i < 12 * 60; i++) for (const v of th.step(1 / 60, strikeFlash(i / 60 - 1), undefined, () => 0).start) count[v.kind]++;
+    }
+    expect(count.grumble + count.roll + count.crack).toBe(80);
+    expect(count.grumble).toBeGreaterThan(count.crack);
+    expect(count.roll).toBeGreaterThan(5);
+    expect(count.crack).toBeGreaterThan(3);
+  });
+
+  const rendered = renderAll(SR);
+  const p = PLACES.relax;
+  const storm = { ...WEATHER_SKY.storm, dark: 1, flash: 0 };
+  const one = (size: StrikeSize, seed: number, solo?: SourceId[]) => {
+    const list: StrikeAt[] = [{ at: 0.2, ...STRIKE_SIZES[size], toward }];
+    return mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 20, () => 0, { seed, strike: (t) => strikeAt(list, t), ...(solo ? { solo } : {}) });
+  };
+  const peak = (m: { L: Buf; R: Buf }) => gainToDb(Math.max(peakOf(m.L), peakOf(m.R)));
+  test('a big near strike over the heaviest storm: loud, plainly the loudest thing, under its ceilings, and on a laptop too (three seeds)', () => {
+    for (const seed of STORM_SEEDS) {
+      const m = one('big', seed);
+      const l = loudness2(m.L, m.R, SR);
+      expect(m.voices.map((v) => v.kind), `seed ${seed}`).toEqual(['crack']);
+      expect(peak(m), `seed ${seed}: peak`).toBeLessThanOrEqual(-6);
+      expect(l, `seed ${seed}: loudest 100 ms`).toBeLessThanOrEqual(-19.5);
+      expect(l, `seed ${seed}: and loud`).toBeGreaterThan(-24);
+      expect(l - loudnessSmall(m.L, m.R, SR), `seed ${seed}: lost to a 200 Hz high-pass`).toBeLessThanOrEqual(4);
+    }
+  });
+  test('a new big near strike every frame for four seconds over the storm: under -19.5 loudest 100 ms and -6 peak', () => {
+    const every: StrikeAt[] = Array.from({ length: 240 }, (_, i) => ({ at: 0.2 + i / 60, ...STRIKE_SIZES.big, toward }));
+    const m = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 20, () => 0, { strike: (t) => strikeAt(every, t) });
+    expect(peak(m)).toBeLessThanOrEqual(-6);
+    expect(loudness2(m.L, m.R, SR)).toBeLessThanOrEqual(-19.5);
+  });
+  test('a middling strike about -30; a small far one near the storm\'s own level', () => {
+    const bed = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 20, () => 0, { strike: () => null });
+    const bedL = loudness2(bed.L, bed.R, SR);
+    for (const seed of STORM_SEEDS) {
+      const mid = one('middling', seed, ['thunder']);
+      const ml = loudness2(mid.L, mid.R, SR);
+      expect(ml, `seed ${seed}: middling`).toBeGreaterThan(-34);
+      expect(ml, `seed ${seed}: middling`).toBeLessThan(-26);
+      const far = one('small', seed, ['thunder']);
+      expect(Math.abs(loudness2(far.L, far.R, SR) - bedL), `seed ${seed}: a far grumble against the storm`).toBeLessThan(6);
+    }
+  });
+  test('a storm\'s minute by the hearth: under the ceilings on three seeds, and thunder sounding most of the time', () => {
+    for (const seed of STORM_SEEDS) {
+      const list = stormStrikes(seed, 60);
+      const m = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 60, () => 0, { seed, strike: (t) => strikeAt(list, t) });
+      expect(m.voices.length, `seed ${seed}: one for each strike whose thunder comes inside the minute`).toBe(list.filter((s) => s.at + thunderDelay(s.distance, 0)! < 60).length);
+      expect(peak(m), `seed ${seed}: peak`).toBeLessThanOrEqual(-6);
+      expect(loudness2(m.L, m.R, SR), `seed ${seed}: loudest 100 ms`).toBeLessThanOrEqual(-18.5);
+    }
+    const list = stormStrikes(1, 60);
+    const th = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 60, () => 0, { strike: (t) => strikeAt(list, t), solo: ['thunder'] });
+    const bed = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 60, () => 0, { strike: () => null });
+    expect(soundingShare(th, bed, SR), 'share of the minute with thunder within 10 dB of the storm').toBeGreaterThan(0.6);
+  });
+});
+
 describe('six states, mixed and measured (the plan\'s lines)', () => {
   const rendered = renderAll(SR);
   const results = new Map<string, number>();
@@ -336,12 +546,12 @@ describe('six states, mixed and measured (the plan\'s lines)', () => {
     const rain = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['glass', 'wall', 'drop'] });
     expect(loudnessBand(crackle.L, crackle.R, SR, 1500, 5000) - loudnessBand(rain.L, rain.R, SR, 1500, 5000)).toBeGreaterThanOrEqual(6);
   });
-  test('the storm by the hearth stays under the line on three seeds over twenty seconds (the loudest 100 ms grows with listening)', () => {
+  test('the storm by the hearth, its thunder aside, stays under the beds\' line on three seeds over twenty seconds (the loudest 100 ms grows with listening)', () => {
     const m = MEASURED.find((x) => x.id === 'storm-night-relax')!;
     const p = PLACES[m.place];
     const sky = { ...WEATHER_SKY[m.weather], dark: m.dark, flash: 0 };
     for (const seed of STORM_SEEDS) {
-      const mix = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 20, (t) => strikeFlash(t - 0.5), { seed });
+      const mix = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 20, () => 0, { seed, strike: () => null });
       expect(loudness2(mix.L, mix.R, SR), `seed ${seed}`).toBeLessThanOrEqual(REF_LOUDNESS - 6);
       expect(gainToDb(Math.max(peakOf(mix.L), peakOf(mix.R))), `seed ${seed}: peak`).toBeLessThan(-12);
     }

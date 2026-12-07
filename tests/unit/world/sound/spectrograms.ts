@@ -10,7 +10,11 @@
 // (-36), more than 4 dB of it lost to a 200 Hz high-pass (a laptop's speakers), DC above 1e-3, or more than 0.1 % of
 // the energy above 8 kHz; or if a line measured from parts of a mix falls short (the crackle 6 dB over the rain by the
 // hearth in a storm; the wash over the drops under the skylight; the storm under the loudness and peak lines on three
-// seeds over twenty seconds).
+// seeds over twenty seconds); or if thunder breaks its own: the big near strike over the storm on three seeds (peak at
+// or under -6 dBFS, loudest 100 ms about -20, within 4 dB after the high-pass), a middling one about -30, a small far
+// one near the storm's level, a storm's minute of strikes on three seeds (under -6 dBFS, about -20, thunder
+// sounding most of the minute), the big strike hard to one side, a new big strike every frame for four seconds (under
+// -6 and -19.5), and one flash heard through the fallback for a sky that sends no strike.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -41,13 +45,13 @@ try {
     if (m.type() === 'error') console.error('page:', m.text());
   });
   await page.goto(url);
-  await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 300_000 });
+  await page.waitForFunction(() => (window as unknown as { __ready?: boolean }).__ready === true, null, { timeout: 600_000 });
   const measured = await page.evaluate(() => (window as unknown as { __measure: { states: StateNumbers[]; lines: { id: string; value: number; atLeast?: number; atMost?: number }[] } }).__measure);
   const numbers = measured.states;
   writeFileSync(join(out, 'levels.json'), JSON.stringify(measured, null, 2));
   await page.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
-  for (const n of numbers) {
-    await page.locator(`.m-cell[data-id="${n.id}"]`).screenshot({ path: join(out, `${n.id}.png`) });
+  for (const id of [...numbers.map((n) => n.id), 'thunder-big', 'thunder-burst', 'thunder-minute']) {
+    await page.locator(`.m-cell[data-id="${id}"]`).screenshot({ path: join(out, `${id}.png`) });
   }
   console.log('state                 peak   loud  small  diff   quarters                      DC        >8k%   median');
   for (const n of numbers) {

@@ -16,7 +16,7 @@ import type { SourceId } from '../../workshop/view/world/sound/engine.ts';
 import { dcOf, loudnessOf, peakOf, spectrogram, spectrum } from '../../workshop/audio/measure.ts';
 import { REF_LOUDNESS } from '../../workshop/audio/render.ts';
 import { PLACES, facingOf } from './house.ts';
-import { MEASURED, WEATHER_SKY, strikeFlash, type Measured } from './presets.ts';
+import { MEASURED, STRIKE_SIZES, WEATHER_SKY, stormStrikes, strikeAt, strikeFlash, type Measured, type StrikeAt } from './presets.ts';
 
 const SR = 48000;
 const SECONDS = 10;
@@ -70,8 +70,11 @@ export const lineHolds = (l: Line): boolean => (l.atLeast === undefined || l.val
 const STORM_SEEDS = [1, 2, 3];
 const STORM_SECONDS = 20;
 
-/** One state through the real graph, offline: ten seconds, stepped as a page steps it; `solo` keeps only those sources. */
-async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS): Promise<[Float32Array, Float32Array]> {
+/**
+ * One state through the real graph, offline, stepped as a page steps it: `solo` keeps only those sources; `strikes`
+ * is a timeline of the sky's strikes (none given: no strike at all, or the flash's fallback if the state has one).
+ */
+async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS, strikes?: readonly StrikeAt[]): Promise<[Float32Array, Float32Array, number]> {
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: SR * seconds, sampleRate: SR });
   const engine = new Engine(ctx, rendered, scene, solo ? { seed, solo } : { seed });
   const p = PLACES[m.place];
@@ -82,10 +85,11 @@ async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, s
   const dt = 1 / 60;
   for (let i = 0; i * dt < seconds; i++) {
     const t = i * dt;
-    engine.step(dt, { ...base, flash: m.strike ? strikeFlash(t - 0.5) : 0 }, p.pos, facing, t);
+    const strike = strikes ? strikeAt(strikes, t) : m.strike ? undefined : null;
+    engine.step(dt, { ...base, flash: m.strike ? strikeFlash(t - 0.5) : 0, strike }, p.pos, facing, t);
   }
   const buf = await ctx.startRendering();
-  return [buf.getChannelData(0), buf.getChannelData(1)];
+  return [buf.getChannelData(0), buf.getChannelData(1), engine.meter().rolls];
 }
 
 export function numbersOf(id: string, L: Float32Array, R: Float32Array): StateNumbers {
@@ -168,19 +172,7 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
     const title = document.createElement('div');
     title.className = 'id';
     title.textContent = `${m.id}  (${m.weather} at ${m.place}, dark ${m.dark}${m.strike ? ', a strike at 0.5 s' : ''})`;
-    const wave = document.createElement('canvas');
-    wave.width = 600;
-    wave.height = 60;
-    drawWave(wave, L, R);
-    const spec = document.createElement('canvas');
-    spec.width = 600;
-    spec.height = 200;
-    drawSpec(spec, L, R);
-    const nums = document.createElement('div');
-    nums.className = 'nums';
-    nums.textContent = `peak ${n.peak.toFixed(1)} dBFS · loudness ${n.loudness.toFixed(1)}, high-passed ${n.small.toFixed(1)} (quarters ${n.quarters.map((q) => q.toFixed(1)).join(', ')}) · above 8 kHz ${n.above8k.toFixed(3)} % · median ${Math.round(n.median)} Hz`;
-    cell.append(title, wave, spec, nums);
-    grid.append(cell);
+    grid.append(picture(cell, title, L, R, `peak ${n.peak.toFixed(1)} dBFS · loudness ${n.loudness.toFixed(1)}, high-passed ${n.small.toFixed(1)} (quarters ${n.quarters.map((q) => q.toFixed(1)).join(', ')}) · above 8 kHz ${n.above8k.toFixed(3)} % · median ${Math.round(n.median)} Hz`, 0.25));
     await new Promise((r) => setTimeout(r, 0));
   }
   // the lines measured from parts of a mix
@@ -200,6 +192,94 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
     lines.push({ id: `storm by the hearth, seed ${seed}, ${STORM_SECONDS} s: loudness`, value: both(sL, sR), atMost: REF_LOUDNESS - 6 });
     lines.push({ id: `storm by the hearth, seed ${seed}, ${STORM_SECONDS} s: peak dBFS`, value: db(Math.max(peakOf(sL), peakOf(sR))), atMost: -12 });
   }
+  // thunder (Taylor, 2026-12-07): its own ceilings. The big near strike alone over the heaviest storm, on three seeds;
+  // a middling one and a small far one alone; a storm's minute of seeded strikes by the hearth, on three seeds, and how
+  // much of that minute has thunder sounding (within 10 dB of the storm's own level, half-second windows)
+  const thunderCell = (id: string, text: string, L: Float32Array, R: Float32Array, nums: string): void => {
+    const cell = document.createElement('div');
+    cell.className = 'm-cell';
+    cell.dataset.id = id;
+    const title = document.createElement('div');
+    title.className = 'id';
+    title.textContent = text;
+    grid.append(picture(cell, title, L, R, nums, 0.5));
+  };
+  const east: StrikeAt['toward'] = [1, 0, 0];
+  const alone = (size: keyof typeof STRIKE_SIZES): StrikeAt[] => [{ at: 0.2, ...STRIKE_SIZES[size], toward: east }];
+  for (const seed of STORM_SEEDS) {
+    status.textContent = `measuring the big near strike, seed ${seed}…`;
+    const [L, R] = await renderState(rendered, scene, storm, undefined, seed, STORM_SECONDS, alone('big'));
+    const pk = db(Math.max(peakOf(L), peakOf(R))), l = both(L, R), sm = bandLoud(L, R, 200, 0);
+    lines.push({ id: `big near strike over the storm, seed ${seed}: peak dBFS`, value: pk, atMost: -6 });
+    lines.push({ id: `big near strike over the storm, seed ${seed}: loudness`, value: l, atMost: -19.5 });
+    lines.push({ id: `big near strike over the storm, seed ${seed}: lost to a 200 Hz high-pass`, value: l - sm, atMost: 4 });
+    if (seed === 1) thunderCell('thunder-big', `a big near strike (power ${STRIKE_SIZES.big.power}, ${STRIKE_SIZES.big.distance} m) over the storm by the hearth`, L, R, `peak ${pk.toFixed(1)} dBFS · loudness ${l.toFixed(1)}, high-passed ${sm.toFixed(1)}`);
+  }
+  {
+    // hard to the side (pan at its widest), where one channel carries most of it
+    const f = facingOf(PLACES[storm.place]);
+    const l = Math.hypot(f[0], f[2]);
+    const side: StrikeAt[] = [{ at: 0.2, ...STRIKE_SIZES.big, toward: [-f[2] / l, 0, f[0] / l] }];
+    const [L, R] = await renderState(rendered, scene, storm, undefined, 1, STORM_SECONDS, side);
+    lines.push({ id: 'big near strike hard to the side: peak dBFS', value: db(Math.max(peakOf(L), peakOf(R))), atMost: -6 });
+    lines.push({ id: 'big near strike hard to the side: loudness', value: both(L, R), atMost: -19.5 });
+  }
+  {
+    // a burst: a new big near strike every frame for four seconds (the sky that sends them is still being built)
+    status.textContent = 'measuring a burst of strikes…';
+    const every: StrikeAt[] = Array.from({ length: 240 }, (_, i) => ({ at: 0.2 + i / 60, ...STRIKE_SIZES.big, toward: east }));
+    const [L, R, n] = await renderState(rendered, scene, storm, undefined, 1, STORM_SECONDS, every);
+    const pk = db(Math.max(peakOf(L), peakOf(R))), l = both(L, R);
+    lines.push({ id: `a new big near strike every frame for 4 s (${n} thunders played): peak dBFS`, value: pk, atMost: -6 });
+    lines.push({ id: 'a new big near strike every frame for 4 s: loudness', value: l, atMost: -19.5 });
+    thunderCell('thunder-burst', 'a new big near strike every frame for four seconds, over the storm by the hearth', L, R, `peak ${pk.toFixed(1)} dBFS · loudness ${l.toFixed(1)} · ${n} thunders played`);
+  }
+  {
+    // the fallback for a sky that sends no strike: one full flash, heard through the real graph
+    status.textContent = 'measuring the flash\'s fallback…';
+    const flashState: Measured = { ...storm, id: 'storm-flash', strike: true };
+    const [L, R, n] = await renderState(rendered, scene, flashState, undefined, 1, STORM_SECONDS);
+    lines.push({ id: 'a sky with no strike, one flash: thunders heard', value: n, atLeast: 1 });
+    lines.push({ id: 'a sky with no strike, one flash: thunders heard, at most', value: n, atMost: 1 });
+    lines.push({ id: 'a sky with no strike, one flash: peak dBFS', value: db(Math.max(peakOf(L), peakOf(R))), atMost: -6 });
+    lines.push({ id: 'a sky with no strike, one flash: loudness', value: both(L, R), atMost: -19.5 });
+  }
+  {
+    status.textContent = 'measuring a middling and a small far strike…';
+    const [mL, mR] = await renderState(rendered, scene, storm, ['thunder'], 1, STORM_SECONDS, alone('middling'));
+    lines.push({ id: 'a middling strike alone: loudness (about -30)', value: both(mL, mR), atMost: -26 });
+    lines.push({ id: 'a middling strike alone: loudness, at least', value: both(mL, mR), atLeast: -34 });
+    const [fL, fR] = await renderState(rendered, scene, storm, ['thunder'], 1, STORM_SECONDS, alone('small'));
+    const [bL, bR] = await renderState(rendered, scene, storm, undefined, 1, STORM_SECONDS, []);
+    lines.push({ id: 'a small far strike alone, less the storm without thunder (dB, near the storm\'s level)', value: Math.abs(both(fL, fR) - both(bL, bR)), atMost: 6 });
+  }
+  const MINUTE = 60;
+  for (const seed of STORM_SEEDS) {
+    status.textContent = `measuring a storm's minute, seed ${seed}…`;
+    const list = stormStrikes(seed, MINUTE);
+    const [L, R] = await renderState(rendered, scene, storm, undefined, seed, MINUTE, list);
+    const pk = db(Math.max(peakOf(L), peakOf(R))), l = both(L, R);
+    lines.push({ id: `a storm's minute by the hearth, seed ${seed} (${list.length} strikes): peak dBFS`, value: pk, atMost: -6 });
+    lines.push({ id: `a storm's minute by the hearth, seed ${seed}: loudness`, value: l, atMost: -18.5 });
+    if (seed === 1) {
+      const [tL, tR] = await renderState(rendered, scene, storm, ['thunder'], seed, MINUTE, list);
+      const [bL, bR] = await renderState(rendered, scene, storm, undefined, seed, MINUTE, []);
+      const w = SR / 2;
+      let on = 0, all = 0;
+      for (let i = 0; i + w <= tL.length; i += w) {
+        let a = 0, c = 0;
+        for (let k = i; k < i + w; k++) {
+          a += tL[k]! ** 2 + tR[k]! ** 2;
+          c += bL[k]! ** 2 + bR[k]! ** 2;
+        }
+        all++;
+        if (a >= c * 0.1) on++;
+      }
+      const share = (100 * on) / all;
+      lines.push({ id: `a storm's minute by the hearth, seed ${seed}: thunder sounding (% of the minute)`, value: share, atLeast: 60 });
+      thunderCell('thunder-minute', `a storm's minute of strikes by the hearth (seed ${seed}: ${list.map((s) => (s.power > 0.75 ? 'B' : s.power > 0.3 ? 'm' : 's')).join('')})`, L, R, `peak ${pk.toFixed(1)} dBFS · loudness ${l.toFixed(1)} · thunder sounding ${share.toFixed(0)} % of the minute`);
+    }
+  }
   const lt = document.createElement('table');
   lt.className = 'm';
   lt.innerHTML = '<tr><th>line</th><th>measured</th><th>the line</th></tr>';
@@ -214,17 +294,33 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
     lt.append(tr);
   }
   table.after(lt);
-  status.textContent = 'Waveform: full height is ±0.25 (-12 dBFS, the ceiling). Spectrogram: 40 Hz to 16 kHz on a log scale; absolute, the same scale in every picture (dark at -115, cream at -25 dB per bin re full scale); the faint line is 8 kHz.';
+  status.textContent = 'Waveform: full height is ±0.25 (-12 dBFS, the beds\' ceiling), and for thunder ±0.5 (-6 dBFS, the ceiling at the end of the graph). Spectrogram: 40 Hz to 16 kHz on a log scale; absolute, the same scale in every picture (dark at -115, cream at -25 dB per bin re full scale); the faint line is 8 kHz.';
   (window as unknown as { __measure: { states: StateNumbers[]; lines: Line[] } }).__measure = { states: out, lines };
   (window as unknown as { __ready: boolean }).__ready = true;
 }
 
-function drawWave(c: HTMLCanvasElement, L: Float32Array, R: Float32Array): void {
+/** A state's picture: its title, its waveform (full height ±`full`), its spectrogram, its numbers. */
+function picture(cell: HTMLElement, title: HTMLElement, L: Float32Array, R: Float32Array, numbers: string, full: number): HTMLElement {
+  const wave = document.createElement('canvas');
+  wave.width = 600;
+  wave.height = 60;
+  drawWave(wave, L, R, full);
+  const spec = document.createElement('canvas');
+  spec.width = 600;
+  spec.height = 200;
+  drawSpec(spec, L, R);
+  const nums = document.createElement('div');
+  nums.className = 'nums';
+  nums.textContent = numbers;
+  cell.append(title, wave, spec, nums);
+  return cell;
+}
+
+function drawWave(c: HTMLCanvasElement, L: Float32Array, R: Float32Array, full: number): void {
   const g = c.getContext('2d')!;
   const w = c.width, h = c.height;
   g.fillStyle = '#0d1112';
   g.fillRect(0, 0, w, h);
-  const full = 0.25;
   g.fillStyle = '#e8b04a';
   const per = Math.max(1, Math.floor(L.length / w));
   for (let x = 0; x < w; x++) {
