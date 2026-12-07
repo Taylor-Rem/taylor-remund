@@ -212,7 +212,7 @@ describe('lightning', () => {
     expect(seen.length / big.length).toBeGreaterThan(0.5);
   });
 
-  it('never more than three rises of light in any one second, and a bolt is drawn every half minute or so', () => {
+  it('never more than three rises of the flash in any one second, and the flash reaches a strong strike', () => {
     const { frames } = run('storm', false);
     const riseAt: number[] = [];
     let rising = false;
@@ -225,6 +225,103 @@ describe('lightning', () => {
     }
     for (let i = 0; i + 3 < riseAt.length; i++) expect(riseAt[i + 3]! - riseAt[i]!).toBeGreaterThanOrEqual(1);
     expect(Math.max(...frames.map((s) => s.flash))).toBeGreaterThan(0.5);
+  });
+
+  // reviewer-12b, 2026-12-07: the rule is on everything lightning brightens, not the flash alone. A bolt, its channel
+  // and the cloud it lights are each held to their own strike from rise to afterglow, so nothing jumps to another strike
+  // and back. Counted as the review counted it: a rise is a climb of more than `thr` from the last low, and no one
+  // second holds more than three, for the flash, each bolt's channel and glow, and the cloud, the land's lit term and the
+  // bolt itself at fixed bearings, over hours of seeded storm at many frame times.
+  it('never more than three rises a second in anything lightning brightens, at any frame time', () => {
+    const ang = (a: number, b: number): number => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    type B = { az: number; glow: number; reach: number; channel: number; kind: number; distance: number };
+    const both = (lk: { bolt: B; bolt2: B }): B[] => [lk.bolt, lk.bolt2];
+    const sigs: Array<[string, (lk: { flash: number; bolt: B; bolt2: B }) => number]> = [
+      ['flash', (lk) => lk.flash],
+      ['channel', (lk) => lk.bolt.channel],
+      ['channel2', (lk) => lk.bolt2.channel],
+      ['glow', (lk) => lk.bolt.glow],
+      ['glow2', (lk) => lk.bolt2.glow],
+    ];
+    for (const az of [90, 105, 120, 200, 300]) {
+      sigs.push([`cloud@${az}`, (lk) => both(lk).reduce((a, b) => a + (b.glow > 0.01 ? b.glow * Math.exp(-(ang(az, b.az) ** 2) / (b.reach * b.reach)) : 0), 0)]);
+      sigs.push([`land@${az}`, (lk) => 0.21 * lk.flash + 0.65 * Math.min(1, both(lk).reduce((a, b) => a + b.glow * Math.exp(-((ang(az, b.az) / 55) ** 2)), 0))]);
+      sigs.push([`bolt@${az}`, (lk) => both(lk).reduce((a, b) => a + (b.kind > 0 && ang(az, b.az) < 3 ? b.channel * Math.exp(-b.distance / 25000) : 0), 0)]);
+    }
+    let k = 12345;
+    const rnd = (): number => ((k = (k * 16807) % 2147483647), k / 2147483647);
+    const gens: Array<[string, () => number, number]> = [
+      ['4 ms', () => 0.004, 900],
+      ['16.7 ms', () => 1 / 60, 3600],
+      ['33 ms', () => 1 / 30, 3600],
+      ['100 ms', () => 0.1, 3600],
+      ['500 ms', () => 0.5, 3600],
+      ['4 to 500 ms', () => 0.004 + rnd() * 0.496, 3600],
+      ['16 ms with spikes', () => (rnd() < 0.02 ? 0.25 : 1 / 60), 3600],
+    ];
+    const thr = 0.01;
+    for (const [name, dt, seconds] of gens) {
+      for (const seed of [1, 2, 3]) {
+        const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed });
+        m.step(0);
+        const tr = sigs.map(() => ({ rising: false, low: 0, peak: 0, rises: [] as number[] }));
+        let worst = 0, where = '';
+        for (let t = 0; t < seconds; ) {
+          const d = dt();
+          t += d;
+          const lk = m.step(d).look;
+          sigs.forEach(([n, f], i) => {
+            const v = f(lk);
+            const T = tr[i]!;
+            if (!T.rising) {
+              T.low = Math.min(T.low, v);
+              if (v - T.low > thr) {
+                T.rising = true;
+                T.peak = v;
+                T.rises.push(t);
+                while (T.rises.length && T.rises[0]! <= t - 1) T.rises.shift();
+                if (T.rises.length > worst) {
+                  worst = T.rises.length;
+                  where = `${n} at ${name}, seed ${seed}, t ${t.toFixed(2)}`;
+                }
+              }
+            } else {
+              T.peak = Math.max(T.peak, v);
+              if (T.peak - v > thr) {
+                T.rising = false;
+                T.low = v;
+              }
+            }
+          });
+        }
+        expect(worst, where).toBeLessThanOrEqual(3);
+      }
+    }
+  }, 120000);
+
+  it('draws a bolt about every half minute or more often, each held from its rise to its afterglow', () => {
+    const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed: 4 });
+    let bolts = 0, was = [false, false];
+    for (let t = 0; t < 1800; t += 1 / 60) {
+      const lk = m.step(1 / 60).look;
+      const now = [lk.bolt.kind > 0 && lk.bolt.channel > 0.3, lk.bolt2.kind > 0 && lk.bolt2.channel > 0.3];
+      for (let i = 0; i < 2; i++) if (now[i] && !was[i]) bolts++;
+      was = now;
+    }
+    expect(bolts).toBeGreaterThan(1800 / 30);
+  });
+
+  it('takes a step that is not a number, or runs backward, as no step: the sky goes on, and so does the thunder', () => {
+    const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed: 5 });
+    for (let t = 0; t < 10; t += 1 / 60) m.step(1 / 60);
+    for (const bad of [NaN, -1, Infinity, -Infinity]) m.step(bad);
+    let seq = 0;
+    for (let t = 0; t < 120; t += 1 / 60) {
+      const s = m.step(1 / 60).state;
+      for (const v of [s.flash, s.dark, s.ambient.strength, s.sun.strength, s.moon.strength, ...s.sun.dir, ...s.moon.dir, ...s.ambient.sky]) expect(Number.isFinite(v)).toBe(true);
+      if (s.strike) seq = s.strike.seq;
+    }
+    expect(seq).toBeGreaterThan(5);
   });
 
   it('every strike has a frame of its own and every field in range, over a seeded hour of storm at uneven frame times', () => {
@@ -291,12 +388,19 @@ describe('the deep of the night', () => {
     expect(deepAt(3)).toBeGreaterThan(0.2);
     expect(deepAt(26)).toBe(1);
   });
-  it('leaves what the house is told about its light alone', () => {
+  // (reviewer-12b: comparing `dark` at two and at eleven proved nothing, as it is 1 at both from the sun alone)
+  it('leaves what the house is told about its light alone: the state is the same with the deep as without it', () => {
     for (const w of WEATHERS) {
-      const two = new SkyModel({ hour: 2, weather: w }, { reducedMotion: false }).step(0).state;
-      const eleven = new SkyModel({ hour: 23, weather: w }, { reducedMotion: false }).step(0).state;
-      expect(two.dark).toBeCloseTo(eleven.dark, 2);
+      for (let h = 0; h <= 4.0001; h += 0.125) {
+        const lit = { flash: 0.4, strike: null, bolt: CALM.bolt, bolt2: CALM.bolt2 };
+        const withDeep = compose(h, WEATHER_TARGETS[w], 0.5, 0.5, lit, defaultSkyline);
+        const without = compose(h, WEATHER_TARGETS[w], 0.5, 0.5, lit, defaultSkyline, 0);
+        expect(withDeep.look.deep).toBe(deepAt(h));
+        expect(without.look.deep).toBe(0);
+        expect(withDeep.state).toEqual(without.state);
+      }
     }
+    expect(deepAt(2)).toBe(1);
   });
 });
 

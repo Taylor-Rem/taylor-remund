@@ -7,6 +7,12 @@
 // moves nothing heavier than a few numbers, the sun's edge climbs the walls continuously, snow can lie and rain can
 // darken. The depth in the panorama lets the land shift with the camera as a real place would. Things near enough to
 // need it (the cable, its cabin, the town's lights) are drawn at their true directions.
+//
+// A known limit of the method, not a bug: the panorama is what one eye sees, from inside the house. Walked a few
+// metres from that eye the land shifts truly (the parallax walk in glsl.ts `landAt`); flown much farther (free roam,
+// beyond about ten metres, high over the roof or out past the gable) it has no picture of what that eye could not see,
+// and the near land smears and stretches into the gaps. A second eye, or the land drawn as geometry near the house,
+// would be the way past it.
 
 import { Group, LinearFilter, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, Vector3, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector4 } from 'three';
 import { DEFAULT_PRESENTATION, UNIT_M, type Outside, type OutsideOptions, type PaneSpec, type Presentation, type Rgb, type SkyState } from '../contract.ts';
@@ -350,6 +356,8 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       dt = dev.advance ?? 0;
       dev.advance = 0;
     }
+    // (a step that is not a number, or runs backward, is no step: one NaN would otherwise stay in every number after)
+    if (!(dt >= 0) || !Number.isFinite(dt)) dt = 0;
     // under reduced motion the outside's clock runs slow (rain, snow, the cabin); the shaders do not slow it again
     time += o.reducedMotion ? dt * 0.3 : dt;
     const { state, look: lk } = model.step(dt);
@@ -519,6 +527,10 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   (u.uBolt!.value as Vector4).set(b.az, b.elTop, b.elBottom, b.channel);
   (u.uBolt2!.value as Vector4).set(b.seed, b.kind, b.power, b.distance);
   (u.uBolt3!.value as Vector4).set(b.glow, b.reach, 0, 0);
+  const b2 = k.bolt2;
+  (u.uBoltB!.value as Vector4).set(b2.az, b2.elTop, b2.elBottom, b2.channel);
+  (u.uBoltB2!.value as Vector4).set(b2.seed, b2.kind, b2.power, b2.distance);
+  (u.uBoltB3!.value as Vector4).set(b2.glow, b2.reach, 0, 0);
   const pairs: Array<[string, Rgb]> = [
     ['uZenith', k.zenith], ['uHigh', k.high], ['uMid', k.mid], ['uLow', k.low], ['uGlow', k.glow], ['uGlowCore', k.glowCore],
     ['uBelt', k.belt], ['uEarthShadow', k.earthShadow], ['uCloudCol', k.cloud], ['uCloudLit', k.cloudLit], ['uCloudDark', k.cloudDark],

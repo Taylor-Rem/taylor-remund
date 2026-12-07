@@ -38,7 +38,10 @@ export interface LightningFrame {
   /** 0..1 the summed light on the rooms */
   flash: number;
   strike: Strike | null;
+  /** the two bolts that can be drawn at once (each held from its rise to the end of its afterglow: a bolt never jumps
+   *  to another strike, and a patch of cloud lit by one never goes dark in a frame for another's) */
   bolt: BoltView;
+  bolt2: BoltView;
 }
 
 interface Brightening {
@@ -93,6 +96,8 @@ export class Lightning {
   private seq = 0;
   private last: { strike: Omit<Strike, 'age'>; at: number } | null = null;
   private readonly bright: Brightening[] = [];
+  /** the brightenings whose bolt and lit cloud are drawn, one a slot, each until its light is done */
+  private readonly slots: Array<Brightening | null> = [null, null];
   private readonly r: Rng;
   private readonly eyeZ: number;
   private readonly floorZ: number;
@@ -116,29 +121,29 @@ export class Lightning {
     }
     // the light now: the brightenings still running, summed
     let flash = 0;
-    let best: Brightening | null = null, bestV = 0;
     for (let i = this.bright.length - 1; i >= 0; i--) {
       const b = this.bright[i]!;
-      const v = brighteningCurve(t - b.at, b.double, b.soft);
       if (t - b.at > 1.6) {
         this.bright.splice(i, 1);
         continue;
       }
-      flash += v * b.amp;
-      if (v * b.amp > bestV) {
-        bestV = v * b.amp;
-        best = b;
-      }
+      flash += brighteningCurve(t - b.at, b.double, b.soft) * b.amp;
     }
     const strength = Math.min(1, Math.max(storm, showery ? 0.6 : 0) * 1.2);
     flash = clamp(flash) * strength;
-    let bolt: BoltView = NO_BOLT;
-    if (best && best.bolt) {
-      const age = t - best.at;
-      bolt = { ...best.bolt, channel: best.bolt.kind > 0 ? channelCurve(age, best.double) * strength : 0, glow: bestV * strength };
-    }
+    // each slot's bolt and lit cloud by its own brightening's light, from its rise to the end of its afterglow
+    const view = (k: number): BoltView => {
+      const b = this.slots[k];
+      if (!b || !b.bolt) return NO_BOLT;
+      const age = t - b.at;
+      if (age > lifeOf(b)) {
+        this.slots[k] = null;
+        return NO_BOLT;
+      }
+      return { ...b.bolt, channel: b.bolt.kind > 0 ? channelCurve(age, b.double) * strength : 0, glow: brighteningCurve(age, b.double, b.soft) * b.amp * strength };
+    };
     const strike = this.last && t - this.last.at < LATELY ? { ...this.last.strike, age: t - this.last.at } : null;
-    return { flash, strike, bolt };
+    return { flash, strike, bolt: view(0), bolt2: view(1) };
   }
 
   private interval(stormy: boolean): number {
@@ -180,14 +185,21 @@ export class Lightning {
     const amp = (0.15 + 0.85 * power) * near;
     const elTop = Math.atan2(BASE_ABOVE - (distance * distance) / (2 * 6371000), distance) * DEG;
     const elBottom = Math.atan2(this.floorZ - this.eyeZ - (distance * distance) / (2 * 6371000), distance) * DEG;
-    this.bright.push({
+    const b: Brightening = {
       at: t,
       amp,
       double,
       soft: kind === 0,
       bolt: { az, elTop, elBottom, reach: Math.min(40, 12 + 30 * power * near), seed: r() * 100, kind, power, distance },
-    });
+    };
+    this.bright.push(b);
+    // drawn in a free slot; with both still lit, it is felt (the flash) and not drawn
+    const free = this.slots.findIndex((x) => x === null || t - x.at > lifeOf(x));
+    if (free >= 0) this.slots[free] = b;
   }
 }
+
+/** How long a brightening's bolt and lit cloud last (s): to the end of its curve, its channel's afterglow with it. */
+const lifeOf = (b: Brightening): number => (b.soft ? 0.9 : 1.5);
 
 export const NO_BOLT: BoltView = { az: 0, elTop: 0, elBottom: 0, channel: 0, glow: 0, reach: 20, seed: 0, kind: 0, power: 0, distance: 1e9 };

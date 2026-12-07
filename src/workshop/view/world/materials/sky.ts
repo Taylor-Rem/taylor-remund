@@ -79,6 +79,9 @@ export function outsideUniforms(): Uniforms {
     uBolt: { value: new Vector4() },
     uBolt2: { value: new Vector4(0, 0, 0, 1e9) },
     uBolt3: { value: new Vector4(0, 20, 0, 0) },
+    uBoltB: { value: new Vector4() },
+    uBoltB2: { value: new Vector4(0, 0, 0, 1e9) },
+    uBoltB3: { value: new Vector4(0, 20, 0, 0) },
     uDebug: { value: 0 },
   };
   for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol']) u[k] = v3();
@@ -275,8 +278,6 @@ void main() {
 const LIGHT_FS = /* glsl */ `
 uniform vec3 uWin;
 uniform vec3 uCore;
-uniform float uTime;
-uniform float uReduced;
 varying float vA;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
@@ -292,7 +293,7 @@ void main() {
 
 export function lightsMaterial(): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { uDark: { value: 0 }, uPix: { value: 1 }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) }, uWin: { value: new Color(LIGHTS.window) }, uCore: { value: new Color(LIGHTS.windowCore) }, uTime: { value: 0 }, uReduced: { value: 0 } },
+    uniforms: { uDark: { value: 0 }, uPix: { value: 1 }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) }, uWin: { value: new Color(LIGHTS.window) }, uCore: { value: new Color(LIGHTS.windowCore) } },
     vertexShader: LIGHT_VS,
     fragmentShader: LIGHT_FS,
     transparent: true,

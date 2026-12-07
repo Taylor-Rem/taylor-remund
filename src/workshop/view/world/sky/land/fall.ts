@@ -1,12 +1,13 @@
-// The stream falling past the building, painted as water (the canyon study's fall.ts, laid into the panorama): its
-// course is the map's; how it falls is the painter's. It leaves a notch, drops in leaps of different lengths as a
-// white curtain of overlapping strokes that spreads as it falls, ragged at its edges, steps sideways on each ledge
-// (a lip of white over a shadowed step of rock), goes behind a buttress and comes out again, lands in a pool that sits
-// in a notch of the cliff, pours over the pool's front lip and runs on toward the river as water that holds the sky,
-// narrow, meandering, hidden here and there by its banks and white only where it drops. The spray at each foot is not
-// painted into the panorama: it is soft and translucent, so the outside's shader draws it live from the places this
-// returns, lit by the hour like the land round it. The fall is near (fifty to a few hundred metres), so its depth goes
-// with every mark and it moves against the far land when the camera moves.
+// The stream falling past the building (the canyon study's fall.ts, laid into the panorama): its course is the map's;
+// how it falls is the painter's. It leaves a notch and drops in leaps of different lengths, stepping sideways on each
+// ledge, goes behind a buttress and comes out again, lands in a pool that sits in a notch of the cliff, pours over the
+// pool's front lip and runs on toward the river as water that holds the sky, narrow, meandering, hidden here and there
+// by its banks. Only the pool and the run are painted into the panorama, as marks. The falling water is not: this
+// returns its course as a few segments (where each starts and ends, as seen from the eye, and how wide it is there),
+// and the outside's shader draws it on the rock it pours down (glsl.ts `fallVeil`), slender, its strands moving, lit
+// as the rock round it. The spray at each foot is drawn live by the shader too, soft and translucent, from the places
+// this returns. The fall is near (fifty to a few hundred metres), so its depth goes with every mark and it moves
+// against the far land when the camera moves.
 
 import { range, type Rng } from './noise.ts';
 import { LAND } from '../../palette/sky.ts';
@@ -196,9 +197,8 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): FallBake {
         const wig = (Math.sin(along * 0.11 + 1.3) * 0.5 + Math.sin(along * 0.037 + 4.1) * 0.8) * (1 - 0.6 * rapids);
         const amp = Math.max(wdR, (1 - near) * 3.2);
         const cx = p.ax + dx * t + nx * wig * amp, cy = p.ay + dy * t + ny * wig * amp;
-        // white in runs where it drops, holding the sky between
-        const white = false;
-        M.add(cx, cy, ang + range(r, -0.06, 0.06) + Math.cos(along * 0.11 + 1.3) * 0.2, (len / k) * range(r, 1.6, 2) + wdR, wdR, P(white ? foam : mix(water, foam, 0.25 * near), white ? 0.85 : 0.7 - 0.25 * (1 - near), white ? {} : { water: 0.75 - 0.35 * (1 - near), nx: 0, ny: 0 }), { bristles: 2, dry: white ? 0.35 : 0.2, bend: range(r, -0.3, 0.3) });
+        // water holding the sky (its drops' white is too small to paint at this distance)
+        M.add(cx, cy, ang + range(r, -0.06, 0.06) + Math.cos(along * 0.11 + 1.3) * 0.2, (len / k) * range(r, 1.6, 2) + wdR, wdR, P(mix(water, foam, 0.25 * near), 0.7 - 0.25 * (1 - near), { water: 0.75 - 0.35 * (1 - near), nx: 0, ny: 0 }), { bristles: 2, dry: 0.2, bend: range(r, -0.3, 0.3) });
       }
     }
   }

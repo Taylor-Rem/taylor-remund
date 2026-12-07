@@ -68,12 +68,20 @@ uniform float uDark;
 uniform float uDeep;
 // how dark the hour alone makes it (no weather): the night's lift follows this
 uniform float uNight;
+// lightning's light lifted as the night's is before the deep (the night's lift is off in the deep, and a strike there
+// must show the valley at least as fully as at eleven); and how far a strike in the deep brings the dark land back
+#define FLASH_LIFT ((1.0 + 2.0 * uNight) / (1.0 + 2.0 * uNight * (1.0 - uDeep)))
+#define REVEAL (uDeep * smoothstep(0.0, 0.5, uFlash))
 uniform float uFlash;
 // the bolt being drawn: (bearing, elevation of its top, of its foot, its channel's light now), (seed, kind: 0 inside
 // a cloud 1 cloud to cloud 2 to the ground, power, distance m), (the cloud round it lit now, how far round, -, -)
 uniform vec4 uBolt;
 uniform vec4 uBolt2;
 uniform vec4 uBolt3;
+// the second bolt drawn at once (lightning.ts: each bolt held from its rise to the end of its afterglow)
+uniform vec4 uBoltB;
+uniform vec4 uBoltB2;
+uniform vec4 uBoltB3;
 // the fall's spray: where each cloud of it hangs (house space, radius in house units), its height in metres
 uniform vec4 uSpray[4];
 uniform vec4 uSprayM[4];
@@ -183,6 +191,15 @@ vec3 skyBase(vec3 m) {
 // ---- cloud: a layer over the canyon, painted in gouache: lumps with a crisp brushed edge, each in three tones (the
 // side away from the light, its body, the rim facing it), warm on the sun's side at dusk, taken by the air toward the
 // horizon rather than thinning into dashes
+// one drawn bolt's light in the cloud round where it strikes, by its own light (its slot's glow)
+vec3 cloudLit(vec3 m, vec2 q, float thick, vec4 A, vec4 C) {
+  if (C.x < 0.01) return vec3(0.0);
+  float fd = angDiff(azOf(m), A.x);
+  float de = (elOf(m) - A.y - 2.0) * 1.6;
+  float R = C.y;
+  float inside = exp(-(fd * fd + de * de) / (R * R)) * smoothstep(0.5, 4.0, elOf(m));
+  return uFlashCol * C.x * inside * (0.22 + 0.8 * thick) * (0.5 + 0.5 * vnoise(q * 3.0)) * 1.3 * FLASH_LIFT;
+}
 vec4 clouds(vec3 m) {
   if (m.z < 0.0) return vec4(0.0);
   // fair-weather cloud is the day's: by night in fair weather most of it has gone
@@ -224,13 +241,7 @@ vec4 clouds(vec3 m) {
   // lightning lights the cloud from inside, round where it strikes (above a bolt's top, or the whole of a flicker
   // inside a far cloud): thick cloud glows, the gaps stay dark
   base *= 1.0 - uDeep * (0.5 + 0.45 * uOvercast);
-  if (uBolt3.x > 0.01) {
-    float fd = angDiff(azOf(m), uBolt.x);
-    float de = (elOf(m) - uBolt.y - 2.0) * 1.6;
-    float R = uBolt3.y;
-    float inside = exp(-(fd * fd + de * de) / (R * R)) * smoothstep(0.5, 4.0, elOf(m));
-    base += uFlashCol * uBolt3.x * inside * (0.22 + 0.8 * thick) * (0.5 + 0.5 * vnoise(q * 3.0)) * 1.3;
-  }
+  base += cloudLit(m, q, thick, uBolt, uBolt3) + cloudLit(m, q, thick, uBoltB, uBoltB3);
   // toward the horizon a cloud is far: the air takes it
   // (a low deck the more so: it thins into the paler air over the far ranges, never ending in a hard line)
   base = mix(base, skyGrad(elOf(m)), (1.0 - smoothstep(0.02, mix(0.25, 0.4, uOvercast), m.z)) * mix(0.55, 0.9, uOvercast));
@@ -384,13 +395,20 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     col = mix(col, wc, water);
   }
   // the deep of the night: the land nearly black, the far range's faces toward the moon keeping a faint cool rim
-  col *= 1.0 - 0.94 * uDeep;
+  // (a strike brings the valley back for its beat, as fully as at eleven: the reveal follows the flash's own rise)
+  float deepK = mix(1.0 - 0.94 * uDeep, FLASH_LIFT, REVEAL);
+  col *= deepK;
   col += uDeep * alb * uMoonCol * 0.035 * uMoonK * smoothstep(0.3, 0.8, dot(n, uMoonMap)) * smoothstep(2500.0, 8000.0, d) * (1.0 - uOvercast);
   // lightning: the land lit for a moment, the more what faces the strike and the nearer its bearing; enough that the
   // canyon is seen through a wet pane at night for that moment
-  vec3 toBolt = normalize(vec3(sin(uBolt.x * DEG), cos(uBolt.x * DEG), 0.7));
-  float facing = 0.35 + 0.65 * max(0.0, dot(n, toBolt));
-  col += uFlashCol * uFlash * 0.75 * alb * facing * (0.35 + 0.65 * exp(-pow(angDiff(azOf(m), uBolt.x) / 55.0, 2.0)));
+  // (each drawn bolt lights most what faces it and lies toward it, by its own light; the rest of the flash, strikes felt
+  // and not drawn among them, lights the land evenly)
+  float azm = azOf(m);
+  vec3 toA = normalize(vec3(sin(uBolt.x * DEG), cos(uBolt.x * DEG), 0.7));
+  vec3 toB = normalize(vec3(sin(uBoltB.x * DEG), cos(uBoltB.x * DEG), 0.7));
+  float dirA = uBolt3.x * (0.35 + 0.65 * max(0.0, dot(n, toA))) * exp(-pow(angDiff(azm, uBolt.x) / 55.0, 2.0));
+  float dirB = uBoltB3.x * (0.35 + 0.65 * max(0.0, dot(n, toB))) * exp(-pow(angDiff(azm, uBoltB.x) / 55.0, 2.0));
+  col += uFlashCol * 0.75 * alb * (0.21 * uFlash + 0.65 * min(dirA + dirB, 1.0)) * FLASH_LIFT;
   // the planes: our near land warm, the far wall cool
   float pale = smoothstep(0.35, 0.7, bright);
   col = mix(col, uNearWarm, 0.15 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
@@ -400,10 +418,11 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   float hz = hazeOf(d);
   float feet = d > 5000.0 ? (1.0 - smoothstep(uLake, uLake + 1100.0, z)) * 0.22 * (1.0 - hz) : 0.0;
   float hzK = 1.0 - (d > 9000.0 ? 0.6 : 0.4) * lit;
-  col = mix(col, uHaze * (1.0 - 0.9 * uDeep), (hz + feet) * hzK);
+  float airK = mix(1.0 - 0.9 * uDeep, FLASH_LIFT, REVEAL);
+  col = mix(col, uHaze * airK, (hz + feet) * hzK);
   // mist lying in the canyon
   float mistA = uMist * smoothstep(1500.0, 4000.0, d) * (1.0 - smoothstep(uLake + 20.0, uLake + 220.0, z)) * 0.45;
-  col = mix(col, mix(uHaze, uSnowCol, 0.3) * (1.0 - 0.9 * uDeep), mistA);
+  col = mix(col, mix(uHaze, uSnowCol, 0.3) * airK, mistA);
   // development views of the layers: 1 depth, 2 coverage, 3 pigment, 4 sky-facing tone, 5 facing, 6 height
   if (uDebug > 0.5) {
     if (uDebug < 1.5) col = vec3(pow(log(d / 2.0) / log(60000.0), 2.2));
@@ -556,7 +575,7 @@ vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 of
   lc = fallVeil(lc, u, d, lit);
   float fa = 1.0 - exp(-d / uFogDist);
   // (the air between holds the night's dark, and a flash's light)
-  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)) * (1.0 - 0.9 * uDeep) + uFlashCol * uFlash * 0.12, fa);
+  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)) * mix(1.0 - 0.9 * uDeep, FLASH_LIFT, REVEAL) + uFlashCol * uFlash * 0.12 * FLASH_LIFT, fa);
 }
 
 // ---- spray: a soft wash where the fall strikes the rock, taller than wide, its edge broken; hidden by nearer land
@@ -584,7 +603,7 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
     float sunLit = smoothstep(uLitLine - 60.0, uLitLine + 120.0, z) * smoothstep(0.08, 0.6, uSunK);
     lc = mix(lc, uFoam * uSunCol * 1.25 * (0.35 + 0.65 * uSunK) + lc * 0.3, sunLit * 0.9);
     lc += uFoam * uMoonCol * 0.3 * uMoonK + uFlashCol * uFlash * 0.12;
-    lc = mix(lc, uHaze, hazeOf(dm)) * (1.0 - 0.92 * uDeep) + uFlashCol * uFlash * 0.12 * uDeep;
+    lc = mix(lc, uHaze, hazeOf(dm)) * mix(1.0 - 0.92 * uDeep, FLASH_LIFT, REVEAL) + uFlashCol * uFlash * 0.12 * uDeep;
     col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.3 + 0.08 * sunLit) * uLand);
   }
   return col;
@@ -596,26 +615,24 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
 float boltJag(float x, float seed) {
   return (vnoise(vec2(x * 0.35, seed)) - 0.5) * 3.2 + (vnoise(vec2(x * 1.6, seed + 9.0)) - 0.5) * 1.1 + (vnoise(vec2(x * 6.0, seed + 23.0)) - 0.5) * 0.35;
 }
-vec3 boltLight(vec3 m, float landD) {
-  // (a pixel's size in degrees, taken before any branch)
-  float pix = max(length(fwidth(m)) / DEG, 0.004);
-  if (uBolt2.y < 0.5 || landD < uBolt2.w) return vec3(0.0);
+vec3 boltLight(vec3 m, float landD, vec4 A, vec4 B, float pix) {
+  if (B.y < 0.5 || landD < B.w) return vec3(0.0);
   float az = azOf(m), el = elOf(m);
-  float sd = mod(az - uBolt.x + 540.0, 360.0) - 180.0;
-  float H = max(uBolt.y - uBolt.z, 1.0);
-  float seed = uBolt2.x, pw = uBolt2.z;
+  float sd = mod(az - A.x + 540.0, 360.0) - 180.0;
+  float H = max(A.y - A.z, 1.0);
+  float seed = B.x, pw = B.z;
   if (abs(sd) > H * 0.9 + 30.0 * pw + 6.0) return vec3(0.0);
   float best = 1e3, bw = 0.0;
-  if (uBolt2.y > 1.5) {
+  if (B.y > 1.5) {
     float s = H / 12.0;
-    if (el < uBolt.y + 0.3 && el > uBolt.z) {
+    if (el < A.y + 0.3 && el > A.z) {
       float d = abs(sd - boltJag(el / s, seed) * s);
       best = d;
       bw = 1.0;
     }
     for (int i = 0; i < 4; i++) {
       float fi = float(i);
-      float e0 = uBolt.y - H * (0.1 + 0.5 * hash12(vec2(seed + 3.0, fi)));
+      float e0 = A.y - H * (0.1 + 0.5 * hash12(vec2(seed + 3.0, fi)));
       float len = H * (0.12 + 0.3 * hash12(vec2(seed + 5.0, fi)));
       if (el > e0 || el < e0 - len) continue;
       float side = hash12(vec2(seed, fi)) < 0.5 ? -1.0 : 1.0;
@@ -629,16 +646,16 @@ vec3 boltLight(vec3 m, float landD) {
     }
   } else {
     float span = 8.0 + 18.0 * pw;
-    if (abs(sd) < span && el > uBolt.y - 8.0) {
+    if (abs(sd) < span && el > A.y - 8.0) {
       float s = span / 10.0;
-      best = abs(el - (uBolt.y - 1.0 + boltJag(sd / s, seed) * s * 0.4));
+      best = abs(el - (A.y - 1.0 + boltJag(sd / s, seed) * s * 0.4));
       bw = 0.8 * (1.0 - smoothstep(span * 0.7, span, abs(sd)));
     }
   }
   if (bw <= 0.0) return vec3(0.0);
   float core = pix * (0.8 + 1.0 * pw);
   float c = (1.0 - smoothstep(core * 0.5, core * 1.6, best)) * 3.0 + exp(-best / (0.2 + 0.5 * pw)) * 0.35 + exp(-best / (1.5 + 3.0 * pw)) * 0.08;
-  return uFlashCol * c * bw * uBolt.w * exp(-uBolt2.w / 25000.0);
+  return uFlashCol * c * bw * A.w * exp(-B.w / 25000.0) * FLASH_LIFT;
 }
 
 // the night is painted a few times lighter than its light would make it: a lit room's picture is graded for the room,
@@ -674,7 +691,10 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   // the spray at the fall's feet: soft and see-through, lit as the land round it, drifting a little
   if (uLand > 0.001) col = spray(col, normalize(dHouse), camHouse, landD);
   // the bolt, in front of whatever land is beyond it and behind whatever is nearer
-  if (uBolt.w > 0.01) col += boltLight(m, landD);
+  // (a pixel's size in degrees, taken before any branch)
+  float boltPix = max(length(fwidth(m)) / DEG, 0.004);
+  if (uBolt.w > 0.01) col += boltLight(m, landD, uBolt, uBolt2, boltPix);
+  if (uBoltB.w > 0.01) col += boltLight(m, landD, uBoltB, uBoltB2, boltPix);
   // fog over the sky too
   // (the land has had its fog by its distance: this is for the sky)
   col = mix(col, uFogCol * (1.0 - 0.85 * uDeep), uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));
