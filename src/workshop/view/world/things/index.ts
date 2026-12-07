@@ -45,7 +45,7 @@ interface Entry {
 const TABLE: Record<ThingId, Entry> = {
   piano: { size: [m(1.5), m(1.225), m(0.6)], build: piano, source: NAMED_1119 },
   bass: { size: [1.439, 4.480, 1.368], build: bass, source: NAMED_1119 },
-  pickleball: { size: [1.162, 0.273, 0.797], build: pickleball, source: NAMED_1119 },
+  pickleball: { size: [1.189, 0.282, 0.797], build: pickleball, source: NAMED_1119 },
   golfBag: { size: [1.127, 4.028, 1.529], build: golfBag, source: NAMED_1119 },
   skis: { size: [0.598, 5.592, 0.906], build: skis, source: NAMED_1119 },
   boxingGloves: { size: [1.153, 1.445, 0.586], build: boxingGloves, source: NAMED_1119 },

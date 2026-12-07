@@ -9,8 +9,8 @@ import { rng } from '../../kit/rng.ts';
 import { transform, deform } from '../../kit/deform.ts';
 import { chain } from '../../kit/compose.ts';
 import { ellipsoid } from '../../kit/solids.ts';
-import { tp, finishAll, clothSheet, colourBy, rgbOf } from '../kit/things.ts';
-import { begin, stand, cbox, rbox, extrudeM, turned, tube, curveTube, Tm, m, DEG, pillow } from './shared.ts';
+import { tp, finishAll, clothSheet, colourBy, rgbOf, mixRgb, tintThing, wear, ramp } from '../kit/things.ts';
+import { begin, stand, box, cbox, rbox, extrudeM, turned, tube, curveTube, Tm, m, DEG, pillow } from './shared.ts';
 
 /** The pickleball paddle lying on its face's back, its ball resting against the handle. */
 export function pickleball(seed = 1): Piece {
@@ -43,6 +43,9 @@ export function pickleball(seed = 1): Piece {
     return y > 0.012 / 0.3 && y < 0.118 / 0.3 ? [x * r, y, z * r] : [x, y, z];
   });
   parts.push(tp('leather', transform(wrap, Tm(0, 0, 0.007)), 'leather-dark', { seed: seed + 3 }));
+  // the butt cap, flared, its edge scuffed paler from being set down on it
+  const cap = tintThing(turned([[0, 0], [0.0185, 0, { fillet: 0.003 }], [0.0175, 0.008, { fillet: 0.002 }], [0.015, 0.012], [0, 0.012]], { segs: 10 }), 'ink', { seed: seed + 4, shade: 1.3 });
+  parts.push(tp('rubber', transform(wear(cap, 'ski-edge', (_x, y) => 0.25 * (1 - ramp(0, m(0.004), y))), Tm(0, -0.008, 0.007))));
   // lay it down: face up (+y), handle toward +x, a few degrees off square
   const lay = chain(new Matrix4().makeRotationY(Math.PI / 2 + R.spread(0.15)), new Matrix4().makeRotationX(-Math.PI / 2), Tm(0, -0.19, 0));
   for (const q of parts) b.add({ ...q, geometry: transform(q.geometry, lay) });
@@ -82,6 +85,8 @@ export function golfBag(seed = 1): Piece {
   // a pocket down the front, its zip a dark line
   bag.push(tp('cloth', transform(pillow({ w: 0.12, h: 0.36, d: 0.06, box: 0.25, seed: seed + 4 }), chain(Tm(0, 0.2, 0.085), new Matrix4().makeScale(1, 1, 0.8))), 'canvas', { seed: seed + 5 }));
   bag.push(tp('rubber', tube([[-0.055, 0.53, 0.112], [0.0, 0.545, 0.118], [0.055, 0.53, 0.112]], 0.003), 'ink', { seed: seed + 6 }));
+  // the zip's pull hanging from the end of it
+  bag.push(tp('metal', transform(rbox(0, 0, 0, 0.008, 0.022, 0.002, 0.001), chain(Tm(0.056, 0.508, 0.114), new Matrix4().makeRotationZ(0.15))), 'steel', { seed: seed + 7, shade: 0.8 }));
   // the dividers and the clubs: a few heads and shafts above the collar, one wood in its knitted cover
   const clubs: Array<[number, number, number, 'iron' | 'wood' | 'putter']> = [
     [-0.05, 0.04, 0.2, 'wood'], [0.04, 0.05, 0.16, 'iron'], [0.0, -0.03, 0.18, 'iron'], [-0.05, -0.04, 0.13, 'putter'], [0.06, -0.03, 0.14, 'iron'], [0.02, 0.02, 0.22, 'wood'],
@@ -113,6 +118,8 @@ export function golfBag(seed = 1): Piece {
   const s0 = new Vector3(m(-0.11), m(H - 0.2), m(-0.02)).applyMatrix4(lean0).multiplyScalar(0.3);
   const s1 = new Vector3(m(-0.105), m(0.25), m(-0.01)).applyMatrix4(lean0).multiplyScalar(0.3);
   b.add(tp('cloth', curveTube([[s0.x, s0.y, s0.z], [-0.17, 0.55, 0.08], [-0.17, 0.4, 0.09], [s1.x, s1.y, s1.z]], 0.012, { segs: 6, section: undefined }), 'leather-dark', { seed: seed + 60 }));
+  // the D-rings the strap is clipped to
+  for (const q of [s0, s1]) b.small(tp('metal', curveTube([[q.x, q.y + 0.014, q.z + 0.006], [q.x - 0.012, q.y + 0.008, q.z + 0.004], [q.x - 0.012, q.y - 0.008, q.z + 0.004], [q.x, q.y - 0.014, q.z + 0.006]], 0.0022, { segs: 5, n: 8 }), 'steel', { seed: seed + 61, shade: 0.85 }));
   return stand(b);
 }
 
@@ -137,7 +144,8 @@ export function skis(seed = 1): Piece {
     });
     // the topsheet colour, a paler edge band
     const top = rgbOf('ski'), edge = rgbOf('ski-edge');
-    colourBy(ski, (x) => (Math.abs(x) > m(0.028) ? edge : top));
+    const scuff = mixRgb(top, edge, 0.3);
+    colourBy(ski, (x, y) => (Math.abs(x) > m(0.028) ? edge : y < m(0.2) && Math.sin(y * 9.7 + s * 2) > 0.55 ? scuff : top));
     const tilt = chain(Tm(s * 0.042, 0, 0), new Matrix4().makeRotationY(s * R.range(0.02, 0.06)));
     b.add(tp('lacquer', finishAll(transform(ski, tilt), 0.6)));
     // steel edges along the sole
@@ -150,6 +158,8 @@ export function skis(seed = 1): Piece {
   }
   // the strap that holds them together at their middles
   b.add(tp('rubber', rbox(0, 0.82, 0.01, 0.17, 0.035, 0.07, 0.012), 'cable-red', { seed: seed + 8, shade: 0.9 }));
+  // its buckle on the front
+  b.small(tp('metal', box(0.03, 0.81, 0.047, 0.03, 0.05, 0.006, 0.002), 'steel', { seed: seed + 9, shade: 0.8 }));
   // leaned back: the tails out on the floor, the tips against the wall
   for (const q of b.parts) q.geometry = transform(q.geometry, new Matrix4().makeRotationX(-lean));
   return stand(b);
@@ -180,5 +190,8 @@ export function boxingGloves(seed = 1): Piece {
     // the laces from the cuff up to the peg
     b.add(tp('cloth', curveTube([[s * 0.06, 0.12, -0.0], [s * 0.04, 0.3, 0.06], [s * 0.012, 0.44, 0.06], [0, 0.465, 0.06]], 0.003, { segs: 5 }), 'wool-cream', { seed: seed + 30 + s }));
   }
+  // the laces knotted where they meet over the peg, the ends hanging
+  b.small(tp('cloth', transform(ellipsoid({ rx: m(0.009), ry: m(0.007), rz: m(0.008), segs: 6 }), Tm(0, 0.466, 0.062)), 'wool-cream', { seed: seed + 33, shade: 0.92 }));
+  for (const k of [-1, 1]) b.small(tp('cloth', curveTube([[0, 0.462, 0.064], [k * 0.008, 0.44, 0.07], [k * 0.012, 0.415, 0.068]], 0.0025, { segs: 4, n: 6, ends: 'flat' }), 'wool-cream', { seed: seed + 34 + k }));
   return stand(b);
 }
