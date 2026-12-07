@@ -11,6 +11,7 @@ import { roundedBox } from '../../workshop/view/kit/solids.ts';
 import { part, piece } from '../../workshop/view/kit/compose.ts';
 import { THINGS, UNIT_M, type ThingId, type Thing } from '../../workshop/view/world/contract.ts';
 import { thing, thingMaterials } from '../../workshop/view/world/things/index.ts';
+import { HOUSE, LIGHT_MODES, houseLight, type LightMode } from './house-light.ts';
 
 /** The rows the catalogue lays the things out in, front to back. */
 const ROWS: ReadonlyArray<readonly ThingId[]> = [
@@ -39,6 +40,10 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   let yaw = Number(q.get('yaw') ?? 0);
   const spin = q.get('spin') === '1';
   const view = q.get('view') === 'clay' ? 'clay' : 'beauty';
+  // the light: the stage's own (the bench's lamp over them; `dark=1` its night) or one of the house's three
+  const lq = q.get('light') ?? 'stage';
+  const light: LightMode = (LIGHT_MODES as readonly string[]).includes(lq) ? (lq as LightMode) : 'stage';
+  let perFrame: (dt: number) => void = () => {};
 
   // the stage's lamp is moved over what is shown, and made stronger as it goes higher, so the light on the things
   // is what it is on the bench
@@ -48,6 +53,7 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
     ground: 'none',
     onFrame(info) {
       if (spin) yaw += info.dt * 12;
+      perFrame(info.dt);
       for (const p of placed) p.obj.rotation.y = (yaw * Math.PI) / 180;
     },
   });
@@ -89,7 +95,9 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
     const rows: Placed[][] = [];
     let z = 0;
     const rowZ: number[] = [];
-    for (const r of ROWS) {
+    // `row=N`: one row alone (a room's middle distance, several things together)
+    const rq = q.get('row');
+    for (const r of rq === null ? ROWS : [ROWS[Number(rq)] ?? ROWS[0]!]) {
       const row = r.map(build).filter((x): x is Placed => !!x);
       const depth = Math.max(...row.map((p) => Math.max(p.size[2], p.size[0] * 0.5)), 1);
       const width = row.reduce((s, p) => s + Math.max(p.size[0], 1.2), 0) + gap * (row.length - 1);
@@ -145,15 +153,18 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   show.stage.lights.setBulb(bulb, aim);
   show.stage.lights.fitShadow(all.clone().expandByScalar(1));
 
-  // ---- each glow's light, put where the thing says its light comes from (the house does this in the rooms)
+  // ---- each glow's light, put where the thing says its light comes from (the house does this in the rooms). In the
+  // house's lights each is as strong as the house makes it; in the stage's dark, as before.
   const glows: Array<{ light: PointLight; strength: number }> = [];
   for (const p of placed) {
     const g = p.def.glow;
     if (!g) continue;
-    const light = new PointLight(new Color(g.colour[0], g.colour[1], g.colour[2]), 0, g.reach, 2);
-    light.position.set(...g.at);
-    p.obj.add(light);
-    glows.push({ light, strength: 6 * g.reach });
+    const h = HOUSE.glow[p.id] ?? HOUSE.glowElse;
+    const house = light !== 'stage';
+    const pl = new PointLight(new Color(g.colour[0], g.colour[1], g.colour[2]), 0, house ? Math.max(h.distance, g.reach) : g.reach, 2);
+    pl.position.set(...g.at);
+    p.obj.add(pl);
+    glows.push({ light: pl, strength: house ? h.intensity : 6 * g.reach });
   }
 
   const setDark = (on: boolean): void => {
@@ -162,7 +173,8 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
     mats.setLit(on ? 1 : 0);
     for (const g of glows) g.light.intensity = on ? g.strength : 0;
   };
-  setDark(dark);
+  if (light === 'stage') setDark(dark);
+  else houseLight(light, { show, all, centre, glows, mats, onFrame: (f) => (perFrame = f) });
 
   // ---- the camera: the stage's lens and pitch
   // the stage's camera frames its subject whole at zoom 0: the subject is what is shown (the catalogue's own `look`
@@ -196,17 +208,22 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   });
 
   // ---- the panel
-  const sw = document.createElement('label');
-  sw.innerHTML = `<input type="checkbox" ${dark ? 'checked' : ''}> dark: the lamps' own glow`;
-  sw.querySelector('input')!.addEventListener('change', (e) => setDark((e.target as HTMLInputElement).checked));
-  panel.append(sw);
-  const links = document.createElement('div');
   const keep = (extra: Record<string, string | null>): string => {
     const u = new URLSearchParams(location.search);
     for (const [k, v] of Object.entries(extra)) if (v === null) u.delete(k);
     else u.set(k, v);
     return `?${u.toString()}`;
   };
+  const pick = document.createElement('div');
+  pick.innerHTML = 'light: ' + LIGHT_MODES.map((m) => (m === light ? `<b>${m}</b>` : `<a href="${keep({ light: m === 'stage' ? null : m })}">${m}</a>`)).join(' · ');
+  panel.append(pick);
+  if (light === 'stage') {
+    const sw = document.createElement('label');
+    sw.innerHTML = `<input type="checkbox" ${dark ? 'checked' : ''}> dark: the lamps' own glow`;
+    sw.querySelector('input')!.addEventListener('change', (e) => setDark((e.target as HTMLInputElement).checked));
+    panel.append(sw);
+  }
+  const links = document.createElement('div');
   links.innerHTML = `<a href="${keep({ thing: null })}">all</a><br>` + THINGS.map((id) => `<a href="${keep({ thing: id })}">${id}</a>`).join('<br>');
   panel.append(links);
 
@@ -216,7 +233,7 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
     const tick = (): void => {
       if (++n % 20 === 0) {
         const st = show.stage.stats();
-        hud.textContent = `things · seed ${seed}${dark ? ' · dark' : ''}\n${status.join('\n')}\ndraw calls ${st.scene.calls}  tris ${st.scene.triangles}`;
+        hud.textContent = `things · seed ${seed} · light ${light}${dark ? ' · dark' : ''}\n${status.join('\n')}\ndraw calls ${st.scene.calls}  tris ${st.scene.triangles}`;
       }
       requestAnimationFrame(tick);
     };

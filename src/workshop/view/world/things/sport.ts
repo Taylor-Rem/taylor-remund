@@ -58,7 +58,7 @@ export function pickleball(seed = 1): Piece {
     const h = new Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
     // the lowest holes face the floor and are never seen
     if (h.y < -0.75) continue;
-    const disc = turned([[0, 0], [0.0052, 0, { sharp: true }], [0.0052, 0.0016, { sharp: true }], [0, 0.0016]], { segs: 10 });
+    const disc = turned([[0, 0], [0.0052, 0, { sharp: true }], [0.0052, 0.0016, { sharp: true }], [0, 0.0016]], { segs: 8 });
     const rot = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(up, h));
     const c = h.clone().multiplyScalar(BR - 0.0013);
     b.add(tp('rubber', transform(disc, chain(Tm(at.x + c.x, BR + c.y, at.z + c.z), rot)), 'ink', { seed: seed + 30 + i }));
