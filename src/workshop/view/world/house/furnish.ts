@@ -8,7 +8,7 @@
  * The things Taylor has named are the only personal things here (the piano, the bass, the pickleball, the golf bag,
  * the skis, the boxing gloves, the books, the camera, the mug); the rest is the furniture any such house has.
  */
-import type { ThingId, V3 } from '../contract.ts';
+import type { ThingId, V3, ViewId } from '../contract.ts';
 import { BAY, F, FB, HALL, HEARTH, LOFT, ROCK_Z } from './layout.ts';
 
 export interface Placement {
@@ -113,9 +113,31 @@ export const PLACEMENTS: readonly Placement[] = [
   P('plantBroad', 'relax', [BAY.x1 - 1.9, FB, BAY.z0 + 2.4], 0, { seed: 3 }),
   P('plantTrailing', 'relax', [BAY.x1 - 1.6, FB, BAY.z1 - 1.6], 0, { seed: 4 }),
   // two globes hung from the lean-to's rafters: over the rug before the fire, and between the sofa and the hammock
-  P('pendantGlobe', 'relax', [39.5, 0, BAY_RAFTER(3)], 0, { hang: bayCeiling(39.5) }),
-  P('pendantGlobe', 'relax', [41.5, 0, BAY_RAFTER(6)], 0, { hang: bayCeiling(41.5), seed: 2 }),
+  P('pendantGlobe', 'relax', [39.5, 0, BAY_RAFTER(3)], 0, { hang: bayCeiling(39.5), key: 'globe-rug' }),
+  P('pendantGlobe', 'relax', [41.5, 0, BAY_RAFTER(6)], 0, { hang: bayCeiling(41.5), seed: 2, key: 'globe-sofa' }),
 ];
+
+/** A lamp's name among the lights: its placement's key, or its id at its area (one of each per area otherwise). */
+export const lampId = (p: Placement): string => p.key ?? `${p.id}@${p.area}`;
+
+/**
+ * Which lamps (and the fire) give real light in each view: those that change its picture, nearest first, never more
+ * than the house's real lights (light.ts SLOTS). The rest read as lit by their glowing shades and painted pools.
+ */
+export const VIEW_LIGHTS: Readonly<Record<ViewId, readonly string[]>> = {
+  room: ['floorLamp@hall', 'fire', 'globe-rug', 'globe-sofa'],
+  // the bench has its own lamp; the house's share there is nothing
+  bench: [],
+  vibe: ['tableLamp@vibe', 'floorLamp@vibe', 'tableLamp@loft'],
+  relax: ['fire', 'globe-rug', 'globe-sofa', 'lantern@relax'],
+  loft: ['tableLamp@loft', 'floorLamp@vibe', 'tableLamp@vibe'],
+};
+
+/** The floor a placement's area stands on (house units): where a lamp's painted pool lies. */
+export const AREA_FLOOR: Readonly<Record<Placement['area'], number>> = { hall: F, vibe: LOFT, loft: LOFT, relax: FB };
+
+/** How far a lamp's painted pool spreads (house units). */
+export const POOL: Partial<Record<ThingId, number>> = { floorLamp: 4.6, tableLamp: 3.2, pendantGlobe: 5.2, lantern: 2.6 };
 
 /**
  * Where each placement really stands, from the things' sizes (house units: width, height, depth): backs to their

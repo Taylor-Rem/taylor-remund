@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { PointLight } from 'three';
 import { WEATHERS, type SkyState } from '../../../../src/workshop/view/world/contract.ts';
-import { fireFlicker, HouseLights, lampLevel } from '../../../../src/workshop/view/world/house/light.ts';
+import { fireFlicker, HouseLights, lampLevel, SLOTS, slotWeight } from '../../../../src/workshop/view/world/house/light.ts';
 import { standInSky, stormFlash, sunElevation } from '../../../../src/workshop/view/world/house/stand-in.ts';
 
 describe('the rooms\' light', () => {
@@ -26,23 +27,55 @@ describe('the rooms\' light', () => {
 
   it('lights the fire at every hour and in every weather; the sun only when it is up', () => {
     const L = new HouseLights({ centre: [0, 5, 18], reach: 50, lamps: [{ id: 'a', at: [0, 2, 0], intensity: 50, distance: 10, colour: 'lamp-warm' }], fire: { at: [40, -3, 10], intensity: 140, distance: 30 }, reducedMotion: false });
+    // without views: one light per lamp, then the fire
+    expect(L.points.length).toBe(2);
+    const [lamp, fire] = L.points as [PointLight, PointLight];
     for (const weather of WEATHERS) {
       for (let hour = 0; hour < 24; hour += 0.5) {
         const sky: SkyState = standInSky({ hour, weather }, 3);
         L.apply(sky, 3, 1);
-        expect(L.fire.intensity, `${hour} ${weather}`).toBeGreaterThan(0);
+        expect(fire.intensity, `${hour} ${weather}`).toBeGreaterThan(0);
         if (sky.sun.dir[1] < 0 && sky.moon.strength === 0) expect(L.sun.intensity).toBe(0);
       }
     }
     // at night the lamps are on; at noon on a clear day they are off
     L.apply(standInSky({ hour: 23, weather: 'clear' }), 0, 1);
-    expect(L.lamps[0]!.light.intensity).toBeGreaterThan(40);
+    expect(lamp.intensity).toBeGreaterThan(40);
     L.apply(standInSky({ hour: 12, weather: 'clear' }), 0, 1);
-    expect(L.lamps[0]!.light.intensity).toBe(0);
+    expect(lamp.intensity).toBe(0);
     // the house's share at 0 (the bench's own view): its lamps and sun give nothing
     L.apply(standInSky({ hour: 23, weather: 'clear' }), 0, 0);
-    expect(L.lamps[0]!.light.intensity).toBe(0);
+    expect(lamp.intensity).toBe(0);
     expect(L.sun.intensity).toBe(0);
+  });
+
+  it('keeps a fixed set of real lights, given to the sources each view lists and cross-faded on the way', () => {
+    const lamps = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, i) => ({ id, at: [i * 4, 2, 0] as [number, number, number], intensity: 50, distance: 10, colour: 'lamp-warm' as const, pool: { at: [i * 4, 0, 0] as [number, number, number], radius: 3 } }));
+    const views = { room: ['a', 'fire', 'b'], bench: [], vibe: ['c', 'd'], relax: ['fire', 'e', 'f', 'b'], loft: ['d'] } as const;
+    const L = new HouseLights({ centre: [0, 5, 18], reach: 50, lamps, fire: { at: [40, -3, 10], intensity: 140, distance: 30 }, reducedMotion: true, views });
+    expect(L.points.length).toBe(SLOTS);
+    const night = standInSky({ hour: 23, weather: 'clear' });
+    const count = L.root.children.length;
+    for (const [a, b] of [['room', 'relax'], ['relax', 'vibe'], ['vibe', 'loft'], ['loft', 'bench']] as const) {
+      for (let k = 0; k <= 1.0001; k += 0.05) {
+        L.setViews(a, b, k);
+        L.apply(night, k, 1, 1);
+        expect(L.root.children.length).toBe(count);
+        // what is lit by a real light at k: everything both want, plus the leaving ones early and the arriving late
+        const lit = [...L.real.entries()].filter(([, w]) => w > 0.001).map(([id]) => id);
+        for (const id of views[a]) if ((views[b] as readonly string[]).includes(id)) expect(lit).toContain(id);
+        if (k < 0.45) for (const id of views[a]) expect(lit).toContain(id);
+        if (k > 0.55) for (const id of views[b]) expect(lit).toContain(id);
+      }
+      // at rest exactly the view's own sources
+      L.setViews(b, b, 0);
+      L.apply(night, 0, 1, 1);
+      expect([...L.real.keys()].sort()).toEqual([...views[b]].sort());
+    }
+    // the weights are continuous: no source jumps more than a step's worth
+    for (const [ia, ib] of [[true, false], [false, true]] as const) {
+      for (let k = 0; k < 1; k += 0.01) expect(Math.abs(slotWeight(ia, ib, k + 0.01) - slotWeight(ia, ib, k))).toBeLessThan(0.04);
+    }
   });
 });
 

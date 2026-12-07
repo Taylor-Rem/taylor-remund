@@ -7,10 +7,12 @@
  *
  * The pure part (levels, flicker) is here with the lights so a test can hold it without a renderer.
  */
-import { Color, DirectionalLight, Object3D, PointLight, Vector3 } from 'three';
-import type { Rgb, SkyState, V3 } from '../contract.ts';
+import { Color, DirectionalLight, Object3D, PointLight, Vector3, type Mesh, type MeshBasicMaterial } from 'three';
+import type { Rgb, SkyState, V3, ViewId } from '../contract.ts';
 import { houseLinear, type HouseColour } from '../palette/house.ts';
 import { SHADOW_LAYER } from '../../kit/realize.ts';
+import { lightPoolMesh } from '../kit/house-light.ts';
+import { lightPoolMaterial } from '../materials/house.ts';
 
 /** How the sky's strengths turn into this stage's light units (calibrated against the bench's lamp). */
 export const SKY_LIGHT = {
@@ -51,33 +53,94 @@ export interface LampSpec {
   light?: Rgb;
   /** 0..1, the share it keeps by day (a lamp someone has left on) */
   day?: number;
+  /** the pool of light it paints on the floor under it (kit/house-light.ts): its middle and its radius */
+  pool?: { at: V3; radius: number };
+}
+
+/** How many real point lights the house keeps (`views`): the count never changes, they move between sources. */
+export const SLOTS = 4;
+/** How bright a painted pool is against its lamp's light, at full. */
+const POOL_GAIN = 0.42;
+/** The sun's shadow is drawn again when its direction has turned this far (radians), or at least this often (s). */
+const SHADOW_STEP = (0.4 * Math.PI) / 180;
+const SHADOW_EVERY = 2;
+
+/** The share a source keeps at travel progress k: sources only in the view left fade out, then those only in the next fade in. */
+export function slotWeight(inA: boolean, inB: boolean, k: number): number {
+  if (inA && inB) return 1;
+  const s = (x: number): number => {
+    const t = Math.min(1, Math.max(0, x));
+    return t * t * (3 - 2 * t);
+  };
+  if (inA) return 1 - s(k * 2);
+  if (inB) return s(k * 2 - 1);
+  return 0;
 }
 
 const col = (c: HouseColour): Color => new Color(...houseLinear(c));
 const setRgb = (c: Color, v: Rgb, k = 1): Color => c.fromArray(v).multiplyScalar(k);
 
+interface Source {
+  id: string;
+  at: Vector3;
+  colour: Color;
+  distance: number;
+  /** this frame's strength */
+  power: number;
+  pool: { mesh: Mesh; material: MeshBasicMaterial } | null;
+}
+
 /**
  * The lights the house adds to the scene: the sun (or moon) through the glass, the lamps, the fire. `apply(sky, t, w)`
  * sets them for this frame; `w` is how much of the house's own lighting is wanted (1 in the house's views, 0 in the
  * bench's own, between while travelling).
+ *
+ * With `views` (the default on the page) the lamps and the fire are sources, not lights: a fixed set of `SLOTS` point
+ * lights is given each frame to the sources the current view lists (house/furnish.ts VIEW_LIGHTS), cross-faded while
+ * travelling, and every lamp without a real light reads as lit by its glowing shade and its painted pool. Without it,
+ * one point light per lamp and one for the fire. With `shadow: 'static'` the sun's shadow map is drawn only when the
+ * sun has moved (and now and then, for whatever moved under it).
  */
 export class HouseLights {
   readonly root = new Object3D();
   readonly sun: DirectionalLight;
-  readonly lamps: Array<{ spec: LampSpec; light: PointLight }> = [];
-  readonly fire: PointLight;
+  /** the real point lights: one per lamp then the fire, or the SLOTS */
+  readonly points: PointLight[] = [];
+  readonly sources: Source[] = [];
+  private readonly fireSrc: Source;
   private readonly fireBase: number;
   private readonly centre: Vector3;
   private readonly reach: number;
   private readonly reducedMotion: boolean;
+  private readonly views: Readonly<Record<ViewId, readonly string[]>> | null;
+  private readonly staticShadow: boolean;
   private readonly flashColour = col('standin-flash');
   private readonly tmp = new Color();
+  private readonly shadowDir = new Vector3(0, 0, 0);
+  private shadowAge = Infinity;
+  private blend: { a: ViewId; b: ViewId; k: number } = { a: 'room', b: 'room', k: 0 };
+  /** the share of each source's light a real light gives this frame (0..1) */
+  readonly real = new Map<string, number>();
+  private readonly byId: Map<string, Source>;
+  /** each lamp's full strength and the share it keeps by day, in the order of the lamps */
+  private readonly specPower: number[];
+  private readonly specDay: number[];
 
-  constructor(o: { centre: V3; reach: number; lamps: readonly LampSpec[]; fire: { at: V3; intensity: number; distance: number }; reducedMotion: boolean }) {
+  constructor(o: {
+    centre: V3;
+    reach: number;
+    lamps: readonly LampSpec[];
+    fire: { at: V3; intensity: number; distance: number };
+    reducedMotion: boolean;
+    views?: Readonly<Record<ViewId, readonly string[]>> | null;
+    shadow?: 'static' | 'live';
+  }) {
     this.root.name = 'house-lights';
     this.centre = new Vector3(...o.centre);
     this.reach = o.reach;
     this.reducedMotion = o.reducedMotion;
+    this.views = o.views ?? null;
+    this.staticShadow = o.shadow !== 'live';
     // the sun: one shadowed directional light whose camera covers the whole building
     this.sun = new DirectionalLight(col('lamp-warm'), 0);
     this.sun.name = 'house-sun';
@@ -88,6 +151,7 @@ export class HouseLights {
     s.blurSamples = 8;
     s.bias = -0.0005;
     s.normalBias = 0.05;
+    s.autoUpdate = !this.staticShadow;
     const cam = s.camera;
     cam.left = -o.reach;
     cam.right = o.reach;
@@ -99,24 +163,45 @@ export class HouseLights {
     this.sun.target.position.copy(this.centre);
     this.root.add(this.sun, this.sun.target);
     for (const spec of o.lamps) {
-      const light = new PointLight(spec.light ? new Color().fromArray(spec.light) : col(spec.colour), 0, spec.distance, 2);
-      light.name = `house-lamp:${spec.id}`;
-      light.position.set(...spec.at);
-      this.root.add(light);
-      this.lamps.push({ spec, light });
+      let pool: Source['pool'] = null;
+      if (this.views && spec.pool) {
+        const material = lightPoolMaterial();
+        const mesh = lightPoolMesh(material, spec.pool.radius, this.sources.length + 1);
+        mesh.position.set(...spec.pool.at);
+        mesh.updateMatrix();
+        mesh.matrixAutoUpdate = false;
+        this.root.add(mesh);
+        pool = { mesh, material };
+      }
+      this.sources.push({ id: spec.id, at: new Vector3(...spec.at), colour: spec.light ? new Color().fromArray(spec.light) : col(spec.colour), distance: spec.distance, power: 0, pool });
     }
-    this.fire = new PointLight(col('fire-light'), o.fire.intensity, o.fire.distance, 2);
-    this.fire.name = 'house-fire';
-    this.fire.position.set(...o.fire.at);
+    this.fireSrc = { id: 'fire', at: new Vector3(...o.fire.at), colour: col('fire-light'), distance: o.fire.distance, power: 0, pool: null };
+    this.sources.push(this.fireSrc);
+    this.byId = new Map(this.sources.map((s) => [s.id, s]));
+    this.specPower = o.lamps.map((l) => l.intensity);
+    this.specDay = o.lamps.map((l) => l.day ?? 0);
     this.fireBase = o.fire.intensity;
-    this.root.add(this.fire);
+    const n = this.views ? SLOTS : this.sources.length;
+    for (let i = 0; i < n; i++) {
+      const src = this.sources[i]!;
+      const light = new PointLight(src.colour, 0, src.distance, 2);
+      light.name = this.views ? `house-light-slot:${i}` : `house-light:${src.id}`;
+      light.position.copy(src.at);
+      this.root.add(light);
+      this.points.push(light);
+    }
+  }
+
+  /** Which views' lights are wanted: travelling from `a` to `b` at progress k (0..1); at rest a = b. */
+  setViews(a: ViewId, b: ViewId, k: number): void {
+    this.blend = { a, b, k };
   }
 
   /**
    * Light this frame from the sky. `t` is time in seconds (for the fire), `w` the house's share (see the class),
    * `lit` the lamps' level if the caller eases it (default: straight from the sky's darkness).
    */
-  apply(sky: SkyState, t: number, w: number, lit?: number): void {
+  apply(sky: SkyState, t: number, w: number, lit?: number, dt = 1 / 60): void {
     // the sun or the moon, whichever gives more light, through the glass
     const sunK = Math.max(0, Math.min(2, sky.sun.strength)) * SKY_LIGHT.sun;
     const moonK = Math.max(0, Math.min(2, sky.moon.strength)) * SKY_LIGHT.moon;
@@ -127,12 +212,60 @@ export class HouseLights {
     setRgb(this.sun.color, by.colour);
     // a sun under the horizon lights nothing (its light would come up through the floor)
     this.sun.intensity = d[1] > 0.01 ? k * w * Math.min(1, d[1] * 8) : 0;
-    // the lamps: on as it darkens
+    if (this.staticShadow) {
+      // its shadow is drawn again only when it has turned, or now and then for what moved under it; never while dark
+      this.shadowAge += dt;
+      const len = Math.hypot(d[0], d[1], d[2]) || 1;
+      const cos = (d[0] * this.shadowDir.x + d[1] * this.shadowDir.y + d[2] * this.shadowDir.z) / len;
+      if (this.sun.intensity > 0 && (cos < Math.cos(SHADOW_STEP) || this.shadowAge > SHADOW_EVERY)) {
+        this.sun.shadow.needsUpdate = true;
+        this.shadowDir.set(d[0] / len, d[1] / len, d[2] / len);
+        this.shadowAge = 0;
+      }
+    }
+    // the sources' strengths: the lamps on as it darkens; the fire whatever the hour, more as the day goes
     const level = lit ?? lampLevel(sky.dark);
-    for (const { spec, light } of this.lamps) light.intensity = spec.intensity * Math.max(level, spec.day ?? 0) * w;
-    // the fire burns whatever the hour; it matters more as the day goes
-    this.fire.intensity = this.fireBase * fireFlicker(t, this.reducedMotion) * (0.45 + 0.55 * level) * Math.max(0.15, w);
+    for (let i = 0; i < this.sources.length - 1; i++) this.sources[i]!.power = this.specPower[i]! * Math.max(level, this.specDay[i]!) * w;
+    this.fireSrc.power = this.fireBase * fireFlicker(t, this.reducedMotion) * (0.45 + 0.55 * level) * Math.max(0.15, w);
+    this.real.clear();
+    if (!this.views) {
+      for (let i = 0; i < this.points.length; i++) {
+        this.points[i]!.intensity = this.sources[i]!.power;
+        this.real.set(this.sources[i]!.id, 1);
+      }
+      return;
+    }
+    // the slots: the sources both views want at full, then those leaving or arriving, cross-faded
+    const A = this.views[this.blend.a], B = this.views[this.blend.b];
+    const want: Array<[string, number]> = [];
+    for (const id of A) if (B.includes(id)) want.push([id, 1]);
+    const k2 = this.blend.k;
+    const moving = k2 < 0.5 ? A.filter((id) => !B.includes(id)).map((id) => [id, slotWeight(true, false, k2)] as [string, number]) : B.filter((id) => !A.includes(id)).map((id) => [id, slotWeight(false, true, k2)] as [string, number]);
+    want.push(...moving);
+    for (let i = 0; i < this.points.length; i++) {
+      const p = this.points[i]!;
+      const wnt = want[i];
+      const src = wnt ? this.byId.get(wnt[0]) : undefined;
+      if (!wnt || !src) {
+        p.intensity = 0;
+        continue;
+      }
+      p.position.copy(src.at);
+      p.color.copy(src.colour);
+      p.distance = src.distance;
+      p.intensity = src.power * wnt[1];
+      this.real.set(src.id, wnt[1]);
+    }
+    // the painted pools: a lamp's own light where it has no real one
+    for (let i = 0; i < this.sources.length - 1; i++) {
+      const s = this.sources[i]!;
+      if (!s.pool) continue;
+      const k = (s.power / Math.max(1e-6, this.specPower[i]!)) * (1 - (this.real.get(s.id) ?? 0)) * POOL_GAIN;
+      s.pool.material.color.copy(s.colour).multiplyScalar(k);
+      s.pool.mesh.visible = k > 0.002;
+    }
   }
+
 
   /** The sky's light for the hemisphere: its colours and its strength (with a lightning flash's cold added). */
   ambient(sky: SkyState, sky0: Color, ground0: Color): { sky: Color; ground: Color; intensity: number } {

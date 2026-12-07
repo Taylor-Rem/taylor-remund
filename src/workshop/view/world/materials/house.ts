@@ -4,8 +4,20 @@
  * (`outside.glass(pane)`). When the sky's code is absent these stand in: a backdrop that paints its vertex colours
  * and ignores the light, and a faint clear glass.
  */
-import { Color, MeshBasicMaterial, type Material } from 'three';
+import { AdditiveBlending, Color, MeshBasicMaterial, type Material } from 'three';
 import { houseLinear } from '../palette/house.ts';
+
+/**
+ * A lamp's painted pool of light (kit/house-light.ts): its vertex colours times its colour, added to what is under
+ * it. Its colour is the lamp's, scaled each frame by how lit the lamp is and whether a real light already does the
+ * work (house/light.ts); black adds nothing. One per lamp.
+ */
+export function lightPoolMaterial(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, fog: false, toneMapped: true });
+  m.color.setScalar(0);
+  m.name = 'house-light-pool';
+  return m;
+}
 
 /** The stand-in backdrop: vertex colours, unlit, behind everything (its faces turn inward: kit/house-standin.ts). */
 export function standInDomeMaterial(): MeshBasicMaterial {

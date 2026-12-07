@@ -19,8 +19,9 @@ import {
   RIDGE, RIDGE_Z, ROCK_Z, ROUND, SERVICE, SKYLIGHT, STAIR, STEP, loftPosts, panes, roofY, type Opening,
 } from './layout.ts';
 import { POSES } from './views.ts';
-import { GLOW, PLACEMENTS, resolvePlacements, type Placement } from './furnish.ts';
+import { AREA_FLOOR, GLOW, PLACEMENTS, POOL, VIEW_LIGHTS, lampId, resolvePlacements, type Placement } from './furnish.ts';
 import { HouseLights, lampLevel, type LampSpec } from './light.ts';
+import { mergeStatic } from '../kit/house-merge.ts';
 
 export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
@@ -193,7 +194,9 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
       const g = thing.glow.at;
       const lat: V3 = [at[0] + g[0] * Math.cos(yaw) + g[2] * Math.sin(yaw), at[1] + g[1], at[2] - g[0] * Math.sin(yaw) + g[2] * Math.cos(yaw)];
       const spec = GLOW[pl.id] ?? { intensity: 30, distance: 16 };
-      lamps.push({ id: `${pl.id}@${pl.area}${i}`, at: lat, intensity: spec.intensity, distance: Math.max(spec.distance, thing.glow.reach), colour: 'lamp-warm', light: thing.glow.colour, day: pl.area === 'vibe' ? 0.25 : 0 });
+      // its painted pool lies on its area's floor under it, just above the rugs
+      const pool = { at: [lat[0], AREA_FLOOR[pl.area] + 0.24, lat[2]] as V3, radius: POOL[pl.id] ?? 3 };
+      lamps.push({ id: lampId(pl), at: lat, intensity: spec.intensity, distance: Math.max(spec.distance, thing.glow.reach), colour: 'lamp-warm', light: thing.glow.colour, day: pl.area === 'vibe' ? 0.25 : 0, pool });
     }
   }
 
@@ -235,16 +238,39 @@ export interface MountedHouse extends House {
   setGlass(outside: Pick<Outside, 'glass'>): void;
   /** How much of the house's own light is wanted (1 in its views, 0 in the bench's), for this frame on. */
   setShare(w: number): void;
+  /** Which views' lights are wanted: travelling from `a` to `b` at progress k; at rest a = b. */
+  setViews(a: ViewId, b: ViewId, k: number): void;
   /** The house's lights (for the page's look and its tests). */
   readonly lights: HouseLights;
-  readonly stats: { triangles: number; pieces: number; things: number; lamps: number; standIn: boolean };
+  readonly stats: { triangles: number; pieces: number; things: number; lamps: number; standIn: boolean; draws: { before: number; after: number } };
 }
 
-export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMotion: boolean; standInThings: boolean; things?: ThingDrawing }): MountedHouse {
+/**
+ * How the house spends the frame (each on by default; the page's switches turn them off to measure what each buys):
+ * the sun's shadow drawn only when the sun moves, a fixed few real lights chosen per view, still geometry merged by
+ * material within each area.
+ */
+export interface HouseSpeed {
+  shadow: 'static' | 'live';
+  lights: 'views' | 'all';
+  merge: boolean;
+}
+
+export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMotion: boolean; standInThings: boolean; things?: ThingDrawing; speed?: Partial<HouseSpeed> }): MountedHouse {
+  const speed: HouseSpeed = { shadow: 'static', lights: 'views', merge: true, ...o.speed };
   const drawThing = o.things?.realize ?? realize;
   const object = new Group();
   object.name = 'house';
-  for (const p of build.architecture) object.add(realize(p, { castShadow: true }));
+  // what never moves, by area: the building, and the things of each part of the house (culled each as one)
+  const area = (name: string): Group => {
+    const g = new Group();
+    g.name = `house-static:${name}`;
+    object.add(g);
+    return g;
+  };
+  const building = area('building');
+  const areas: Record<Placement['area'], Group> = { hall: area('hall'), vibe: area('vibe'), loft: area('loft'), relax: area('relax') };
+  for (const p of build.architecture) building.add(realize(p, { castShadow: true }));
   const glassMeshes: Array<{ pane: PaneSpec; meshes: Mesh[] }> = [];
   for (const g of build.glass) {
     const obj = realize(g.piece, { castShadow: false });
@@ -257,7 +283,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
   }
   const logs = realize(build.fire.logs, { castShadow: true });
   logs.position.set(...build.fire.floor);
-  object.add(logs);
+  areas.relax.add(logs);
   const flames = build.fire.flames.map((f) => {
     const obj = realize(f.piece, { castShadow: false });
     obj.position.set(...f.at);
@@ -269,7 +295,20 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     obj.position.set(...t.placement.at);
     obj.rotation.y = (t.placement.yaw * Math.PI) / 180;
     obj.name = `thing:${t.placement.id}`;
-    object.add(obj);
+    areas[t.placement.area].add(obj);
+  }
+  const draws = { before: 0, after: 0 };
+  for (const g of [building, ...Object.values(areas)]) {
+    if (speed.merge) {
+      const r = mergeStatic(g);
+      draws.before += r.before;
+      draws.after += r.after;
+    } else {
+      g.traverse((x) => {
+        if ((x as Mesh).isMesh) draws.before++;
+      });
+      draws.after = draws.before;
+    }
   }
 
   const lights = new HouseLights({
@@ -278,6 +317,8 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     lamps: build.lamps,
     fire: { at: build.fire.light, intensity: 140, distance: 30 },
     reducedMotion: o.reducedMotion,
+    views: speed.lights === 'views' ? VIEW_LIGHTS : null,
+    shadow: speed.shadow,
   });
   object.add(lights.root);
 
@@ -292,7 +333,10 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     views,
     eye: EYE,
     lights,
-    stats: { triangles: build.triangles, pieces: build.architecture.length + build.glass.length + build.things.length, things: build.things.length, lamps: build.lamps.length, standIn: o.standInThings },
+    stats: { triangles: build.triangles, pieces: build.architecture.length + build.glass.length + build.things.length, things: build.things.length, lamps: build.lamps.length, standIn: o.standInThings, draws },
+    setViews(a, b, k) {
+      lights.setViews(a, b, k);
+    },
     setGlass(outside) {
       for (const g of glassMeshes) {
         const m: Material = outside.glass(g.pane);
@@ -310,7 +354,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
       t += dt;
       const target = lampLevel(sky.dark);
       lit = lit < 0 ? target : lit + (target - lit) * (1 - Math.exp(-2.5 * Math.min(0.1, dt)));
-      lights.apply(sky, t, share, lit);
+      lights.apply(sky, t, share, lit, dt);
       o.things?.setLit?.(lit);
       // the flames: each breathes on its own phase; steady under reduced motion
       for (const f of flames) {

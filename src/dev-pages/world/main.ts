@@ -72,7 +72,10 @@ export async function bootWorld(): Promise<void> {
     // on the bench's (contract.ts ThingMaterials); the stand-in boxes use only the bench's classes
     const mats = found.thingMaterials ? found.thingMaterials(ctx.materials, { tier: ctx.tier }) : null;
     const things = mats ? { realize: (p: Piece, o?: { castShadow?: boolean }) => realizeWith(p, mats, o ?? {}), setLit: (l: number) => mats.setLit(l) } : undefined;
-    house = mountHouse(build, (p, o) => ctx.realize(p, o ?? {}), { reducedMotion, standInThings: found.things !== 'real', ...(things ? { things } : {}) });
+    // the speed switches, each on unless the address turns it off (to measure what each buys): ?shadow=live,
+    // ?lights=all, ?merge=0
+    const speed = { shadow: q.get('shadow') === 'live' ? 'live' : 'static', lights: q.get('lights') === 'all' ? 'all' : 'views', merge: q.get('merge') !== '0' } as const;
+    house = mountHouse(build, (p, o) => ctx.realize(p, o ?? {}), { reducedMotion, standInThings: found.things !== 'real', speed, ...(things ? { things } : {}) });
     ctx.scene.add(house.object);
     return {
       root: house.object,
@@ -244,6 +247,7 @@ export async function bootWorld(): Promise<void> {
     const share = (v: ViewId): number => (v === 'bench' ? 0 : 1);
     const w = share(lookA) + (share(lookB) - share(lookA)) * lookK;
     H.setShare(w);
+    H.setViews(lookA, lookB, lookK);
     H.light(skyNow, dt);
     const amb = H.lights.ambient(skyNow, hemiSky, hemiGround);
     look.apply(lookA, lookB, lookK, w, amb);
