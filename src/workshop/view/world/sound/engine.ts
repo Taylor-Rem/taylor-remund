@@ -22,13 +22,15 @@
  *
  * `step` is called once a frame with `now` (the context's time, or the offline render's): it eases every level over
  * `dt` (nothing follows the frame rate), sets the nodes, and starts the grains that fall in this step a little ahead
- * of `now`, so none starts in the past.
+ * of `now`, so none starts in the past. The wind's band and level follow a gust (0..1): the sky's gusts when its
+ * state has `gust` (one swell each, and the rain thrown at the glass swells the glass bed and the drops with it,
+ * schedule.ts `Gusts`), or the wind's own wobble for an older sky.
  */
 import type { SkyState, SoundScene, V3 } from '../contract.ts';
 import { dbToGain, ease, seedOf, seeded, softCeiling, wobble, type Buf } from './dsp.ts';
 import { hear, panOf, targets, TUNING, type SkyHeard } from './levels.ts';
 import { VARIANTS, GRAIN_IDS, THUNDER_KINDS, grainRate, type GrainId, type Rendered } from './render.ts';
-import { Crackle, Stream, Thunderer, type Grain, type ThunderVoice } from './schedule.ts';
+import { Crackle, Gusts, Stream, Thunderer, type Blow, type Grain, type ThunderVoice } from './schedule.ts';
 import type { ThunderKind } from './render.ts';
 
 /** Grains start this far ahead of `now` (s): late enough never to be in the past, early enough to be with the frame. */
@@ -110,6 +112,11 @@ export interface Meter {
   rolls: number;
   /** thunders sounding now, and the last few scheduled (newest first) */
   thunders: number;
+  /** the sky's gusts taken, the newest first; the wind's gust now (0..1) and the rain thrown at the glass (0..1) */
+  gusts: number;
+  gustLog: readonly { seq: number; strength: number; age: number }[];
+  gust: number;
+  thrown: number;
   log: readonly ThunderVoice[];
   grains: number;
 }
@@ -139,7 +146,10 @@ export class Engine {
   private readonly thunder: Thunderer;
   private readonly thunderNodes = new Map<number, { s: AudioBufferSourceNode; g: GainNode }>();
   private log: ThunderVoice[] = [];
-  private readonly gusts: (t: number) => number;
+  private readonly gusts: Gusts;
+  /** the sky's newest gust taken, for the page to show */
+  private gustLog: { seq: number; strength: number; age: number }[] = [];
+  private blow: Blow = { gust: 0.5, glass: 0, taken: null };
   private t = 0;
   private now = 0;
   /** when each grain still sounding ends (context time): a cap on how many at once, kept without `onended` so an offline render counts as a live one does */
@@ -225,7 +235,7 @@ export class Engine {
     this.drips = new Stream(seedOf(`drips.${seed}`));
     const kinds = { grumble: VARIANTS.grumble, roll: VARIANTS.roll, crack: VARIANTS.crack };
     this.thunder = new Thunderer(seedOf(`thunder.${seed}`), kinds, (kind: ThunderKind, v) => thunderSeconds[kind][v]!);
-    this.gusts = wobble(seeded(seedOf(`gusts.${seed}`)), GRAPH.gusts.lo, GRAPH.gusts.hi, GRAPH.gusts.voices);
+    this.gusts = new Gusts(wobble(seeded(seedOf(`gusts.${seed}`)), GRAPH.gusts.lo, GRAPH.gusts.hi, GRAPH.gusts.voices));
   }
 
   /** Set a parameter toward `v`, gliding a little (no zipper), and only when it has moved. */
@@ -240,7 +250,10 @@ export class Engine {
   setAudible(on: boolean, now: number, tau = FADE_TAU): void {
     // back after a silence (off, the mute, a hidden tab: the engine was not stepped, or not heard): a roll still
     // waiting from a strike before it would come with no flash to go with it, so it is let go
-    if (on && !this.audible) this.thunder.forget();
+    if (on && !this.audible) {
+      this.thunder.forget();
+      this.gusts.forget();
+    }
     // and going silent, thunder already playing fades with the master and stops: it would otherwise carry on mid-roll
     // when the sound comes back, with no flash to go with it
     if (!on && this.audible) {
@@ -260,7 +273,7 @@ export class Engine {
   }
 
   /** One frame: ease toward the sky's and the place's targets, set the nodes, start this step's grains. */
-  step(dt: number, sky: SkyHeard & Pick<SkyState, 'flash' | 'strike'>, listener: V3, facing: V3, now: number): void {
+  step(dt: number, sky: SkyHeard & Pick<SkyState, 'flash' | 'strike' | 'gust'>, listener: V3, facing: V3, now: number): void {
     if (this.stopped || !(dt > 0)) return;
     const dtc = Math.min(dt, 0.25);
     this.t += dtc;
@@ -280,10 +293,14 @@ export class Engine {
     k.panGlass = e(k.panGlass, tg.pan.glass);
     k.panOverhead = e(k.panOverhead, tg.pan.overhead);
     k.panFire = e(k.panFire, tg.pan.fire);
-    // the wind gusts: it rises and falls, never a steady hiss
-    const gust = 0.5 + 0.5 * this.gusts(this.t);
+    // the wind gusts: it rises and falls, never a steady hiss; with the sky's gusts, one swell for each (and the rain
+    // thrown at the glass with it swells briefly), over a quieter floor
+    const blow = (this.blow = this.gusts.step(dt, sky.gust));
+    if (blow.taken) this.gustLog = [blow.taken, ...this.gustLog].slice(0, 6);
+    const gust = blow.gust;
+    const thrown = dbToGain(TUNING.gust.glassDb * blow.glass);
     const on = this.heard;
-    this.glide(this.glass.g.gain, k.glass * on('glass'), now);
+    this.glide(this.glass.g.gain, k.glass * thrown * on('glass'), now);
     this.glide(this.glass.p.pan, k.panGlass, now, 0.1);
     this.glide(this.wall.gain, k.wall * on('wall'), now);
     this.glide(this.wind.g.gain, k.wind * GRAPH.windGain(gust) * on('wind'), now, 0.12);
@@ -299,9 +316,9 @@ export class Engine {
       const s = GRAIN_SPREAD.crackle(gr.r);
       this.grain('crackle', gr, at, k.crackle * s.gain * on('crackle'), k.panFire + s.pan, s.rate, this.room);
     }
-    for (const gr of this.drops.step(dtc, k.drop > 1e-4 ? tg.rate.drop : 0)) {
+    for (const gr of this.drops.step(dtc, k.drop > 1e-4 ? tg.rate.drop * (1 + TUNING.gust.patter * blow.glass) : 0)) {
       const s = GRAIN_SPREAD.drop(gr.r);
-      this.grain('drop', gr, at, k.drop * s.gain * on('drop'), k.panOverhead + s.pan, s.rate, this.outside);
+      this.grain('drop', gr, at, k.drop * thrown * s.gain * on('drop'), k.panOverhead + s.pan, s.rate, this.outside);
     }
     for (const gr of this.drips.step(dtc, tg.rate.drip)) {
       const s = GRAIN_SPREAD.drip(gr.r);
@@ -412,6 +429,10 @@ export class Engine {
       strikes: this.thunder.strikes,
       rolls: this.rolls,
       thunders: this.thunderNodes.size,
+      gusts: this.gusts.taken,
+      gustLog: this.gustLog,
+      gust: this.blow.gust,
+      thrown: this.blow.glass,
       log: this.log,
       grains: this.ends.filter((e) => e > this.now).length,
     };

@@ -6,15 +6,16 @@ import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { dcOf, lengthOf, loudnessOf, peakOf, spectrum } from '../../../../src/workshop/audio/measure.ts';
 import { REF_LOUDNESS } from '../../../../src/workshop/audio/render.ts';
-import { ease, gainToDb, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
+import { ease, gainToDb, seeded, wobble, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
 import { renderAll } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { hear, panOf, solidAngle, targets, thunderDelay, thunderOf, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
 import { BED_IDS, BED_RMS_DB, GRAIN_IDS, GRAIN_PEAK_DB, VARIANTS, renderBed, renderGrain } from '../../../../src/workshop/view/world/sound/render.ts';
-import { Crackle, Stream, THUNDER, Thunder, Thunderer, type ThunderVoice } from '../../../../src/workshop/view/world/sound/schedule.ts';
+import { Crackle, Gusts, Stream, THUNDER, Thunder, Thunderer, type ThunderVoice } from '../../../../src/workshop/view/world/sound/schedule.ts';
 import type { SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/world-sound/house.ts';
-import type { Strike, V3 } from '../../../../src/workshop/view/world/contract.ts';
-import { MEASURED, STRIKE_SIZES, WEATHER_SKY, stormStrikes, strikeAt, strikeFlash, type StrikeAt, type StrikeSize } from '../../../../src/dev-pages/world-sound/presets.ts';
+import type { Gust, Strike, V3 } from '../../../../src/workshop/view/world/contract.ts';
+import { MEASURED, STRIKE_SIZES, WEATHER_SKY, gustAt, skyGusts, stormStrikes, strikeAt, strikeFlash, type GustAt, type StrikeAt, type StrikeSize } from '../../../../src/dev-pages/world-sound/presets.ts';
+import { swellDb } from '../../../../src/dev-pages/world-sound/swell.ts';
 import { loudness2, loudnessBand, loudnessSmall, mixdown, soundingShare } from './mixdown.ts';
 
 const SR = 48000;
@@ -514,6 +515,113 @@ describe('thunder by strike (Taylor, 2026-12-07): one for each strike, by its di
     const th = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 60, () => 0, { strike: (t) => strikeAt(list, t), solo: ['thunder'] });
     const bed = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 60, () => 0, { strike: () => null });
     expect(soundingShare(th, bed, SR), 'share of the minute with thunder within 10 dB of the storm').toBeGreaterThan(0.6);
+  });
+});
+
+describe('the wind\'s gusts from the sky (Taylor, 2026-12-07): what is heard and what is seen are one gust', () => {
+  const G = TUNING.gust;
+  const flat = () => 0;
+  const gust = (seq: number, strength: number, age = 0): Gust => ({ seq, strength, age });
+  /** step at 60 Hz for `secs`; the gust each step from `sky(t)` */
+  const run = (sky: (t: number) => Gust | null | undefined, secs: number, w: (t: number) => number = flat, dt = 1 / 60) => {
+    const g = new Gusts(w);
+    const out: { t: number; gust: number; glass: number }[] = [];
+    for (let i = 0; i * dt < secs; i++) {
+      const b = g.step(dt, sky(i * dt));
+      out.push({ t: (i + 1) * dt, gust: b.gust, glass: b.glass });
+    }
+    return { g, out, at: (t: number) => out[Math.min(out.length - 1, Math.round(t / dt) - 1)]! };
+  };
+  test('an older sky (no gust in its state): the wind gusts as it always has', () => {
+    const w = wobble(seeded(5), 0.04, 0.22, 4);
+    const r = run(() => undefined, 30, w);
+    for (const x of r.out) expect(x.gust).toBeCloseTo(0.5 + 0.5 * w(x.t), 12);
+    expect(r.out.every((x) => x.glass === 0)).toBe(true);
+  });
+  test('a gust swells from its start: up over the half second, held, down over a few seconds, by its strength', () => {
+    const r = run((t) => (t < 1 ? null : gust(1, 0.8, t - 1)), 8);
+    expect(r.at(0.9).gust).toBeCloseTo(G.floor, 6);
+    const top = G.floor + 0.8 ** G.curve * (1 - G.floor);
+    expect(r.at(1 + G.rise / 2).gust).toBeGreaterThan(G.floor + 0.2 * (top - G.floor));
+    expect(r.at(1 + G.rise / 2).gust).toBeLessThan(G.floor + 0.8 * (top - G.floor));
+    expect(r.at(1 + G.rise + G.hold / 2).gust).toBeCloseTo(top, 6);
+    expect(r.at(1 + G.rise + G.hold + G.fall + 0.1).gust).toBeCloseTo(G.floor, 6);
+    // the rain thrown at the glass: faster and briefer
+    expect(r.at(1 + G.glassRise + 0.05).glass).toBeCloseTo(0.8, 6);
+    expect(r.at(1 + G.glassRise + G.glassHold + G.glassFall + 0.1).glass).toBe(0);
+    expect(r.g.taken).toBe(1);
+  });
+  test('a gust first seen late is still in time (its age counted); one long over is not taken', () => {
+    const late = run(() => gust(1, 1, 1 + 1 / 60), 0.02);
+    expect(late.out[0]!.gust).toBeCloseTo(1, 6);
+    const over = run(() => gust(1, 1, G.over + 1), 2);
+    expect(over.g.taken).toBe(0);
+    expect(over.out.every((x) => x.gust === G.floor)).toBe(true);
+  });
+  test('between gusts a quieter floor that moves: never steady, never silent', () => {
+    const w = wobble(seeded(5), 0.04, 0.22, 4);
+    const r = run(() => null, 60, w);
+    const v = r.out.map((x) => x.gust);
+    expect(Math.min(...v)).toBeGreaterThan(0.05);
+    expect(Math.max(...v)).toBeLessThan(0.5);
+    expect(Math.max(...v) - Math.min(...v)).toBeGreaterThan(0.1);
+  });
+  test('taken carefully: a gust that is not all numbers is ignored, its strength clamped, each seq once, a seq that goes back is a new run', () => {
+    for (const bad of [{ seq: NaN }, { strength: NaN }, { age: NaN }, { strength: Infinity }, { age: -Infinity }]) {
+      const r = run(() => ({ ...gust(1, 0.7), ...bad }), 3);
+      expect(r.g.taken, JSON.stringify(bad)).toBe(0);
+      expect(r.out.every((x) => Number.isFinite(x.gust) && x.gust === G.floor), JSON.stringify(bad)).toBe(true);
+    }
+    expect(Math.max(...run(() => gust(1, 7), 3).out.map((x) => x.gust))).toBeCloseTo(1, 6);
+    expect(Math.max(...run(() => gust(1, -3), 3).out.map((x) => x.gust))).toBe(G.floor);
+    // the same gust every step for a while: one swell
+    expect(run((t) => gust(1, 0.5, t), 4).g.taken).toBe(1);
+    // the sky made again: its seqs start over, and are heard
+    const back = run((t) => (t < 3 ? gust(5, 0.5, t) : gust(1, 0.5, t - 3)), 6);
+    expect(back.g.taken).toBe(2);
+    // a dt that is not a number moves nothing
+    const g = new Gusts(flat);
+    expect(Number.isFinite(g.step(NaN, gust(1, 1)).gust)).toBe(true);
+  });
+  test('a burst cannot stack: a new gust every frame for four seconds is never more than one', () => {
+    const r = run((t) => gust(Math.floor(t * 60) + 1, 1, 0), 4);
+    expect(r.g.taken).toBeGreaterThan(200);
+    expect(Math.max(...r.out.map((x) => x.gust))).toBeLessThanOrEqual(1 + 1e-9);
+    expect(Math.max(...r.out.map((x) => x.glass))).toBeLessThanOrEqual(1 + 1e-9);
+    // the newest takes over from where the swell is: a weaker one after a strong one rises (or falls) from there, no jump
+    const two = run((t) => (t < 1 ? gust(1, 1, t) : gust(2, 0.3, t - 1)), 4);
+    for (let i = 1; i < two.out.length; i++) expect(Math.abs(two.out[i]!.gust - two.out[i - 1]!.gust)).toBeLessThan(0.12);
+  });
+  test('after a silence no swell carries on', () => {
+    const g = new Gusts(flat);
+    for (let i = 0; i < 40; i++) g.step(1 / 60, gust(1, 1, i / 60));
+    g.forget();
+    expect(g.step(1 / 60, null).gust).toBe(G.floor);
+  });
+
+  const rendered = renderAll(SR);
+  const p = PLACES.relax;
+  const storm = { ...WEATHER_SKY.storm, dark: 1, flash: 0 };
+  test.each(STORM_SEEDS)('the storm by the hearth with the sky\'s gusts, seed %i: under -12 dBFS peak and -36 loudness', (seed) => {
+    const list = skyGusts(seed, 20);
+    expect(list.length).toBeGreaterThanOrEqual(2);
+    const m = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 20, () => 0, { seed, strike: () => null, gust: (t) => gustAt(list, t) });
+    expect(gainToDb(Math.max(peakOf(m.L), peakOf(m.R)))).toBeLessThanOrEqual(-12);
+    expect(loudness2(m.L, m.R, SR)).toBeLessThanOrEqual(-36);
+  });
+  test.each([0.35, 0.6, 1])('a gust of strength %f is a swell of 4 to 8 dB in the wind\'s band over its floor', (strength) => {
+    const one: GustAt[] = [{ at: 8, strength }];
+    const m = mixdown(rendered, SR, scene, storm, p.pos, facingOf(p), 14, () => 0, { solo: ['wind'], strike: () => null, gust: (t) => gustAt(one, t) });
+    const s = swellDb(m.L, m.R, SR, 8);
+    expect(s).toBeGreaterThanOrEqual(4);
+    expect(s).toBeLessThanOrEqual(8);
+  });
+  test('the rain thrown at the glass swells the panes\' rain a few dB with it', () => {
+    const one: GustAt[] = [{ at: 8, strength: 1 }];
+    const m = mixdown(rendered, SR, scene, storm, PLACES.loft.pos, facingOf(PLACES.loft), 14, () => 0, { solo: ['glass', 'drop'], strike: () => null, gust: (t) => gustAt(one, t) });
+    const s = swellDb(m.L, m.R, SR, 8);
+    expect(s).toBeGreaterThanOrEqual(2);
+    expect(s).toBeLessThanOrEqual(8);
   });
 });
 
