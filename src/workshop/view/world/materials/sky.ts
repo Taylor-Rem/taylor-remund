@@ -45,6 +45,7 @@ export function outsideUniforms(): Uniforms {
     uFallBox: { value: new Vector4() },
     uGust: v3(),
     uDeep: { value: 0 },
+    uNight: { value: 0 },
     uFoam: v3(),
     uFogDist: { value: 2e5 },
     uLand: { value: 0 },

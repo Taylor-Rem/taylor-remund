@@ -163,6 +163,9 @@ export interface Look extends KeyColours {
   /** 0..1, the deep of the night outside (about 00:30 to 03:30, deepest at 02:00): the land through the glass goes
    *  nearly black, and only lightning shows the valley (Taylor, 2026-12-07). The rooms' own light is not touched. */
   deep: number;
+  /** 0..1, how dark the hour alone makes it (the sun's height, no weather): the outside's lift through a lit room's
+   *  grade follows this, so a grey afternoon is not lifted as if it were night */
+  night: number;
   overcast: number;
   weather: WeatherMix;
   wet: number;
@@ -383,6 +386,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     stars: smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog),
     mist,
     deep: deepAt(hour),
+    night: darkSun,
     overcast,
     weather: { ...w },
     wet,

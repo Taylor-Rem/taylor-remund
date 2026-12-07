@@ -66,6 +66,8 @@ uniform float uDark;
 // the deep of the night outside: the land and the sky's own light go nearly black; lightning, the stars, the moon's
 // rim on the far range and the town's lights do not
 uniform float uDeep;
+// how dark the hour alone makes it (no weather): the night's lift follows this
+uniform float uNight;
 uniform float uFlash;
 // the bolt being drawn: (bearing, elevation of its top, of its foot, its channel's light now), (seed, kind: 0 inside
 // a cloud 1 cloud to cloud 2 to the ground, power, distance m), (the cloud round it lit now, how far round, -, -)
@@ -134,7 +136,7 @@ float hazeOf(float d) { return min(${f(AIR.top)}, (1.0 - exp(-d / ${f(AIR.far)})
  *  land, the cable, the cabin and the lights (the shaders take it as a uniform). */
 export function fogDistance(w: { fog: number; rain: number; snow: number }): number {
   let d = 200000 + (240 - 200000) * Math.pow(w.fog, 0.6);
-  d = Math.min(d, 1e6 + (2600 - 1e6) * w.rain, 1e6 + (1300 - 1e6) * w.snow);
+  d = Math.min(d, 1e6 + (2600 - 1e6) * w.rain, 1e6 + (2200 - 1e6) * w.snow);
   return d;
 }
 
@@ -641,7 +643,7 @@ vec3 boltLight(vec3 m, float landD) {
 
 // the night is painted a few times lighter than its light would make it: a lit room's picture is graded for the room,
 // and its tone curve sinks a night's true values into black (the ridge, the low sky, the land would all go)
-#define NIGHT_LIFT (1.0 + 2.0 * uDark * (1.0 - uDeep))
+#define NIGHT_LIFT (1.0 + 2.0 * uNight * (1.0 - uDeep))
 
 // ---- the whole outside in one direction (house space), seen from a camera (house space)
 vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {

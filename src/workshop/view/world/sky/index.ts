@@ -510,6 +510,7 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   u.uSnowCover!.value = k.snowCover;
   u.uDark!.value = k.dark;
   u.uDeep!.value = k.deep;
+  u.uNight!.value = k.night;
   u.uFlash!.value = k.flash;
   const b = k.bolt;
   (u.uBolt!.value as Vector4).set(b.az, b.elTop, b.elBottom, b.channel);
