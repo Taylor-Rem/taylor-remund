@@ -35,9 +35,11 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * clerestory, alive and lit by its own lamp, the open floor in the middle, the stair climbing the right-hand wall.
    * At the far end the glazed gable fills the top of the picture with the canyon, the river and the lake; under it,
    * three steps down, the bay glows with its fire. Timber frames the whole thing: the bents and the collars overhead
-   * are the picture's frame, not something in the way. Warm near, cool far; the house in front of the land.
+   * are the picture's frame, not something in the way. Warm near, cool far; the house in front of the land. (On a
+   * screen held upright, from the rail's north end looking east and down the hall, so the picture stacks: the gable
+   * and the canyon at the top, the bay and its fire under them, the island in the middle, the bench's top below.)
    */
-  room: P([-14.2, LOFT + 5.6, 30], [16, F + 2.2, 6.5], 54, { pos: [-14.2, LOFT + 5.6, 24], target: [16, F + 1, 4], fov: 78 }),
+  room: P([-14.2, LOFT + 5.6, 30], [16, F + 2.2, 6.5], 54, { pos: [-14.2, LOFT + 5.6, 0.5], target: [22, F + 1.5, 12], fov: 80 }),
   /**
    * The painting: the bench, exactly as it is: its own camera, its lamp, its crew. The house shows only at the edges
    * and through its window, the mountain right there beyond the glass. (Nominal: the bench's own camera at home,

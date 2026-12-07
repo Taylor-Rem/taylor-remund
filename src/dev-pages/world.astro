@@ -22,9 +22,13 @@
     <meta name="robots" content="noindex" />
     <title>The house</title>
     <style is:global>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #12292c; overscroll-behavior: none; }
+      /* (the room's own dark timber while the house is built; the picture fades in over it, and the controls wait for
+         it: body.up, set on the first settled frame) */
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #221911; overscroll-behavior: none; }
       #stage-root { position: fixed; inset: 0; }
-      canvas#stage { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      canvas#stage { display: block; width: 100vw; height: 100vh; touch-action: none; opacity: 0; transition: opacity 0.7s ease; }
+      body.up canvas#stage { opacity: 1; }
+      body:not(.up) #views, body:not(.up) #controls, body:not(.up) .skyc, body:not(.up) #hud { visibility: hidden; }
       #veil { position: fixed; inset: 0; display: none; touch-action: none; }
       canvas#fade { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; opacity: 0; }
       /* the view buttons at the top middle (the sky's panel takes the bottom middle, the sound's switch the top right);
@@ -73,6 +77,7 @@
       import { bootWorld } from './world/main.ts';
       bootWorld().catch((e) => {
         console.error(e);
+        document.body.classList.add('up');
         (window as unknown as { __ready: boolean }).__ready = true;
       });
     </script>

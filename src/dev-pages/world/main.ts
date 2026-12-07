@@ -470,6 +470,8 @@ export async function bootWorld(): Promise<void> {
   if (first !== 'bench') arrive(first);
   else arrive('bench');
   await stage.compileObject(stage.scene);
+  // the picture, once its first frame at the view is drawn: it fades in, and the controls with it
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('up')));
   // measurement probes (what the rest of a frame costs): ?probe=nohouse hides the house (its lights stay, at the
   // same count), ?probe=nosky the outside and the glass
   const probe = q.get('probe');

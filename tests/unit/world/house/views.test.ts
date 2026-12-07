@@ -25,6 +25,22 @@ describe('the five views', () => {
     expect(clear(HUB, 0.4)).toBe(true);
   });
 
+  it('on a screen held upright too: every pose in the open air, and the travel between them clear', () => {
+    const hung = hangingBoxes((p) => STAND_IN_SIZES[p.id].size);
+    const NEAR = 0.5;
+    const inHung = (p: readonly number[]): boolean => hung.some((b) => [0, 1, 2].every((i) => p[i]! > b.min[i]! - NEAR && p[i]! < b.max[i]! + NEAR));
+    const tall = 390 / 844;
+    for (const a of VIEWS) {
+      if (a !== 'bench') expect(clear(poseFor(a, tall).pos, 0.4), `${a} upright`).toBe(true);
+      for (const b of VIEWS) {
+        if (a === b) continue;
+        const pts = travel(poseFor(a, tall), a, poseFor(b, tall), b).samples(400);
+        const blocked = pts.filter((p) => !clear(p, NEAR) || inHung(p));
+        expect(blocked.length, `${a} -> ${b} upright: ${JSON.stringify(blocked.slice(0, 3))}`).toBe(0);
+      }
+    }
+  });
+
   it('a tall screen widens the lens, never past 82 degrees', () => {
     for (const v of VIEWS) {
       const wide = poseFor(v, 1.6), tall = poseFor(v, 390 / 844);
