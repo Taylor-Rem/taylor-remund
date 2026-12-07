@@ -65,7 +65,7 @@ sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 200 });
 const moon = new DirectionalLight();
-const lamp = new PointLight(undefined, 0, 40, 1.6);
+const lamp = new PointLight(undefined, 0, 60, 1.2);
 lamp.position.set(...frame.lamp);
 const flash = new DirectionalLight();
 scene.add(hemi, sun, sun.target, moon, moon.target, lamp, flash, flash.target);
@@ -86,7 +86,7 @@ function light(s: SkyState): void {
   moon.position.copy(centre).addScaledVector(new Vector3(...s.moon.dir), 80);
   // the lamp comes on as it gets dark
   const on = Math.min(1, Math.max(0, (s.dark - 0.25) / 0.45));
-  lamp.intensity = on * 70;
+  lamp.intensity = on * 160;
   const lm = (frame.object.children.find((c) => (c as Mesh).isMesh && ((c as Mesh).material as { emissive?: unknown }).emissive !== undefined && (c as Mesh).geometry.type === 'SphereGeometry') as Mesh | undefined)?.material as { emissiveIntensity: number } | undefined;
   if (lm) lm.emissiveIntensity = 0.2 + on * 2.4;
   flash.intensity = s.flash * 3;
@@ -136,10 +136,8 @@ canvas.addEventListener('wheel', (e) => {
 
 const clampMove = (): void => {
   // a few metres either way of where the view started, inside the room
-  for (let i = 0; i < 3; i++) view.pos[i] = Math.max(home.pos[i]! - 12, Math.min(home.pos[i]! + 12, view.pos[i]!));
-  view.pos[0] = Math.max(-5, Math.min(23.5, view.pos[0]));
-  view.pos[1] = Math.max(-2.5, Math.min(9.5, view.pos[1]));
-  view.pos[2] = Math.max(0.8, Math.min(23.2, view.pos[2]));
+  const c = (i: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, Math.max(home.pos[i]! - 12, Math.min(home.pos[i]! + 12, view.pos[i]!))));
+  view.pos = [c(0, -5, 23.5), c(1, -2.5, 9.5), c(2, 0.8, 23.2)];
 };
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -184,6 +182,12 @@ let frames = 0;
 let landUp = false;
 const times: number[] = [];
 void outside.ready.then(() => (landUp = true));
+// what a frame costs the card, where the browser lets a page time it
+const gl = renderer.getContext() as WebGL2RenderingContext;
+const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2') as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
+let query: WebGLQuery | null = null;
+const gpuTimes: number[] = [];
+const gpuMs = (): number | null => (gpuTimes.length ? gpuTimes.reduce((a, b) => a + b, 0) / gpuTimes.length : null);
 const w = window as unknown as Record<string, unknown>;
 w.__sky = {
   scene,
@@ -204,6 +208,8 @@ w.__sky = {
     const m = (outside.object.children[0] as Mesh).material as unknown as { uniforms: Record<string, { value: number }> };
     m.uniforms.uDebug!.value = k;
   },
+  gpuMs,
+  gpuReset: () => (gpuTimes.length = 0),
   cam: (v: View) => {
     view = { ...v, pos: [...v.pos] as V3 };
     home = { ...view, pos: [...view.pos] as V3 };
@@ -217,7 +223,22 @@ function loop(now: number): void {
   const s = outside.update(dt, camera);
   light(s);
   const t0 = performance.now();
+  let timing = false;
+  if (timer && !query) {
+    query = gl.createQuery();
+    if (query) {
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+      timing = true;
+    }
+  }
   renderer.render(scene, camera);
+  if (timing && timer) gl.endQuery(timer.TIME_ELAPSED_EXT);
+  else if (timer && query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {
+    if (!gl.getParameter(timer.GPU_DISJOINT_EXT)) gpuTimes.push(gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6);
+    if (gpuTimes.length > 60) gpuTimes.shift();
+    gl.deleteQuery(query);
+    query = null;
+  }
   times.push(performance.now() - t0, dt * 1000);
   if (times.length > 240) times.splice(0, 2);
   if (landUp && outside.shown >= 1 && ++frames === 3) w.__ready = true;
@@ -232,7 +253,7 @@ function loop(now: number): void {
     const lk = outside.look;
     const b = bearingOf(houseDir(view.az, view.el));
     hud.textContent =
-      `${(ft / n).toFixed(1)} ms a frame · ${(cpu / n).toFixed(2)} ms to submit · ${renderer.info.render.calls} calls\n` +
+      `${(ft / n).toFixed(1)} ms a frame · ${(cpu / n).toFixed(2)} ms to submit · ${gpuMs()?.toFixed(2) ?? '?'} ms on the card · ${renderer.info.render.calls} calls\n` +
       (st ? `land: bake ${st.bakeMs.toFixed(0)} ms (worker) · paint ${st.paintMs.toFixed(0)} ms · ${st.marks} marks · ${(st.gpuBytes / 1048576).toFixed(0)} MB on the GPU\n` : 'land: baking…\n') +
       (lk ? `sun ${lk.sunAz.toFixed(0)}° ${lk.sunEl.toFixed(1)}° · moon ${lk.moonAz.toFixed(0)}° ${lk.moonEl.toFixed(1)}° · dark ${s.dark.toFixed(2)} · wet ${s.wet.toFixed(2)} · flash ${s.flash.toFixed(2)}\n` : '') +
       `looking ${b.az.toFixed(0)}° ${b.el.toFixed(0)}° from ${view.pos.map((x) => x.toFixed(1)).join(', ')} · fov ${view.fov.toFixed(0)}`;

@@ -98,7 +98,9 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   const eyeMap = houseToMap(o.eye);
   const baking = bakeOffThread(eyeMap, PPD);
 
+  let disposed = false;
   const ready = baking.promise.then((b) => {
+    if (disposed) return;
     const t0 = performance.now();
     targets = paintLand(o.renderer, b);
     const paintMs = performance.now() - t0;
@@ -247,6 +249,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       return m;
     },
     dispose(): void {
+      disposed = true;
       baking.stop();
       for (const x of owned) x.dispose();
       for (const g of glasses.values()) g.dispose();

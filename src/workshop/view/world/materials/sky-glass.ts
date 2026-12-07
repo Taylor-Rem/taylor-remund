@@ -68,6 +68,8 @@ void main() {
   float mask = 0.0;
   vec2 n = vec2(0.0);
   float thick = 0.0;
+  // dry glass in warm air does none of this
+  if (wet > 0.003 || rain > 0.003) {
   // beads: big ones and a mist of small ones
   float dens = wet * (0.55 + 0.25 * sky);
   vec4 b1 = bead(pp, 0.04, dens * 0.85, 0.0035, 0.0085, t, 0.0);
@@ -108,20 +110,24 @@ void main() {
     float pool = (1.0 - smoothstep(0.0, 0.03 + 0.02 * vnoise(vec2(p.x * 12.0, 1.0)), p.y + half_.y)) * wet;
     if (pool > mask) { mask = pool * 0.9; n = vec2(0.0, -0.6); thick = 0.6; }
   }
+  }
 
   // the cold: flakes caught on the glass, mist and frost creeping in from the edges, snow lying on a skylight
   float cold = max(snow, uSnowCover * 0.8) + uWeather.w * 0.35;
   vec2 e = half_ - abs(p);
   float edge = min(e.x, e.y);
   if (uKind > 1.5) edge = min(half_.x, half_.y) - length(p);
-  float fr = fbm4(p * 9.0 + uSeed) * 0.07 + fbm4(p * 40.0) * 0.02;
-  float frost = (1.0 - smoothstep(0.0, 0.02 + 0.12 * cold, edge - fr)) * cold;
+  float frost = 0.0;
+  if (cold > 0.003) {
+    float fr = fbm4(p * 9.0 + uSeed) * 0.07 + fbm4(p * 40.0) * 0.02;
+    frost = (1.0 - smoothstep(0.0, 0.02 + 0.12 * cold, edge - fr)) * cold;
+  }
   float flakes = 0.0;
   if (snow > 0.01) {
     vec4 f = bead(pp + 0.31, 0.06, snow * (0.35 + 0.5 * sky), 0.002, 0.005, t * 0.2, 41.0);
     if (f.w > 0.0) flakes = (1.0 - smoothstep(0.6, 1.0, f.z + (hash12(floor(p * 700.0)) - 0.5) * 0.5)) * 0.9;
   }
-  float lying = sky * uSnowCover * smoothstep(0.35, 0.65, vnoise(p * 6.0 + uSeed) * 0.6 + uSnowCover * 0.5);
+  float lying = sky * uSnowCover > 0.003 ? sky * uSnowCover * smoothstep(0.35, 0.65, vnoise(p * 6.0 + uSeed) * 0.6 + uSnowCover * 0.5) : 0.0;
 
   // the colour through a drop: the outside, bent and turned over
   vec4 outCol = vec4(0.0);
@@ -153,7 +159,7 @@ void main() {
   vec3 film = mix(uTint, uRoom, uDark);
   float filmA = sheen * (1.0 - uDark) + roomA;
   // a wet pane has a faint streaked veil too
-  filmA += wet * 0.04 * (0.6 + 0.4 * vnoise(vec2(p.x * 40.0, p.y * 2.0)));
+  if (wet > 0.003) filmA += wet * 0.04 * (0.6 + 0.4 * vnoise(vec2(p.x * 40.0, p.y * 2.0)));
   col = mix(film, col, a / max(a + filmA * (1.0 - a), 1e-4));
   a = a + filmA * (1.0 - a);
   gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
