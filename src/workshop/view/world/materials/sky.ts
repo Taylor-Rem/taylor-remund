@@ -60,6 +60,7 @@ export function outsideUniforms(): Uniforms {
     uDark: { value: 0 },
     uFlash: { value: 0 },
     uBoltAz: { value: 0 },
+    uDebug: { value: 0 },
   };
   for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol']) u[k] = v3();
   return u;
@@ -190,21 +191,38 @@ export function copyMaterial(): ShaderMaterial {
 
 // ---- the lights out there: the town's windows, its lamps, the valley station
 
+/** Things far out in the canyon kept inside the camera's reach: true direction from wherever the camera is, true
+ *  distance near by, drawn closer the further they are (so they shift against the land exactly as they should). */
+const COMPRESS = /* glsl */ `
+uniform float uUnitM;
+uniform vec2 uSpan;
+float trueDist;
+vec3 compress(vec3 w) {
+  vec3 rel = w - cameraPosition;
+  float L = max(length(rel), 1e-4);
+  float d = L * uUnitM;
+  trueDist = d;
+  float n = uSpan.x, M = uSpan.y;
+  float f = d < n ? d : n + (M - n) * (1.0 - exp(-(d - n) / (M - n)));
+  return cameraPosition + rel / L * f / uUnitM;
+}
+`;
+
 const LIGHT_VS = /* glsl */ `
 attribute float aOn;
 attribute float aSize;
-attribute float aDist;
 uniform float uDark;
 uniform float uPix;
 uniform float uFogD;
 varying float vA;
+${COMPRESS}
 void main() {
+  vec3 p = compress((modelMatrix * vec4(position, 1.0)).xyz);
   float on = smoothstep(aOn, aOn + 0.08, uDark);
-  float fog = exp(-aDist / uFogD);
+  float fog = exp(-trueDist / uFogD);
   vA = on * fog;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_Position = projectionMatrix * mv;
-  gl_PointSize = (3.0 + 5.0 * aSize) * uPix * (0.6 + 0.4 * on);
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+  gl_PointSize = (2.0 + 3.0 * aSize) * uPix * (0.6 + 0.4 * on);
 }
 `;
 const LIGHT_FS = /* glsl */ `
@@ -227,7 +245,7 @@ void main() {
 
 export function lightsMaterial(): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { uDark: { value: 0 }, uPix: { value: 1 }, uFogD: { value: 1e6 }, uWin: { value: new Color(LIGHTS.window) }, uCore: { value: new Color(LIGHTS.windowCore) }, uTime: { value: 0 }, uReduced: { value: 0 } },
+    uniforms: { uDark: { value: 0 }, uPix: { value: 1 }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) }, uWin: { value: new Color(LIGHTS.window) }, uCore: { value: new Color(LIGHTS.windowCore) }, uTime: { value: 0 }, uReduced: { value: 0 } },
     vertexShader: LIGHT_VS,
     fragmentShader: LIGHT_FS,
     transparent: true,
@@ -240,9 +258,13 @@ export function lightsMaterial(): ShaderMaterial {
 // ---- the gondola: its cable and its cabin
 
 const CABLE_VS = /* glsl */ `
-attribute float aDist;
 varying float vDist;
-void main() { vDist = aDist; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+${COMPRESS}
+void main() {
+  vec3 p = compress((modelMatrix * vec4(position, 1.0)).xyz);
+  vDist = trueDist;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+}
 `;
 const CABLE_FS = /* glsl */ `
 uniform vec3 uCol;
@@ -252,7 +274,7 @@ uniform float uFogD;
 varying float vDist;
 void main() {
   float hz = min(0.85, 1.0 - exp(-vDist / 9000.0) + (1.0 - exp(-vDist / uFogD)));
-  vec3 c = mix(uCol * (0.4 + uAmb), uHaze, hz);
+  vec3 c = mix(uCol * (0.08 + uAmb * 0.9), uHaze, hz);
   gl_FragColor = vec4(c, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -260,7 +282,7 @@ void main() {
 `;
 
 export function cableMaterial(): ShaderMaterial {
-  return new ShaderMaterial({ uniforms: { uCol: { value: new Color(GONDOLA.cable) }, uHaze: { value: new Vector3() }, uAmb: { value: new Vector3() }, uFogD: { value: 1e6 } }, vertexShader: CABLE_VS, fragmentShader: CABLE_FS, toneMapped: false });
+  return new ShaderMaterial({ uniforms: { uCol: { value: new Color(GONDOLA.cable) }, uHaze: { value: new Vector3() }, uAmb: { value: new Vector3() }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) } }, vertexShader: CABLE_VS, fragmentShader: CABLE_FS, toneMapped: false });
 }
 
 const CABIN_VS = /* glsl */ `

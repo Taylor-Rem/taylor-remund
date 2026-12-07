@@ -132,7 +132,7 @@ export const WEATHER_TARGETS: Record<Weather, WeatherMix> = {
 };
 
 /** Seconds for each kind of weather to come most of the way in (a time constant). */
-export const EASE = { hour: 0.12, weather: 5, wetUp: 10, wetDown: 45, snowUp: 25, snowDown: 70 } as const;
+export const EASE = { hour: 0.07, weather: 5, wetUp: 10, wetDown: 45, snowUp: 25, snowDown: 70 } as const;
 
 // ---------------------------------------------------------------- the look: everything the shaders need
 
@@ -302,12 +302,14 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const mSky = skyline(moon.az);
   const moonShowing = smooth(mSky - 0.6, mSky + 0.6, moon.el);
 
-  const fogCol = mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day);
+  const fogBase = mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day);
   const overStorm = w.storm;
   const overZenith = mixRgb(mixRgb(linHex(WEATHER.overcastNight.zenith), linHex(WEATHER.overcastDay.zenith), day), mixRgb(linHex(WEATHER.stormNight.zenith), linHex(WEATHER.stormDay.zenith), day), overStorm);
   const overLow = mixRgb(mixRgb(linHex(WEATHER.overcastNight.low), linHex(WEATHER.overcastDay.low), day), mixRgb(linHex(WEATHER.stormNight.low), linHex(WEATHER.stormDay.low), day), overStorm);
   const overCloud = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloud), linHex(WEATHER.overcastDay.cloud), day), mixRgb(linHex(WEATHER.stormNight.cloud), linHex(WEATHER.stormDay.cloud), day), overStorm);
   const overCloudDark = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloudDark), linHex(WEATHER.overcastDay.cloudDark), day), mixRgb(linHex(WEATHER.stormNight.cloudDark), linHex(WEATHER.stormDay.cloudDark), day), overStorm);
+  // the veil of rain is the cloud's grey, not the fog's white
+  const fogCol = mixRgb(fogBase, overLow, clamp(w.storm * 0.75 + w.rain * 0.35));
   // snow's sky is paler than rain's
   const snowSky = mixRgb(linHex(WEATHER.snowSkyNight), linHex(WEATHER.snowSkyDay), day);
 
@@ -317,7 +319,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const twilight = smooth(14, 4, sun.el) * (1 - smooth(-10, -16, sun.el)) * (1 - overcast * 0.8);
   const stops: [number, number] = [4 + 2 * smooth(8, -2, sun.el), 13 + 9 * smooth(8, -2, sun.el)];
   const ambK = 0.32 + 0.68 * smooth(-14, 20, sun.el);
-  const mist = (0.35 + 0.45 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + w.fog * 0.6;
+  const mist = (0.15 + 0.55 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + w.fog * 0.6;
 
   const look: Look = {
     ...cols,

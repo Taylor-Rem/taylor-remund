@@ -223,7 +223,7 @@ export const LIGHTS = {
 
 /** The gondola. */
 export const GONDOLA = {
-  cable: '#1f2034',
+  cable: '#cfc8d2',
   cabin: '#a8443a',
   cabinRoof: '#4a2c36',
   cabinWindow: '#2a3040',

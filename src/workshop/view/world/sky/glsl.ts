@@ -59,6 +59,7 @@ uniform float uSnowCover;
 uniform float uDark;
 uniform float uFlash;
 uniform float uBoltAz;
+uniform float uDebug;
 
 uniform vec3 uFogCol;
 uniform vec3 uOverCloud;
@@ -211,18 +212,28 @@ vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
   alb = mix(alb, uSnowCol * 0.82, snowy);
   amb = mix(amb, max(amb, 0.72), snowy);
   alb *= 1.0 - 0.3 * uWet * (1.0 - snowy) * (1.0 - water);
-  // the sky's light, in three tones with soft narrow seams
-  float tone = mix(mix(0.5, 0.78, smoothstep(0.32, 0.44, amb)), 1.0, smoothstep(0.6, 0.72, amb));
-  vec3 col = alb * uAmbCol * uAmbK * tone * 2.4;
+  // the sky's light, in three tones with soft narrow seams, and each stroke's own lift kept
+  float tone3 = mix(mix(0.42, 0.74, smoothstep(0.32, 0.44, amb)), 1.0, smoothstep(0.6, 0.72, amb));
+  float tone = mix(tone3, 0.3 + 0.7 * amb, 0.45);
+  float bright = dot(alb, vec3(0.3, 0.5, 0.2));
+  vec3 col = alb * uAmbCol * uAmbK * tone * 2.0;
+  // in the shade, a face turned toward where the sun is (or was) takes more of the sky's light: two values, so
+  // buttresses and gullies read at every hour
+  vec2 sunSide = normalize(uSunMap.xy + vec2(1e-4));
+  float side = dot(n.xy, sunSide) / max(length(n.xy), 0.05);
+  col *= 0.8 + 0.32 * smoothstep(-0.25, 0.25, side) * smoothstep(0.08, 0.3, length(n.xy)) + 0.16 * (1.0 - smoothstep(0.08, 0.3, length(n.xy)));
   // the sun: on what stands above its edge, a face turned to it the more
   float face = dot(n, uSunMap);
   float wander = (vnoise(uv * vec2(70.0, 40.0)) - 0.5) * 2.0 * uLitEdge + (vnoise(uv * vec2(300.0, 170.0)) - 0.5) * uLitEdge * 0.6;
   float line = uLitLine + wander - clamp(face, 0.0, 1.0) * uLitEdge * 1.2;
   float faceMin = d > 9000.0 ? -0.25 : (d > 4000.0 ? 0.15 : 0.3);
-  float sunA = clamp(faceMin + face * 1.6, 0.0, 1.0) * smoothstep(line - 60.0, line + 120.0, z) * uSunK;
-  float lit = smoothstep(0.12, 0.4, sunA);
+  float sunA = clamp(faceMin + face * 1.6, 0.0, 1.0) * smoothstep(line - 60.0, line + 120.0, z) * step(0.001, uSunK);
+  // where the light falls is drawn; how strong it is goes with the cloud
+  float lit = smoothstep(0.12, 0.4, sunA) * smoothstep(0.08, 0.6, uSunK);
   litOut = lit;
-  vec3 sunC = alb * uSunCol * 3.2 + col * 0.35;
+  // two values in the light: a face square to the sun, and one it glances across
+  float faceStep = smoothstep(0.22, 0.42, face);
+  vec3 sunC = alb * uSunCol * (1.25 + 1.05 * faceStep) * (0.78 + 0.22 * tone) * (0.35 + 0.65 * uSunK) + col * 0.35;
   float rose = smoothstep(uLitLine + 200.0, uLitLine + 1100.0, z) * 0.45 * uTwilight;
   sunC = mix(sunC, uBelt * 1.05, rose);
   col = mix(col, sunC, lit * 0.92 * (1.0 - water));
@@ -239,7 +250,8 @@ vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
     vec3 refl = skyBase(r);
     vec4 rc = clouds(r);
     refl = mix(refl, rc.rgb, rc.a);
-    vec3 wc = mix(refl, uWaterDark, 0.38 + 0.25 * uWeather.y);
+    float graze = 1.0 - smoothstep(1.0, 14.0, -elOf(m));
+    vec3 wc = mix(refl * 1.05, uWaterDark, 0.5 - 0.32 * graze + 0.2 * uWeather.y);
     float az = azOf(m), rEl = -elOf(m);
     float sparkle = 0.35 + 0.65 * step(0.55, vnoise(uv * vec2(9000.0, 2600.0) + vec2(uTime * 0.7 * (1.0 - uReduced), 0.0)));
     float dm = uBodies.w - rEl, daz = angDiff(az, uBodies.z);
@@ -254,16 +266,27 @@ vec3 shadeLand(vec2 uv, vec3 m, out float cov, out float d, out float litOut) {
   }
   col += uFlashCol * uFlash * 0.4 * alb * (0.4 + n.z);
   // the planes: our near land warm, the far wall cool
-  col = mix(col, uNearWarm, 0.45 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water));
-  col = mix(col, uWallCool, 0.36 * smoothstep(900.0, 1800.0, d) * (1.0 - smoothstep(5500.0, 9000.0, d)) * (1.0 - lit * 0.5));
+  float pale = smoothstep(0.35, 0.7, bright);
+  col = mix(col, uNearWarm, 0.4 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
+  float wallK = smoothstep(900.0, 1800.0, d) * (1.0 - smoothstep(5500.0, 9000.0, d)) * smoothstep(uLake + 150.0, uLake + 550.0, z);
+  col = mix(col, uWallCool * (0.7 + 0.3 * tone), 0.3 * wallK * (1.0 - lit * 0.6));
   // the air: thicker low down far away; what is in the sun keeps more of its colour
-  float hz = min(0.86, (1.0 - exp(-d / 26000.0)) * 0.92 + 0.22 * (1.0 - exp(-d / 2600.0)) * (1.0 - smoothstep(7000.0, 14000.0, d)));
-  float feet = d > 5000.0 ? (1.0 - smoothstep(uLake, uLake + 1100.0, z)) * 0.3 * (1.0 - hz) : 0.0;
+  float hz = min(0.86, (1.0 - exp(-d / 30000.0)) * 0.95 + 0.1 * (1.0 - exp(-d / 2600.0)) * (1.0 - smoothstep(7000.0, 14000.0, d)));
+  float feet = d > 5000.0 ? (1.0 - smoothstep(uLake, uLake + 1100.0, z)) * 0.22 * (1.0 - hz) : 0.0;
   float hzK = 1.0 - (d > 9000.0 ? 0.6 : 0.4) * lit;
   col = mix(col, uHaze, (hz + feet) * hzK);
   // mist lying in the canyon
-  float mistA = uMist * smoothstep(1200.0, 3200.0, d) * (1.0 - smoothstep(uLake + 40.0, uLake + 300.0, z)) * 0.55;
+  float mistA = uMist * smoothstep(1500.0, 4000.0, d) * (1.0 - smoothstep(uLake + 20.0, uLake + 220.0, z)) * 0.45;
   col = mix(col, mix(uHaze, uSnowCol, 0.3), mistA);
+  // development views of the layers: 1 depth, 2 coverage, 3 pigment, 4 sky-facing tone, 5 facing, 6 height
+  if (uDebug > 0.5) {
+    if (uDebug < 1.5) col = vec3(pow(log(d / 2.0) / log(60000.0), 2.2));
+    else if (uDebug < 2.5) col = vec3(cov);
+    else if (uDebug < 3.5) col = alb;
+    else if (uDebug < 4.5) col = vec3(pow(amb, 2.2));
+    else if (uDebug < 5.5) col = pow(n * 0.5 + 0.5, vec3(2.2));
+    else col = vec3(pow(b.a, 2.2));
+  }
   return col;
 }
 
@@ -286,12 +309,12 @@ vec3 air(vec3 col, vec3 m, float landD) {
       vec2 p = vec2(x + y * slant, y + uTime * 8.0 * slow) / cs;
       vec2 cl = floor(p), f = fract(p);
       float h = hash12(cl + float(i) * 17.0);
-      float on = step(1.0 - rain * 0.5, h);
+      float on = step(1.0 - rain * 0.3, h);
       float px = max(pa * R / cs.x, 0.02);
       float xx = abs(f.x - (0.2 + 0.6 * hash12(cl + 3.1)));
       float ln = smoothstep(px * 1.3 + 0.02, 0.0, xx) * smoothstep(0.0, 0.3, f.y) * smoothstep(1.0, 0.55, f.y);
-      vec3 rc = uRainCol * (0.3 + 0.7 * (1.0 - uDark)) + uFlashCol * uFlash * 0.7;
-      col = mix(col, rc, ln * on * (0.28 - float(i) * 0.07) * min(1.0, 0.5 / px + 0.2));
+      vec3 rc = uRainCol * (0.12 + 0.88 * (1.0 - uDark)) + uFlashCol * uFlash * 0.7;
+      col = mix(col, rc, ln * on * (0.26 - float(i) * 0.07) * (1.0 - 0.45 * uDark) * min(1.0, 0.5 / px + 0.2));
     }
     if (snow > 0.01) {
       vec2 cs = vec2(0.22, 0.22) * (1.0 + float(i) * 0.6);
@@ -337,7 +360,7 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
     float cov, d, lit;
     vec3 lc = shadeLand(panoUV(u), u, cov, d, lit);
     // fog, and the veil of rain and snow, close in on the land
-    float fogDist = mix(24000.0, 160.0, pow(uWeather.w, 0.6));
+    float fogDist = mix(200000.0, 240.0, pow(uWeather.w, 0.6));
     fogDist = min(fogDist, mix(1e6, 2600.0, uWeather.y));
     fogDist = min(fogDist, mix(1e6, 1300.0, uWeather.z));
     float fa = 1.0 - exp(-d / fogDist);
@@ -347,6 +370,7 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   }
   // fog over the sky too
   col = mix(col, uFogCol, uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5));
+  if (uDebug > 0.5) return col;
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on
   col *= 1.0 + (vnoise(panoUV(m) * vec2(5200.0, 1900.0)) - 0.5) * 0.05;

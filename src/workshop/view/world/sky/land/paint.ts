@@ -132,6 +132,8 @@ export function layIn(s: Survey): Field {
     }
     const nz = 1 / Math.sqrt(gx * gx + gy * gy + 1);
     a += 0.16 + 0.5 * nz;
+    // the laying-in's own brushwork: dabs longer than they are tall, so no stretch of ground is a smooth gradient
+    if (cv !== WATER) a += fbm(px / 4.5, py / 1.4, 97, 2) * 0.22 + fbm(px / 1.6, py / 0.8, 98, 1) * 0.08;
     alb[p * 3] = col[0];
     alb[p * 3 + 1] = col[1];
     alb[p * 3 + 2] = col[2];
@@ -143,6 +145,11 @@ export function layIn(s: Survey): Field {
 
   // into the layers, rows flipped (texture order)
   const L0 = new Uint8Array(N * 4), L1 = new Uint8Array(N * 4), L2 = new Uint8Array(N * 4);
+  // the sky is as far as anything: a lookup that strays onto it is not taken for something near
+  for (let t = 0; t < N * 4; t += 4) {
+    L1[t + 1] = 255;
+    L1[t + 2] = 255;
+  }
   const put = (p: number, o: number, cov: number): void => {
     const py = (p / w) | 0, px = p % w;
     const t = ((h - 1 - py) * w + px) * 4;
