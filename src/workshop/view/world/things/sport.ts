@@ -144,8 +144,8 @@ export function skis(seed = 1): Piece {
     });
     // the topsheet colour, a paler edge band
     const top = rgbOf('ski'), edge = rgbOf('ski-edge');
-    const scuff = mixRgb(top, edge, 0.3);
-    colourBy(ski, (x, y) => (Math.abs(x) > m(0.028) ? edge : y < m(0.2) && Math.sin(y * 9.7 + s * 2) > 0.55 ? scuff : top));
+    const scuff = mixRgb(top, edge, 0.3), sph = R.range(0, 6.3), sfreq = R.range(8, 12);
+    colourBy(ski, (x, y) => (Math.abs(x) > m(0.028) ? edge : y < m(0.2) && Math.sin(y * sfreq + sph) > 0.55 ? scuff : top));
     const tilt = chain(Tm(s * 0.042, 0, 0), new Matrix4().makeRotationY(s * R.range(0.02, 0.06)));
     b.add(tp('lacquer', finishAll(transform(ski, tilt), 0.6)));
     // steel edges along the sole

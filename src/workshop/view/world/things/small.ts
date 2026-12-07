@@ -95,13 +95,12 @@ export function mug(seed = 1): Piece {
   const s = body.getAttribute('surf');
   const pos = body.getAttribute('position');
   for (let i = 0; i < s.count; i++) s.setZ(i, pos.getY(i) > foot ? 1 : 0);
-  // the glaze thins to the clay at the rim's edge
-  const thin = mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.7);
-  colourBy(body, (_x, y) => (y > foot ? (y > m(h - 0.0015) ? thin : rgbOf('glaze-cream')) : mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.55)));
+  // the glaze breaks over the lip: the clay's brown shows through it there, matte
+  const lip = m(h - 0.0015);
+  const thin = mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.3);
+  for (let i = 0; i < s.count; i++) if (pos.getY(i) > lip) s.setZ(i, 0.3);
+  colourBy(body, (_x, y) => (y > foot ? (y > lip ? thin : rgbOf('glaze-cream')) : mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.55)));
   b.add(tp('clay', body));
-  // a small chip out of the rim, bare clay showing (away from the handle, where it was knocked on a tap)
-  const ca = 2.4 + R.spread(0.4);
-  b.small(tp('clay', transform(rbox(0, 0, 0, 0.0065, 0.0022, 0.0045, 0.0008), chain(Tm(Math.cos(ca) * (r - 0.001), h - 0.0016, Math.sin(ca) * (r - 0.001)), new Matrix4().makeRotationY(-ca))), 'terracotta', { seed: seed + 3, toward: ['glaze-cream', 0.6] }));
   // the handle
   b.add(tp('clay', finishAll(curveTube([[r - 0.002, 0.075, 0], [r + 0.03, 0.074, 0], [r + 0.034, 0.045, 0], [r + 0.02, 0.025, 0], [r - 0.002, 0.024, 0]], 0.0065, { segs: 8, n: 20 }), 1), 'glaze-cream', { seed: seed + 1 }));
   // the drink: dark, a little below the rim

@@ -16,20 +16,23 @@ import { begin, stand, turned, tube, curveTube, Tm, m } from './shared.ts';
 function pot(b: PieceBuilder, r: number, h: number, seed: number, glazed: boolean): void {
   const R = rng(seed + 900);
   const ph = R.range(0, 6.3);
-  const body = turned([[0, 0], [r * 0.72, 0, { fillet: 0.01 }], [r, h - 0.04], [r + 0.012, h - 0.035, { fillet: 0.006 }], [r + 0.014, h, { fillet: 0.008 }], [r - 0.012, h, { fillet: 0.004 }], [r - 0.014, h - 0.03], [0, h - 0.03]], { segs: 24 });
+  // the wall's radius at a height, and rings up it where the glaze's dipped line falls (so the line lands on vertices
+  // rather than spreading into a gradient down the whole wall)
+  const wall = (y: number): number => r * 0.72 + (r - r * 0.72) * (y / (h - 0.04));
+  const rings: Array<[number, number]> = glazed ? [0.024, 0.03, 0.036, 0.042, 0.05, 0.06].map((y) => [wall(y), y]) : [];
+  const body = turned([[0, 0], [r * 0.72, 0, { fillet: 0.01 }], ...rings, [r, h - 0.04], [r + 0.012, h - 0.035, { fillet: 0.006 }], [r + 0.014, h, { fillet: 0.008 }], [r - 0.012, h, { fillet: 0.004 }], [r - 0.014, h - 0.03], [0, h - 0.03]], { segs: 24 });
   if (glazed) {
-    // dipped: the glaze stops short of the foot in a wavering line, thicker where it ran (bare clay below)
-    const edge = (x: number, z: number): number => m(0.03 + 0.01 * Math.sin(Math.atan2(z, x) * 3 + ph) + 0.005 * Math.sin(Math.atan2(z, x) * 7 + ph * 2));
+    // dipped: the glaze stops short of the foot in a line that wavers a little, darker just above it where it ran
+    const edge = (x: number, z: number): number => m(0.033 + 0.004 * Math.sin(Math.atan2(z, x) * 3 + ph) + 0.002 * Math.sin(Math.atan2(z, x) * 7 + ph * 2));
     const s = body.getAttribute('surf');
     const pos = body.getAttribute('position');
     for (let i = 0; i < s.count; i++) s.setZ(i, pos.getY(i) > edge(pos.getX(i), pos.getZ(i)) ? 1 : 0);
     const deep = mixRgb(rgbOf('glaze-teal'), rgbOf('ink'), 0.25);
-    colourBy(body, (x, y, z) => (y > edge(x, z) ? (y < edge(x, z) + m(0.02) ? deep : rgbOf('glaze-teal')) : rgbOf('terracotta')));
+    colourBy(body, (x, y, z) => (y > edge(x, z) ? (y < edge(x, z) + m(0.012) ? deep : rgbOf('glaze-teal')) : rgbOf('terracotta')));
     b.add(tp('clay', body));
   } else {
-    // bare terracotta: a pale bloom of salts at the rim and in patches below it, darker where the saucer's water sits
+    // bare terracotta, darker at the foot where the saucer's water sits
     tintThing(body, 'terracotta', { seed, jitter: 0.05 });
-    wear(body, 'glaze-cream', (x, y, z) => 0.14 * ramp(m(h - 0.045), m(h - 0.01), y) * (0.75 + 0.25 * Math.sin(Math.atan2(z, x) * 5 + ph)));
     wear(body, 'soil', (_x, y) => 0.25 * (1 - ramp(m(0.0), m(0.04), y)));
     b.add(tp('clay', body));
   }

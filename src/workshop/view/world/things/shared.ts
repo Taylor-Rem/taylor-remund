@@ -107,7 +107,6 @@ export function pillow(o: CushionOptions): BufferGeometry {
   return cushion({ ...o, w: m(o.w), h: m(o.h), d: m(o.d) });
 }
 
-/** A translation given in metres. */
 /**
  * The points of a closed rounded rectangle in a horizontal plane at height y (metres), centred at (cx, cz), for a
  * piping, a welt, a band round a pot (`curveTube` through them; the first point is repeated at the end).
@@ -129,6 +128,7 @@ export function loopPts(cx: number, y: number, cz: number, w: number, d: number,
   return pts;
 }
 
-export const Tm =(x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(m(x), m(y), m(z));
+/** A translation given in metres. */
+export const Tm = (x: number, y: number, z: number): Matrix4 => new Matrix4().makeTranslation(m(x), m(y), m(z));
 /** A point given in metres, in units. */
 export const pm = (x: number, y: number, z: number): [number, number, number] => [m(x), m(y), m(z)];
