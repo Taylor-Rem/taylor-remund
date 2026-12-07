@@ -43,6 +43,8 @@ export function outsideUniforms(): Uniforms {
     uFallA: { value: Array.from({ length: 12 }, () => new Vector4()) },
     uFallB: { value: Array.from({ length: 12 }, () => new Vector4()) },
     uFallBox: { value: new Vector4() },
+    uGust: v3(),
+    uDeep: { value: 0 },
     uFoam: v3(),
     uFogDist: { value: 2e5 },
     uLand: { value: 0 },

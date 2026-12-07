@@ -505,9 +505,11 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   u.uOvercast!.value = k.overcast;
   u.uWeather!.value.set(k.weather.cloud, k.weather.rain, k.weather.snow, k.weather.fog);
   u.uWeather2!.value.set(k.weather.wind, k.weather.storm);
+  (u.uGust!.value as Vector3).set(k.gust.n, k.gust.age, k.gust.k);
   u.uWet!.value = k.wet;
   u.uSnowCover!.value = k.snowCover;
   u.uDark!.value = k.dark;
+  u.uDeep!.value = k.deep;
   u.uFlash!.value = k.flash;
   const b = k.bolt;
   (u.uBolt!.value as Vector4).set(b.az, b.elTop, b.elBottom, b.channel);

@@ -63,6 +63,9 @@ uniform vec2 uWeather2;
 uniform float uWet;
 uniform float uSnowCover;
 uniform float uDark;
+// the deep of the night outside: the land and the sky's own light go nearly black; lightning, the stars, the moon's
+// rim on the far range and the town's lights do not
+uniform float uDeep;
 uniform float uFlash;
 // the bolt being drawn: (bearing, elevation of its top, of its foot, its channel's light now), (seed, kind: 0 inside
 // a cloud 1 cloud to cloud 2 to the ground, power, distance m), (the cloud round it lit now, how far round, -, -)
@@ -145,12 +148,13 @@ vec2 panoUV(vec3 m, vec4 pano) { return vec2(azOf(m) / 360.0, (elOf(m) - pano.z)
 float depthOf(vec4 b) { float q = (b.g * 255.0 * 256.0 + b.b * 255.0) / 65535.0; return uDepthMin * exp(q * uDepthLog); }
 
 // ---- the sky, without cloud
-vec3 skyGrad(float el) {
+vec3 skyGradLit(float el) {
   float e = max(el, 0.0);
   if (e < uStops.x) return mix(uLow, uMid, e / uStops.x);
   if (e < uStops.y) return mix(uMid, uHigh, (e - uStops.x) / (uStops.y - uStops.x));
   return mix(uHigh, uZenith, clamp((e - uStops.y) / 40.0, 0.0, 1.0));
 }
+vec3 skyGrad(float el) { return skyGradLit(el) * (1.0 - uDeep * (0.55 + 0.4 * uOvercast)); }
 vec3 skyBase(vec3 m) {
   float el = elOf(m), az = azOf(m), e = max(el, 0.0);
   vec3 col = skyGrad(el);
@@ -217,6 +221,7 @@ vec4 clouds(vec3 m) {
   base = mix(base, skyGrad(elOf(m)) * 0.55 + uMoonCol * pow(side, 3.0) * 0.008 * uMoonK * (0.3 + 0.7 * exp(-md / 40.0)), fairNight);
   // lightning lights the cloud from inside, round where it strikes (above a bolt's top, or the whole of a flicker
   // inside a far cloud): thick cloud glows, the gaps stay dark
+  base *= 1.0 - uDeep * (0.5 + 0.45 * uOvercast);
   if (uBolt3.x > 0.01) {
     float fd = angDiff(azOf(m), uBolt.x);
     float de = (elOf(m) - uBolt.y - 2.0) * 1.6;
@@ -376,6 +381,9 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     wc += uGlowCore * spath * sparkle * uSunK * 0.9;
     col = mix(col, wc, water);
   }
+  // the deep of the night: the land nearly black, the far range's faces toward the moon keeping a faint cool rim
+  col *= 1.0 - 0.94 * uDeep;
+  col += uDeep * alb * uMoonCol * 0.1 * uMoonK * smoothstep(0.3, 0.8, dot(n, uMoonMap)) * smoothstep(2500.0, 8000.0, d) * (1.0 - uOvercast);
   // lightning: the land lit for a moment, the more what faces the strike and the nearer its bearing; enough that the
   // canyon is seen through a wet pane at night for that moment
   vec3 toBolt = normalize(vec3(sin(uBolt.x * DEG), cos(uBolt.x * DEG), 0.7));
@@ -390,10 +398,10 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   float hz = hazeOf(d);
   float feet = d > 5000.0 ? (1.0 - smoothstep(uLake, uLake + 1100.0, z)) * 0.22 * (1.0 - hz) : 0.0;
   float hzK = 1.0 - (d > 9000.0 ? 0.6 : 0.4) * lit;
-  col = mix(col, uHaze, (hz + feet) * hzK);
+  col = mix(col, uHaze * (1.0 - 0.9 * uDeep), (hz + feet) * hzK);
   // mist lying in the canyon
   float mistA = uMist * smoothstep(1500.0, 4000.0, d) * (1.0 - smoothstep(uLake + 20.0, uLake + 220.0, z)) * 0.45;
-  col = mix(col, mix(uHaze, uSnowCol, 0.3), mistA);
+  col = mix(col, mix(uHaze, uSnowCol, 0.3) * (1.0 - 0.9 * uDeep), mistA);
   // development views of the layers: 1 depth, 2 coverage, 3 pigment, 4 sky-facing tone, 5 facing, 6 height
   if (uDebug > 0.5) {
     if (uDebug < 1.5) col = vec3(pow(log(d / 2.0) / log(60000.0), 2.2));
@@ -545,7 +553,8 @@ vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 of
   vec3 lc = shadeLand(L0, L1, L2, panoUV(u, pano), u, cov, d, lit);
   lc = fallVeil(lc, u, d, lit);
   float fa = 1.0 - exp(-d / uFogDist);
-  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), fa);
+  // (the air between holds the night's dark, and a flash's light)
+  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)) * (1.0 - 0.9 * uDeep) + uFlashCol * uFlash * 0.12, fa);
 }
 
 // ---- spray: a soft wash where the fall strikes the rock, taller than wide, its edge broken; hidden by nearer land
@@ -573,7 +582,7 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
     float sunLit = smoothstep(uLitLine - 60.0, uLitLine + 120.0, z) * smoothstep(0.08, 0.6, uSunK);
     lc = mix(lc, uFoam * uSunCol * 1.25 * (0.35 + 0.65 * uSunK) + lc * 0.3, sunLit * 0.9);
     lc += uFoam * uMoonCol * 0.3 * uMoonK + uFlashCol * uFlash * 0.12;
-    lc = mix(lc, uHaze, hazeOf(dm));
+    lc = mix(lc, uHaze, hazeOf(dm)) * (1.0 - 0.92 * uDeep) + uFlashCol * uFlash * 0.12 * uDeep;
     col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.3 + 0.08 * sunLit) * uLand);
   }
   return col;
@@ -632,7 +641,7 @@ vec3 boltLight(vec3 m, float landD) {
 
 // the night is painted a few times lighter than its light would make it: a lit room's picture is graded for the room,
 // and its tone curve sinks a night's true values into black (the ridge, the low sky, the land would all go)
-#define NIGHT_LIFT (1.0 + 2.0 * uDark)
+#define NIGHT_LIFT (1.0 + 2.0 * uDark * (1.0 - uDeep))
 
 // ---- the whole outside in one direction (house space), seen from a camera (house space)
 vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
@@ -641,7 +650,7 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   col = bodies(col, m);
   vec4 cl = clouds(m);
   col = mix(col, cl.rgb, cl.a);
-  col += (uOverCloud * 0.55 + uHaze) * uDark * uOvercast * (1.0 - smoothstep(-5.0, 35.0, elOf(m)));
+  col += (uOverCloud * 0.55 + uHaze) * uDark * uOvercast * (1.0 - uDeep) * (1.0 - smoothstep(-5.0, 35.0, elOf(m)));
   float landD = 1e9;
   float landCov = 0.0;
   if (uLand > 0.001) {
@@ -666,7 +675,7 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   if (uBolt.w > 0.01) col += boltLight(m, landD);
   // fog over the sky too
   // (the land has had its fog by its distance: this is for the sky)
-  col = mix(col, uFogCol, uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));
+  col = mix(col, uFogCol * (1.0 - 0.85 * uDeep), uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));
   if (uDebug > 0.5) return col;
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on
@@ -683,7 +692,7 @@ vec3 outsideSoft(vec3 dHouse) {
   if (uLand > 0.001) {
     float cov, d, lit;
     vec3 lc = shadeLand(uL0, uL1, uL2, panoUV(m, uPano), m, cov, d, lit);
-    lc = mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), 1.0 - exp(-d / uFogDist));
+    lc = mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)) * (1.0 - 0.9 * uDeep), 1.0 - exp(-d / uFogDist));
     col = mix(col, lc, cov * uLand);
   }
   return col * NIGHT_LIFT;

@@ -160,6 +160,9 @@ export interface Look extends KeyColours {
   stops: [number, number];
   stars: number;
   mist: number;
+  /** 0..1, the deep of the night outside (about 00:30 to 03:30, deepest at 02:00): the land through the glass goes
+   *  nearly black, and only lightning shows the valley (Taylor, 2026-12-07). The rooms' own light is not touched. */
+  deep: number;
   overcast: number;
   weather: WeatherMix;
   wet: number;
@@ -168,6 +171,8 @@ export interface Look extends KeyColours {
   flash: number;
   /** the bolt being drawn and the cloud lit round it */
   bolt: BoltView;
+  /** the gust throwing water at the glass now (`Gusts`) */
+  gust: GustNow;
   fogCol: Rgb;
   overZenith: Rgb;
   overLow: Rgb;
@@ -212,6 +217,7 @@ export class SkyModel {
   private wet = 0;
   private snowCover = 0;
   private readonly lightning: Lightning;
+  private readonly gusts: Gusts;
   private readonly r: Rng;
   private readonly reduced: boolean;
   skyline: (az: number) => number;
@@ -226,6 +232,7 @@ export class SkyModel {
     this.skyline = o.skyline ?? defaultSkyline;
     this.r = rng(o.seed ?? 9);
     this.lightning = new Lightning(this.r, o.eyeZ ?? WORKSHOP_Z + 1.6, o.floorZ ?? WORKSHOP_Z - 211);
+    this.gusts = new Gusts(rng((o.seed ?? 9) * 31 + 101));
   }
 
   set(p: Presentation): void {
@@ -260,12 +267,58 @@ export class SkyModel {
     this.snowCover += (this.w.snow - this.snowCover) * (1 - Math.exp(-dt / (this.w.snow > this.snowCover ? EASE.snowUp : EASE.snowDown)));
     // lightning in a storm (now and then a far one in rain): its strikes for the thunder, its light and its bolt
     const light = this.lightning.step(dt, this.w.storm, this.w.rain, this.reduced);
-    return compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    const out = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    out.look.gust = this.gusts.step(dt, this.w.storm, this.w.rain);
+    return out;
   }
+}
+
+/** The deep of the night: in from about half past midnight, deepest round two, out by about half past three. */
+export function deepAt(hour: number): number {
+  const h = ((hour % 24) + 24) % 24;
+  return smooth(0.4, 1.6, h) * (1 - smooth(2.4, 3.5, h));
 }
 
 /** No lightning. */
 export const CALM: LightningFrame = { flash: 0, strike: null, bolt: NO_BOLT };
+
+/** A gust: its number (rising by one each), seconds since it came (-1 before the first), how hard (0..1; 0 once the
+ *  water it threw has run off, ten seconds on). */
+export interface GustNow {
+  n: number;
+  age: number;
+  k: number;
+}
+export const STILL: GustNow = { n: 0, age: -1, k: 0 };
+
+/** The wind's gusts that throw rain at the glass: in a storm every several seconds, now and then in rain, seeded.
+ *  (The sound makes its own gusts for now; a gust in `SkyState` would let the two agree.) */
+export class Gusts {
+  private t = 0;
+  private next = 3;
+  private n = 0;
+  private at = 0;
+  private k = 0;
+  private readonly r: Rng;
+  constructor(r: Rng) {
+    this.r = r;
+  }
+  step(dt: number, storm: number, rain: number): GustNow {
+    this.t += dt;
+    const stormy = storm > 0.3, showery = rain > 0.5;
+    if (!stormy && !showery) this.next = Math.max(this.next, this.t + 3);
+    else if (this.t >= this.next) {
+      const r = this.r;
+      this.n += 1;
+      this.at = this.t;
+      this.k = stormy ? (0.6 + 0.4 * r()) * storm : (0.3 + 0.3 * r()) * rain;
+      this.next = this.t + (stormy ? 5 + 9 * r() : 14 + 26 * r());
+    }
+    if (this.n === 0) return STILL;
+    const age = this.t - this.at;
+    return { n: this.n, age, k: age < 10 ? this.k : 0 };
+  }
+}
 
 /** The whole state for an hour, a weather mix and the water and snow lying. */
 export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number): { state: SkyState; look: Look } {
@@ -329,6 +382,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     stops,
     stars: smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog),
     mist,
+    deep: deepAt(hour),
     overcast,
     weather: { ...w },
     wet,
@@ -336,6 +390,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     dark,
     flash,
     bolt: lit.bolt,
+    gust: STILL,
     fogCol,
     overZenith,
     overLow,
