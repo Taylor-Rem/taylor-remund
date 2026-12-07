@@ -139,7 +139,10 @@ function nearWall(q: { x: number; y: number }, z: number, gx: number, gy: number
   // (the small tiling only where a pixel is small enough along the wall to show it)
   const small = fineU(2.6) * (1 - smooth(0.25, 0.45, pix));
   const f2 = small > 0 ? facet(u + 0.37, z0 - u * 0.12, 2.6, 1.9, 63, CELLS[1]!) : NO_CELL;
-  const ease = smooth(0, 0.55, F.edge), ease2 = smooth(0, 0.25, f2.edge) * small;
+  // (a block's turn eases to nothing over at least a few pixels of the panorama: a turn that changed within one would
+  // be a step in the normals, and the sun's edge drawn along it would follow the panorama's grid in stairs)
+  const soft = 2.5 * pix;
+  const ease = smooth(0, Math.max(0.55, soft), F.edge), ease2 = smooth(0, Math.max(0.25, soft), f2.edge) * small;
   const phi = ((h3(F.iu, F.iv, 3) - 0.5) * 0.9 * ease + (h3(f2.iu, f2.iv, 3) - 0.5) * 0.35 * ease2) + 0.4 * fbm(u / 30, z0 / 60, 41, 2);
   const tilt = 1 + ((h3(F.iu, F.iv, 4) - 0.5) * 0.5 * ease + (h3(f2.iu, f2.iv, 4) - 0.5) * 0.2 * ease2);
   let ngx = (gx * Math.cos(phi) - gy * Math.sin(phi)) * tilt, ngy = (gx * Math.sin(phi) + gy * Math.cos(phi)) * tilt;
@@ -152,7 +155,7 @@ function nearWall(q: { x: number; y: number }, z: number, gx: number, gy: number
   let fineCrack = 0, minorTop = 0, minorUnder = 0;
   if (near > 0) {
     const f3 = facet(u + 1.7, z0 + u * 0.08, 1.15, 0.85, 65, CELLS[2]!);
-    const ease3 = smooth(0, 0.1, f3.edge) * near;
+    const ease3 = smooth(0, Math.max(0.1, soft), f3.edge) * near;
     const turn = (h3(f3.iu, f3.iv, 3) - 0.5) * 0.9 * ease3;
     const ox = ngx, oy = ngy;
     ngx = ox * Math.cos(turn) - oy * Math.sin(turn);
@@ -172,7 +175,7 @@ function nearWall(q: { x: number; y: number }, z: number, gx: number, gy: number
   const close = 1 - smooth(0.012, 0.035, pix);
   if (close > 0) {
     const f4 = facet(u + 0.23, z0 - u * 0.2, 0.34, 0.24, 67, CELLS[3]!);
-    const e4 = smooth(0, 0.03, f4.edge) * close;
+    const e4 = smooth(0, Math.max(0.03, soft), f4.edge) * close;
     const turn = (h3(f4.iu, f4.iv, 3) - 0.5) * 0.5 * e4;
     const ox = ngx, oy = ngy;
     ngx = ox * Math.cos(turn) - oy * Math.sin(turn);

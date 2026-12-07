@@ -72,6 +72,11 @@ uniform vec4 uBolt3;
 // the fall's spray: where each cloud of it hangs (house space, radius in house units), its height in metres
 uniform vec4 uSpray[4];
 uniform vec4 uSprayM[4];
+// the falling water: pieces of its course (map metres from the eye; w the curtain's half-width at that end, 0 past the
+// last), and the box of directions it lies in from the eye (bearing, half its span, lowest and highest elevation)
+uniform vec4 uFallA[12];
+uniform vec4 uFallB[12];
+uniform vec4 uFallBox;
 uniform vec3 uFoam;
 uniform float uDebug;
 
@@ -452,6 +457,43 @@ vec3 air(vec3 col, vec3 m, float landD) {
   return col;
 }
 
+// ---- the falling water, on the rock it pours down: found by where the land seen is (so it is drawn at the screen's own
+// resolution from any place in the house, never in the panorama's steps), a narrow curtain of a few soft strands
+// moving down, nearly the rock's own value (a little paler in shade, gently lighter in sun), its edge ragged
+vec3 fallVeil(vec3 lc, vec3 u, float d, float lit) {
+  if (uFallBox.y <= 0.0) return lc;
+  float el = elOf(u);
+  if (angDiff(azOf(u), uFallBox.x) > uFallBox.y || el < uFallBox.z || el > uFallBox.w) return lc;
+  vec3 P = vec3(normalize(u.xy + vec2(1e-6)) * d, d * tan(el * DEG));
+  float best = 0.0, acr = 0.0, hw = 1.0;
+  for (int i = 0; i < 12; i++) {
+    vec4 A = uFallA[i], B = uFallB[i];
+    if (A.w <= 0.0) break;
+    vec3 ab = B.xyz - A.xyz;
+    float t = clamp(dot(P - A.xyz, ab) / max(1e-4, dot(ab, ab)), 0.0, 1.0);
+    vec3 o = P - (A.xyz + ab * t);
+    float w = mix(A.w, B.w, t);
+    // across the water as it is seen, and off the rock's face
+    vec3 side = normalize(cross(ab, P) + vec3(1e-6));
+    float x = dot(o, side);
+    float off = length(o - side * x);
+    float rag = 0.8 + 0.35 * vnoise(vec2(P.z * 0.21 + float(i) * 5.3, x > 0.0 ? 1.7 : 8.3));
+    float e = (1.0 - smoothstep(w * 0.45 * rag, w * rag, abs(x))) * (1.0 - smoothstep(w * 1.5, w * 3.0, off));
+    if (e > best) { best = e; acr = x; hw = w; }
+  }
+  if (best <= 0.002) return lc;
+  float t = uReduced > 0.5 ? 0.0 : uTime;
+  // the strands: each continuous down the drop, the water in them moving down
+  float s1 = vnoise(vec2(acr / (hw * 0.32) + 3.7, P.z * 0.045 + t * 0.32));
+  float s2 = vnoise(vec2(acr / (hw * 0.15) + 9.1, P.z * 0.11 + t * 0.8));
+  float strand = smoothstep(0.3, 0.8, 0.6 * s1 + 0.4 * s2);
+  float a = best * (0.35 + 0.6 * strand);
+  // white water takes the light it is in: the rock's light, less its colour, a little more of it
+  float lum = dot(lc, vec3(0.3, 0.5, 0.2));
+  vec3 water = mix(lc, vec3(lum), 0.45) * (1.18 + 0.3 * lit) + uFoam * (uAmbCol * uAmbK * 0.06 + uSunCol * 0.06 * lit + uMoonCol * 0.05 * uMoonK);
+  return mix(lc, water, a);
+}
+
 // ---- the land in a direction from the camera (map space), from one panorama: found by its depth (so it shifts with
 // the camera as a real place does), coloured for the hour, then the fog and the veil of rain or snow
 vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 off, out float cov, out float d) {
@@ -501,6 +543,7 @@ vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 of
   }
   float lit;
   vec3 lc = shadeLand(L0, L1, L2, panoUV(u, pano), u, cov, d, lit);
+  lc = fallVeil(lc, u, d, lit);
   float fa = 1.0 - exp(-d / uFogDist);
   return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), fa);
 }
@@ -531,7 +574,7 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
     lc = mix(lc, uFoam * uSunCol * 1.25 * (0.35 + 0.65 * uSunK) + lc * 0.3, sunLit * 0.9);
     lc += uFoam * uMoonCol * 0.3 * uMoonK + uFlashCol * uFlash * 0.12;
     lc = mix(lc, uHaze, hazeOf(dm));
-    col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.42 + 0.1 * sunLit) * uLand);
+    col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.3 + 0.08 * sunLit) * uLand);
   }
   return col;
 }

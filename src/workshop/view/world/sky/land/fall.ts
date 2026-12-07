@@ -14,6 +14,7 @@ import { mix, pine, rgbOf, type MarkSink, type MarkParams } from './paint.ts';
 import type { Survey } from './survey.ts';
 
 type Kind = 'leap' | 'ledge' | 'hidden' | 'pool' | 'run';
+type P3m = { x: number; y: number; z: number };
 type Stage = { to: number; kind: Kind; step?: number };
 const STAGES: Stage[] = [
   { to: 0.2, kind: 'leap' },
@@ -31,6 +32,17 @@ const CURTAIN = 2;
 /** The most spray clouds the shader draws, and the floats each takes (map x, y, z, radius in metres). */
 export const SPRAYS = 4;
 export const SPRAY_FLOATS = 4;
+/** The falling water as the shader draws it: up to FALL_SEGS pieces of its course, each FALL_FLOATS floats (from x, y,
+ *  z and its half-width, to x, y, z and its half-width; map metres from the eye; half-width 0 past the last). */
+export const FALL_SEGS = 12;
+export const FALL_FLOATS = 8;
+/** How much of the map's stream's width the falling water's curtain is, each side of its line (narrow: Taylor,
+ *  2026-12-07, the fall second after the lake and the range). */
+const VEIL = 0.75;
+export interface FallBake {
+  spray: Float32Array;
+  veil: Float32Array;
+}
 
 type RGB = [number, number, number];
 
@@ -39,8 +51,11 @@ interface Piece {
   ay: number;
   bx: number;
   by: number;
-  /** where the piece ends, on the map */
-  end: { x: number; y: number; z: number };
+  /** where the piece begins and ends, on the map, and the stream's width (m) at each */
+  start: P3m;
+  end: P3m;
+  w0: number;
+  w1: number;
   wd: number;
   d: number;
   z: number;
@@ -54,11 +69,14 @@ interface Piece {
   first: boolean;
 }
 
-/** Paints the fall; returns where its spray hangs (SPRAYS × SPRAY_FLOATS, radius 0 where there is none). */
-export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
+/** Paints the fall's pool and run; returns where its spray hangs (SPRAYS × SPRAY_FLOATS, radius 0 where there is
+ *  none) and the pieces of its falling water, which the outside's shader draws on the rock they pour down (a curtain
+ *  laid into the panorama would be seen magnified in the house's big glass, its edges in the panorama's steps). */
+export function paintFall(s: Survey, M: MarkSink, r: Rng): FallBake {
   const sprays = new Float32Array(SPRAYS * SPRAY_FLOATS);
+  const veil = new Float32Array(FALL_SEGS * FALL_FLOATS);
   const fl = s.world.fall ?? [];
-  if (fl.length < 2) return sprays;
+  if (fl.length < 2) return { spray: sprays, veil };
   const { ppd, w } = s.pano;
   const px = (m: number, d: number): number => (Math.atan2(m, d) * 180) / Math.PI * ppd;
   // the seen course, cut into short pieces
@@ -76,12 +94,12 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
       let bx = pb.x;
       if (bx - pa.x > w / 2) bx -= w;
       if (pa.x - bx > w / 2) bx += w;
-      const wa = fl[i]!.w + (fl[i + 1]!.w - fl[i]!.w) * u0;
+      const wa = fl[i]!.w + (fl[i + 1]!.w - fl[i]!.w) * u0, wb = fl[i]!.w + (fl[i + 1]!.w - fl[i]!.w) * u1;
       const run = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-      fine.push({ ax: pa.x, ay: pa.y, bx, by: pb.y, end: b, wd: Math.max(1.4, px(wa, sm.d)), d: sm.d, z: mid.z, drop: (a.z - b.z) / run });
+      fine.push({ ax: pa.x, ay: pa.y, bx, by: pb.y, start: a, end: b, w0: wa, w1: wb, wd: Math.max(1.4, px(wa, sm.d)), d: sm.d, z: mid.z, drop: (a.z - b.z) / run });
     }
   }
-  if (fine.length < 6) return sprays;
+  if (fine.length < 6) return { spray: sprays, veil };
   const lens = fine.map((q) => Math.hypot(q.bx - q.ax, q.by - q.ay));
   const total = lens.reduce((a, b) => a + b, 0) || 1;
   const out: Piece[] = [];
@@ -100,6 +118,29 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
     prev = stg.kind;
   }
   for (let i = 0; i < out.length - 1; i++) if (out[i]!.kind === 'leap' && out[i + 1]!.kind !== 'leap') out[i]!.foot = true;
+
+  // the falling water's pieces (its leaps and the ledges it slides down), for the shader: narrow at each lip, spreading
+  // as it drops; pairs of neighbours joined until they fit
+  type Seg = { a: P3m; b: P3m; wa: number; wb: number };
+  let segs: Seg[] = [];
+  const spread = (f: number): number => 0.5 * CURTAIN * VEIL * (0.5 + 0.85 * f);
+  for (const p of out) {
+    if (p.kind !== 'leap' && p.kind !== 'ledge') continue;
+    segs.push({ a: p.start, b: p.end, wa: p.w0 * spread(p.kind === 'leap' ? Math.max(0, p.f - 0.05) : 0.6), wb: p.w1 * spread(p.kind === 'leap' ? p.f : 0.6) });
+  }
+  while (segs.length > FALL_SEGS) {
+    const merged: Seg[] = [];
+    for (let i = 0; i < segs.length; i += 2) {
+      const a = segs[i]!, b = segs[i + 1];
+      merged.push(b && Math.hypot(b.a.x - a.b.x, b.a.y - a.b.y, b.a.z - a.b.z) < 0.5 ? { a: a.a, b: b.b, wa: a.wa, wb: b.wb } : a);
+      if (b && merged[merged.length - 1]!.b !== b.b) merged.push(b);
+    }
+    if (merged.length === segs.length) break;
+    segs = merged;
+  }
+  segs.slice(0, FALL_SEGS).forEach((q, i) => {
+    veil.set([q.a.x - s.eye.x, q.a.y - s.eye.y, q.a.z - s.eye.z, q.wa, q.b.x - s.eye.x, q.b.y - s.eye.y, q.b.z - s.eye.z, q.wb], i * FALL_FLOATS);
+  });
 
   const foam = rgbOf(LAND.foam), rock = rgbOf(LAND.nearRock), deep = rgbOf(LAND.rockDeep);
   const forest = rgbOf(LAND.forest), water = rgbOf(LAND.water);
@@ -130,34 +171,11 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
     // narrow at the lip, spreading as it drops
     const W = p.wd * CURTAIN * (0.5 + 0.85 * p.f) * (0.82 + 0.36 * Math.abs(Math.sin(p.ay * 0.37 + p.ax * 0.11)));
     if (p.kind === 'leap') {
-      // the curtain: a few soft strands with the wall showing between them, each continuous down the leap (no dashes),
-      // its water nearly the wall's own value (water takes the light it is in: a little paler than the rock in shade,
-      // gently lighter in sun), one paler thread down the middle. It sits in the wall as part of it: the eye should
-      // find the lake and the far range first and the fall second (Taylor, 2026-12-07)
-      // (the panorama is seen magnified in the house's big glass, a pixel of it three or more of the screen's: so the
-      // curtain is laid first as a wide wash barely off the rock's value, and the strands over it, each a step paler,
-      // so no edge of the water is a hard step from rock to white)
-      M.add(mx, my, ang, len * 2.4, Math.max(2, W * 1.5), P(mix(rock, mix(foam, water, 0.5), 0.2), 0.45), { bristles: 1, dry: 0, bend: 0 });
-      const n = Math.max(2, Math.min(4, Math.round(W / 3)));
-      for (let j = 0; j < n; j++) {
-        const t = (j + 0.5) / n - 0.5;
-        const o = t * W * 0.8 + Math.sin(j * 2.1 + p.ay * 0.05) * 0.2 * (W / n);
-        const thread = j === Math.floor(n / 2);
-        const alb = thread ? mix(rock, mix(foam, water, 0.25), 0.55) : mix(rock, mix(foam, water, 0.4), 0.38);
-        const amb = thread ? 0.5 : 0.47;
-        M.add(mx + nx * o, my + ny * o, ang, len * 2.6, Math.max(1.5, (W / n) * (thread ? 0.6 : 0.7)), P(alb, amb), { bristles: 1, dry: 0, bend: 0 });
-      }
-      // at its foot the water goes into mist, which the shader draws soft and lit as the land round it: no drawn figure
+      // the curtain is the shader's (see above); at its foot the water goes into mist, which the shader draws soft and
+      // lit as the land round it: no drawn figure
       if (p.foot) addSpray(p.bx, p.by, p.d, 3.4 + 1.2 * p.f);
     } else if (p.kind === 'ledge') {
-      // a step: the water slides down the ledge's slope as a sheet, jogging sideways, and the step's face under it
-      // is in shadow (no wider than the water)
-      const n = Math.max(2, Math.min(4, Math.round(W / 3)));
-      for (let j = 0; j < n; j++) {
-        const t = (j + 0.5) / n - 0.5;
-        M.add(mx + nx * t * W, my + ny * t * W, ang, len * 2, Math.max(1, (W / n) * 0.9), P(mix(rock, mix(foam, water, 0.35), 0.45), 0.5), { bristles: 1, dry: 0 });
-      }
-      M.add(mx, my + W * 0.5, range(r, -0.05, 0.05), W * 0.9, Math.max(1, W * 0.18), P(wetRock, 0.2), { bristles: 3, dry: 0.35 });
+      continue;
     } else if (p.kind === 'pool') {
       if (!p.begin) continue;
       pool(s, M, r, P, flat, mx, my, p, W, { foam, rock, deep, water, wetRock, forest });
@@ -184,7 +202,7 @@ export function paintFall(s: Survey, M: MarkSink, r: Rng): Float32Array {
       }
     }
   }
-  return sprays;
+  return { spray: sprays, veil };
 }
 
 /** The pool, seen from well above: a roundish basin in the rock. Its rim is wet dark rock, its water dark with the

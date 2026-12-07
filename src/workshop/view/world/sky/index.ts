@@ -18,7 +18,7 @@ import { fogDistance, hazeOf } from './glsl.ts';
 import { DEPTH_LOG, DEPTH_MIN, MARK_FLOATS, Z0, Z1 } from './land/paint.ts';
 import { houseDir, houseToMap, mapToHouse } from './space.ts';
 import { SkyModel, linHex, type Look } from './state.ts';
-import { SPRAYS, SPRAY_FLOATS } from './land/fall.ts';
+import { FALL_FLOATS, FALL_SEGS, SPRAYS, SPRAY_FLOATS } from './land/fall.ts';
 import { LAND } from '../palette/sky.ts';
 
 /** The panorama's resolution, pixels a degree; and the first, coarse picture's, made in about a second. */
@@ -241,6 +241,29 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       sp[i]!.set(h[0], h[1], h[2], rad / UNIT_M);
       spm[i]!.set(b.spray[o + 2]!, 0, 0, 0);
     }
+    // the falling water, drawn live too: its pieces, and the box of directions they lie in from the eye
+    const fa = u.uFallA!.value as Vector4[], fb = u.uFallB!.value as Vector4[];
+    let azMin = Infinity, azMax = -Infinity, elMin = Infinity, elMax = -Infinity, az0: number | null = null;
+    for (let i = 0; i < FALL_SEGS; i++) {
+      const o = i * FALL_FLOATS, f = b.fall;
+      fa[i]!.set(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]!);
+      fb[i]!.set(f[o + 4]!, f[o + 5]!, f[o + 6]!, f[o + 7]!);
+      if (!(f[o + 3]! > 0)) continue;
+      for (const k of [0, 4]) {
+        const x = f[o + k]!, y = f[o + k + 1]!, z = f[o + k + 2]!, hw = f[o + k + 3]! * 3;
+        const dh = Math.hypot(x, y) || 1;
+        let az = (Math.atan2(x, y) * 180) / Math.PI;
+        az0 ??= az;
+        az = az0 + ((((az - az0 + 540) % 360) + 360) % 360) - 180;
+        const m = (Math.atan2(hw, dh) * 180) / Math.PI;
+        const el = (Math.atan2(z, dh) * 180) / Math.PI;
+        azMin = Math.min(azMin, az - m);
+        azMax = Math.max(azMax, az + m);
+        elMin = Math.min(elMin, el - m);
+        elMax = Math.max(elMax, el + m);
+      }
+    }
+    (u.uFallBox!.value as Vector4).set(az0 === null ? 0 : (((azMin + azMax) / 2) % 360 + 360) % 360, az0 === null ? 0 : (azMax - azMin) / 2, elMin, elMax);
     const L = b.lights, nl = L.length / 5;
     const pos = new Float32Array(nl * 3), on = new Float32Array(nl), size = new Float32Array(nl);
     for (let i = 0; i < nl; i++) {

@@ -27,6 +27,8 @@ export interface LandBake {
   cableSeen: Uint8Array;
   /** where the fall's spray hangs (fall.ts SPRAYS × SPRAY_FLOATS: map x, y, z, radius in metres) */
   spray: Float32Array;
+  /** the falling water's pieces (fall.ts FALL_SEGS × FALL_FLOATS) */
+  fall: Float32Array;
   ms: { map: number; survey: number; layIn: number; marks: number };
   counts: { marks: number; trees: number; lights: number };
 }
@@ -52,7 +54,7 @@ export function bakeLand(eye: P3, ppd: number, seed = 7, coarse = false): LandBa
   landStrokes(s, field, MB, r);
   ledgePines(s, field, MB, r);
   river(s, MB, r);
-  const spray = paintFall(s, MB, r);
+  const { spray, veil: fall } = paintFall(s, MB, r);
   // the town's clearing: no tree is painted over the houses
   const tc = s.see({ ...world.town.centre, z: world.town.centre.z + 4 });
   const clear = Math.atan2(260, tc.d) * (180 / Math.PI) * ppd;
@@ -94,6 +96,7 @@ export function bakeLand(eye: P3, ppd: number, seed = 7, coarse = false): LandBa
     cable,
     cableSeen,
     spray,
+    fall,
     ms: { map: t1 - t0, survey: t2 - t1, layIn: t3 - t2, marks: t4 - t3 },
     counts: { marks: marks.length / 20, trees: nTrees, lights: lights.length / 5 },
   };
