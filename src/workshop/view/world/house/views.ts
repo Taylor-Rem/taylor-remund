@@ -12,36 +12,6 @@
 import type { Pose, V3, ViewId } from '../contract.ts';
 import { F, FB, LOFT } from './layout.ts';
 
-/** What each view is a picture of. Written before the view was built, and kept beside it. */
-export const PAINTINGS: Readonly<Record<ViewId, string>> = {
-  room:
-    'From the loft rail at the west end, standing, looking east down the length of the hall. The rail\'s cap runs ' +
-    'across the bottom of the picture; below it the hall opens: the bench along the left under its clerestory, alive ' +
-    'and lit by its own lamp, the open floor in the middle, the stair climbing the right-hand wall. At the far end the ' +
-    'glazed gable fills the top of the picture with the canyon, the river and the lake; under it, three steps down, the ' +
-    'bay glows with its fire. Timber frames the whole thing: the bents and the collars overhead are the picture\'s ' +
-    'frame, not something in the way. Warm near, cool far; the house in front of the land.',
-  bench:
-    'The bench, exactly as it is: its own camera, its lamp, its crew. The house shows only at the edges and through ' +
-    'its window, the mountain right there beyond the glass.',
-  vibe:
-    'The loft\'s west gable end, from a few steps in, looking south-west at the round window, which holds the town ' +
-    'below across the canyon and the gondola\'s line falling to it. The window is the one cool, bright thing; the rest ' +
-    'is amber pools from the lamps on timber and instruments, and blue shadow in the slope of the roof. Close, ' +
-    'eclectic and a little untidy: someone works here.',
-  relax:
-    'Sitting low in the glass bay, looking out east down the canyon to the lake. Two thirds of the picture is the ' +
-    'land through the glass: the river winding along the floor, the lake, the far ranges. The hearth is set into the ' +
-    'living rock at the left edge, its fire the warmest thing in the picture; the glass\'s frame is thin and dark; a ' +
-    'sofa\'s back and a blanket in the near corner say that this is where one sits. Sheltered, and surrounded by ' +
-    'something enormous.',
-  loft:
-    'Lying on the daybed under the roof, looking up and out through the skylight in the south slope. The rafters ' +
-    'converge on the glass; through it the sky, and the top of the far canyon wall at its foot. By day clouds; on a ' +
-    'clear night the stars; in a storm the rain running down the glass. A small lamp by the bed, a blanket, books: ' +
-    'the quietest picture in the house.',
-};
-
 /** A pose, and how it changes on a screen held upright. */
 export interface ViewPose extends Pose {
   /** On a tall screen: another place and aim, and a lens (degrees, vertical) for a 390×844 window. */
@@ -50,12 +20,45 @@ export interface ViewPose extends Pose {
 
 const P = (pos: V3, target: V3, fov: number, phone?: Partial<Pose>): ViewPose => ({ pos, target, fov, ...(phone ? { phone } : {}) });
 
+// What each view is a picture of, written before the view was built and kept on its pose (a comment: these are notes
+// for whoever composes the view, never words a visitor reads).
 export const POSES: Readonly<Record<ViewId, ViewPose>> = {
+  /**
+   * The painting: from the loft rail at the west end, standing, looking east down the length of the hall. The rail's
+   * cap runs across the bottom of the picture; below it the hall opens: the bench along the left under its
+   * clerestory, alive and lit by its own lamp, the open floor in the middle, the stair climbing the right-hand wall.
+   * At the far end the glazed gable fills the top of the picture with the canyon, the river and the lake; under it,
+   * three steps down, the bay glows with its fire. Timber frames the whole thing: the bents and the collars overhead
+   * are the picture's frame, not something in the way. Warm near, cool far; the house in front of the land.
+   */
   room: P([-14.2, LOFT + 5.6, 30], [16, F + 2.2, 6.5], 54, { pos: [-14.2, LOFT + 5.6, 24], target: [16, F + 1, 4], fov: 78 }),
-  // nominal: the bench's own camera at home, 1440×900 (the page asks the rig)
-  bench: P([0, 21, 33], [0, 0.6, 1.2], 20),
+  /**
+   * The painting: the bench, exactly as it is: its own camera, its lamp, its crew. The house shows only at the edges
+   * and through its window, the mountain right there beyond the glass. (Nominal: the bench's own camera at home,
+   * 1440×900; the page asks the rig.)
+   */
+  bench: P([0, 21.8, 30.4], [0, 0.6, 1.2], 20),
+  /**
+   * The painting: the loft's west gable end, from a few steps in, looking south-west at the round window, which
+   * holds the town below across the canyon and the gondola's line falling to it. The window is the one cool, bright
+   * thing; the rest is amber pools from the lamps on timber and instruments, and blue shadow in the slope of the
+   * roof. Close, eclectic and a little untidy: someone works here.
+   */
   vibe: P([-16.2, LOFT + 5.0, 11.5], [-26, LOFT + 6.4, 20.5], 50, { pos: [-16.8, LOFT + 4.8, 12.5], target: [-26, LOFT + 5.8, 19.8], fov: 74 }),
+  /**
+   * The painting: sitting low in the glass bay, looking out east down the canyon to the lake. Two thirds of the
+   * picture is the land through the glass: the river winding along the floor, the lake, the far ranges. The hearth is
+   * set into the living rock at the left edge, its fire the warmest thing in the picture; the glass's frame is thin
+   * and dark; a sofa's back and a blanket in the near corner say that this is where one sits. Sheltered, and
+   * surrounded by something enormous.
+   */
   relax: P([31.4, FB + 3.9, 22.2], [62, FB + 1.4, 14.5], 50, { pos: [31.6, FB + 3.8, 23.5], target: [60, FB + 1.2, 15], fov: 76 }),
+  /**
+   * The painting: lying on the daybed under the roof, looking up and out through the skylight in the south slope.
+   * The rafters converge on the glass; through it the sky, and the top of the far canyon wall at its foot. By day
+   * clouds; on a clear night the stars; in a storm the rain running down the glass. A small lamp by the bed, a
+   * blanket, books: the quietest picture in the house.
+   */
   loft: P([-19.5, LOFT + 2.3, 30.8], [-19.5, LOFT + 18, 41], 62, { pos: [-19.5, LOFT + 2.3, 31], target: [-19.5, LOFT + 18, 40], fov: 80 }),
 };
 

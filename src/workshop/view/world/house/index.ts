@@ -22,7 +22,7 @@ import { POSES } from './views.ts';
 import { GLOW_INTENSITY, PLACEMENTS, type Placement } from './furnish.ts';
 import { HouseLights, type LampSpec } from './light.ts';
 
-export { PAINTINGS, POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
+export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
 export { standInSky, createStandInOutside, standInThing } from './stand-in.ts';
 

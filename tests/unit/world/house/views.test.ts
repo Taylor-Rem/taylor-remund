@@ -1,13 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { VIEWS, type Pose } from '../../../../src/workshop/view/world/contract.ts';
-import { APPROACH, HUB, PAINTINGS, POSES, fovFor, poseFor } from '../../../../src/workshop/view/world/house/views.ts';
+import { APPROACH, HUB, POSES, fovFor, poseFor } from '../../../../src/workshop/view/world/house/views.ts';
 import { travel, waypoints } from '../../../../src/workshop/view/world/house/travel.ts';
 import { clear, panes, solids } from '../../../../src/workshop/view/world/house/layout.ts';
 
 describe('the five views', () => {
   it('each has its painting written beside its pose', () => {
+    const src = readFileSync(new URL('../../../../src/workshop/view/world/house/views.ts', import.meta.url), 'utf8');
     for (const v of VIEWS) {
-      expect(PAINTINGS[v].length, v).toBeGreaterThan(80);
+      // a "The painting:" comment, then the pose
+      expect(src, v).toMatch(new RegExp(`The painting:[^/]{80,}\\*/\\s*\\n\\s*${v}: P\\(`));
       expect(POSES[v].fov).toBeGreaterThan(10);
     }
   });
