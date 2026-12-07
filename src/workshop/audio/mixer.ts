@@ -66,9 +66,11 @@ export class Mixer {
   /**
    * How much of the bench is heard from where one stands, 0..1 on every mixer's master (with the level and the mute),
    * eased as they are; 1 unless set. For the development page of the world round the bench (/dev/world/: full at the
-   * bench, faint from the hall's rail, nothing from the other rooms); nothing on the shipped page calls it.
+   * bench, faint from the hall's rail, nothing from the other rooms); nothing on the shipped page calls it. A value that
+   * is not a number is ignored.
    */
   static setHeard(v: number): void {
+    if (!Number.isFinite(v)) return;
     Mixer.heard = Math.max(0, Math.min(1, v));
     for (const m of Mixer.live) {
       if ((m.ctx as { state?: string }).state === 'closed') Mixer.live.delete(m);
@@ -91,6 +93,10 @@ export class Mixer {
     this.master = ctx.createGain();
     this.master.gain.value = Mixer.heard;
     Mixer.live.add(this);
+    // a closed context's mixer is let go as it closes
+    ctx.addEventListener?.('statechange', () => {
+      if ((ctx as { state?: string }).state === 'closed') Mixer.live.delete(this);
+    });
     const down = ctx.createGain();
     down.gain.value = 1 / HEADROOM;
     const ceiling = ctx.createWaveShaper();

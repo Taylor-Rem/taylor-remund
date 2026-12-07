@@ -1,6 +1,7 @@
 // The bench heard from where one stands (Mixer.setHeard, for the world's development page): 1 unless set; on the
 // master with the visitor's level and mute, eased as they are; a mixer made later starts where it was left; a closed
-// context is let go.
+// context is let go (as it closes, where the context says so; otherwise at the next setting); a value that is not a
+// number is ignored.
 import { afterEach, describe, expect, test } from 'vitest';
 import { Mixer } from '../../../src/workshop/audio/mixer.ts';
 
@@ -10,9 +11,11 @@ interface FakeParam {
   setTargetAtTime(v: number, t: number, tau: number): void;
 }
 
-/** Just enough of an audio context for the mixer's master: gains that record their automation. */
-function fakeContext(): { ctx: BaseAudioContext; state: { value: string } } {
+/** Just enough of an audio context for the mixer's master: gains that record their automation (`events`: one that
+ * says when its state changes, as a real one does; without, one that never says). */
+function fakeContext(o: { events?: boolean } = {}): { ctx: BaseAudioContext; state: { value: string }; close(): void } {
   const state = { value: 'running' };
+  const heard: Array<() => void> = [];
   const node = (): object => {
     const n = { connect: (x: unknown) => x };
     return n;
@@ -35,9 +38,17 @@ function fakeContext(): { ctx: BaseAudioContext; state: { value: string } } {
     },
     createGain: gain,
     createWaveShaper: () => ({ ...node(), curve: null, oversample: 'none' }),
+    ...(o.events ? { addEventListener: (type: string, f: () => void) => type === 'statechange' && heard.push(f) } : {}),
   };
-  return { ctx: ctx as unknown as BaseAudioContext, state };
+  const close = (): void => {
+    state.value = 'closed';
+    for (const f of heard) f();
+  };
+  return { ctx: ctx as unknown as BaseAudioContext, state, close };
 }
+
+/** The mixers the class keeps for setHeard (private: read here only to see that a closed one is let go). */
+const live = (): Set<Mixer> => (Mixer as unknown as { live: Set<Mixer> }).live;
 
 const last = (m: Mixer): number => {
   const p = m.master.gain as unknown as FakeParam;
@@ -80,5 +91,24 @@ describe('the bench heard from where one stands', () => {
     const before = (m.master.gain as unknown as FakeParam).targets.length;
     Mixer.setHeard(1);
     expect((m.master.gain as unknown as FakeParam).targets.length).toBe(before);
+  });
+
+  test('a context that closes lets its mixer go at once, with no setting needed', () => {
+    const a = fakeContext({ events: true });
+    const m = new Mixer(a.ctx);
+    expect(live().has(m)).toBe(true);
+    a.close();
+    expect(live().has(m)).toBe(false);
+  });
+
+  test('a value that is not a number changes nothing', () => {
+    const m = new Mixer(fakeContext().ctx);
+    Mixer.setHeard(0.25);
+    const p = m.master.gain as unknown as FakeParam;
+    const n = p.targets.length;
+    for (const v of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) Mixer.setHeard(v);
+    expect(p.targets.length).toBe(n);
+    expect(last(m)).toBeCloseTo(0.25, 9);
+    expect(new Mixer(fakeContext().ctx).master.gain.value).toBeCloseTo(0.25, 9);
   });
 });
