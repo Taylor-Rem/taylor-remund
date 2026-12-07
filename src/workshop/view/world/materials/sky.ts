@@ -40,6 +40,12 @@ export function outsideUniforms(): Uniforms {
     uMix: { value: 1 },
     uSpray: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
     uSprayM: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+    uFallA: { value: Array.from({ length: 12 }, () => new Vector4()) },
+    uFallB: { value: Array.from({ length: 12 }, () => new Vector4()) },
+    uFallBox: { value: new Vector4() },
+    uGust: v3(),
+    uDeep: { value: 0 },
+    uNight: { value: 0 },
     uFoam: v3(),
     uFogDist: { value: 2e5 },
     uLand: { value: 0 },
@@ -70,7 +76,12 @@ export function outsideUniforms(): Uniforms {
     uSnowCover: { value: 0 },
     uDark: { value: 0 },
     uFlash: { value: 0 },
-    uBoltAz: { value: 0 },
+    uBolt: { value: new Vector4() },
+    uBolt2: { value: new Vector4(0, 0, 0, 1e9) },
+    uBolt3: { value: new Vector4(0, 20, 0, 0) },
+    uBoltB: { value: new Vector4() },
+    uBoltB2: { value: new Vector4(0, 0, 0, 1e9) },
+    uBoltB3: { value: new Vector4(0, 20, 0, 0) },
     uDebug: { value: 0 },
   };
   for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol']) u[k] = v3();
@@ -195,6 +206,34 @@ varying vec2 vUv;
 void main() { gl_FragColor = texture2D(uTex, vUv); }
 `;
 
+const SOFT_FS = /* glsl */ `
+uniform sampler2D uTex;
+uniform vec2 uStep;
+uniform float uDepth;
+varying vec2 vUv;
+// the depth layer keeps its distance in two bytes: undone before blurring, done again after
+vec4 get(vec2 uv) {
+  vec4 c = texture2D(uTex, uv);
+  if (uDepth > 0.5) { c.g = (c.g * 255.0 * 256.0 + c.b * 255.0) / 65535.0; c.b = 0.0; }
+  return c;
+}
+void main() {
+  vec4 s = get(vUv) * 0.28 + (get(vUv + uStep) + get(vUv - uStep)) * 0.22 + (get(vUv + 2.0 * uStep) + get(vUv - 2.0 * uStep)) * 0.14;
+  if (uDepth > 0.5) {
+    float dq = floor(s.g * 65535.0 + 0.5);
+    float hi = floor(dq / 256.0);
+    s.g = hi / 255.0;
+    s.b = (dq - hi * 256.0) / 255.0;
+  }
+  gl_FragColor = s;
+}
+`;
+
+/** One pass of a soft blur along `uStep` (the coarse picture's underpainting, so it never shows as pixels). */
+export function softMaterial(): ShaderMaterial {
+  return new ShaderMaterial({ uniforms: { uTex: { value: null }, uStep: { value: new Vector2() }, uDepth: { value: 0 } }, vertexShader: COPY_VS, fragmentShader: SOFT_FS, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
+}
+
 /** Lays a data texture into a render target as it is. */
 export function copyMaterial(): ShaderMaterial {
   return new ShaderMaterial({ uniforms: { uTex: { value: null } }, vertexShader: COPY_VS, fragmentShader: COPY_FS, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
@@ -239,8 +278,6 @@ void main() {
 const LIGHT_FS = /* glsl */ `
 uniform vec3 uWin;
 uniform vec3 uCore;
-uniform float uTime;
-uniform float uReduced;
 varying float vA;
 void main() {
   float r = length(gl_PointCoord - 0.5) * 2.0;
@@ -256,7 +293,7 @@ void main() {
 
 export function lightsMaterial(): ShaderMaterial {
   return new ShaderMaterial({
-    uniforms: { uDark: { value: 0 }, uPix: { value: 1 }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) }, uWin: { value: new Color(LIGHTS.window) }, uCore: { value: new Color(LIGHTS.windowCore) }, uTime: { value: 0 }, uReduced: { value: 0 } },
+    uniforms: { uDark: { value: 0 }, uPix: { value: 1 }, uFogD: { value: 1e6 }, uUnitM: { value: 0.3 }, uSpan: { value: new Vector2(120, 180) }, uWin: { value: new Color(LIGHTS.window) }, uCore: { value: new Color(LIGHTS.windowCore) } },
     vertexShader: LIGHT_VS,
     fragmentShader: LIGHT_FS,
     transparent: true,

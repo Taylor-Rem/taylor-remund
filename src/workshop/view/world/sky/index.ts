@@ -7,18 +7,24 @@
 // moves nothing heavier than a few numbers, the sun's edge climbs the walls continuously, snow can lie and rain can
 // darken. The depth in the panorama lets the land shift with the camera as a real place would. Things near enough to
 // need it (the cable, its cabin, the town's lights) are drawn at their true directions.
+//
+// A known limit of the method, not a bug: the panorama is what one eye sees, from inside the house. Walked a few
+// metres from that eye the land shifts truly (the parallax walk in glsl.ts `landAt`); flown much farther (free roam,
+// beyond about ten metres, high over the roof or out past the gable) it has no picture of what that eye could not see,
+// and the near land smears and stretches into the gaps. A second eye, or the land drawn as geometry near the house,
+// would be the way past it.
 
 import { Group, LinearFilter, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, Vector3, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector4 } from 'three';
 import { DEFAULT_PRESENTATION, UNIT_M, type Outside, type OutsideOptions, type PaneSpec, type Presentation, type Rgb, type SkyState } from '../contract.ts';
 import { cabinMesh, cableLine, coverQuad, domeMesh, lightPoints, marksMesh } from '../kit/sky.ts';
-import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, type Uniforms } from '../materials/sky.ts';
+import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, softMaterial, type Uniforms } from '../materials/sky.ts';
 import { glassMaterial } from '../materials/sky-glass.ts';
 import type { LandBake } from './land/bake.ts';
 import { fogDistance, hazeOf } from './glsl.ts';
 import { DEPTH_LOG, DEPTH_MIN, MARK_FLOATS, Z0, Z1 } from './land/paint.ts';
 import { houseDir, houseToMap, mapToHouse } from './space.ts';
 import { SkyModel, linHex, type Look } from './state.ts';
-import { SPRAYS, SPRAY_FLOATS } from './land/fall.ts';
+import { FALL_FLOATS, FALL_SEGS, SPRAYS, SPRAY_FLOATS } from './land/fall.ts';
 import { LAND } from '../palette/sky.ts';
 
 /** The panorama's resolution, pixels a degree; and the first, coarse picture's, made in about a second. */
@@ -39,6 +45,8 @@ export interface OutsideStats {
   firstMs: number | null;
   firstBake: { map: number; survey: number; layIn: number; marks: number } | null;
   fullMs: number | null;
+  /** the full bake's own share by stage (ms) */
+  fullBake?: { map: number; survey: number; layIn: number; marks: number };
 }
 
 export interface OutsideDev extends Outside {
@@ -122,7 +130,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   dome.renderOrder = 10;
   object.add(dome);
 
-  const model = new SkyModel(DEFAULT_PRESENTATION, { reducedMotion: o.reducedMotion });
+  const model = new SkyModel(DEFAULT_PRESENTATION, { reducedMotion: o.reducedMotion, eyeZ: houseToMap(o.eye).z });
   let opened = false;
   let time = 0;
   let look: Look | null = null;
@@ -161,8 +169,10 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   let settle!: () => void;
   const ready = new Promise<void>((r) => (settle = r));
 
+  let fullStarted = false;
   function bake(coarse: boolean): void {
     const g = gen;
+    if (!coarse) fullStarted = true;
     const job = bakeOffThread(eyeMap, coarse ? COARSE_PPD : PPD, coarse, coarse ? WAIT.coarse : WAIT.full);
     jobs.push(job);
     job.promise.then(
@@ -172,12 +182,14 @@ export function createOutside(o: OutsideOptions): OutsideDev {
         if (coarse) {
           coarseBake = b;
           if (stage === 'none') show(b, false);
+          if (!fullStarted) bake(false);
         } else show(b, true);
       },
       (e: unknown) => {
         jobs = jobs.filter((j) => j !== job);
         if (disposed || g !== gen) return;
         console.warn(`sky: the land's ${coarse ? 'first' : 'full'} picture could not be made`, e);
+        if (coarse && !fullStarted) bake(false);
         if (jobs.length === 0 && stage === 'none') {
           console.warn('sky: showing the sky alone, without the land');
           settle();
@@ -189,7 +201,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   /** A bake painted on the GPU and put up: the first picture at once, the full one over the coarse. */
   function show(b: LandBake, full: boolean): void {
     const t0 = performance.now();
-    const fresh = paintLand(o.renderer, b);
+    const fresh = paintLand(o.renderer, b, !full);
     const paintMs = performance.now() - t0;
     if (full && stage === 'coarse' && shownT.length) {
       for (const t of fromT) t.dispose();
@@ -208,9 +220,12 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     u.uLake!.value = b.lakeLevel;
     placeThings(b);
     const at = performance.now() - born;
-    if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at };
+    if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at, fullBake: b.ms };
     if (stats.firstMs === null) stats = { ...stats, firstMs: at, firstBake: full ? null : b.ms };
     stage = full ? 'full' : 'coarse';
+    // (for the development pages' scripts: which picture is up, and how the land's picture was made)
+    dome.userData.stage = stage;
+    dome.userData.stats = stats;
     settle();
   }
 
@@ -235,6 +250,29 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       sp[i]!.set(h[0], h[1], h[2], rad / UNIT_M);
       spm[i]!.set(b.spray[o + 2]!, 0, 0, 0);
     }
+    // the falling water, drawn live too: its pieces, and the box of directions they lie in from the eye
+    const fa = u.uFallA!.value as Vector4[], fb = u.uFallB!.value as Vector4[];
+    let azMin = Infinity, azMax = -Infinity, elMin = Infinity, elMax = -Infinity, az0: number | null = null;
+    for (let i = 0; i < FALL_SEGS; i++) {
+      const o = i * FALL_FLOATS, f = b.fall;
+      fa[i]!.set(f[o]!, f[o + 1]!, f[o + 2]!, f[o + 3]!);
+      fb[i]!.set(f[o + 4]!, f[o + 5]!, f[o + 6]!, f[o + 7]!);
+      if (!(f[o + 3]! > 0)) continue;
+      for (const k of [0, 4]) {
+        const x = f[o + k]!, y = f[o + k + 1]!, z = f[o + k + 2]!, hw = f[o + k + 3]! * 3;
+        const dh = Math.hypot(x, y) || 1;
+        let az = (Math.atan2(x, y) * 180) / Math.PI;
+        az0 ??= az;
+        az = az0 + ((((az - az0 + 540) % 360) + 360) % 360) - 180;
+        const m = (Math.atan2(hw, dh) * 180) / Math.PI;
+        const el = (Math.atan2(z, dh) * 180) / Math.PI;
+        azMin = Math.min(azMin, az - m);
+        azMax = Math.max(azMax, az + m);
+        elMin = Math.min(elMin, el - m);
+        elMax = Math.max(elMax, el + m);
+      }
+    }
+    (u.uFallBox!.value as Vector4).set(az0 === null ? 0 : (((azMin + azMax) / 2) % 360 + 360) % 360, az0 === null ? 0 : (azMax - azMin) / 2, elMin, elMax);
     const L = b.lights, nl = L.length / 5;
     const pos = new Float32Array(nl * 3), on = new Float32Array(nl), size = new Float32Array(nl);
     for (let i = 0; i < nl; i++) {
@@ -256,7 +294,6 @@ export function createOutside(o: OutsideOptions): OutsideDev {
         start = -1;
       }
     }
-    cabin.visible = true;
   }
 
   /** `free` false after a lost context: what was on the card went with it, and freeing it again only complains. */
@@ -267,12 +304,14 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     }
   }
 
+  // the coarse bake first and alone, so a busy machine gives it all it has; the full one as soon as it is up
   function startBakes(): void {
     gen++;
     for (const j of jobs) j.stop();
     jobs = [];
+    fullStarted = false;
     if (!coarseBake) bake(true);
-    bake(false);
+    else bake(false);
   }
 
   // a lost graphics context takes the painted layers with it; when it comes back, the kept coarse picture is painted
@@ -310,6 +349,15 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       model.settle();
       opened = true;
     }
+    // (for development stills: the dome's userData can hold the outside's clock still, `hold: true`, and move it on by
+    // `advance` seconds at the next frame, so a strike's rise and fall can be photographed frame by frame)
+    const dev = dome.userData as { hold?: boolean; advance?: number };
+    if (dev.hold) {
+      dt = dev.advance ?? 0;
+      dev.advance = 0;
+    }
+    // (a step that is not a number, or runs backward, is no step: one NaN would otherwise stay in every number after)
+    if (!(dt >= 0) || !Number.isFinite(dt)) dt = 0;
     // under reduced motion the outside's clock runs slow (rain, snow, the cabin); the shaders do not slow it again
     time += o.reducedMotion ? dt * 0.3 : dt;
     const { state, look: lk } = model.step(dt);
@@ -326,6 +374,10 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       }
     }
     writeLook(u, lk, time, landK);
+    // the town's lights, the cable and its cabin come with the land, not before it
+    // (the lights brighten as the land fades in; the cable and the cabin wait until it is mostly there)
+    things.visible = landK > 0.25;
+    cabin.visible = landK > 0.6 && cablePts !== null;
     const fogD = fogDistance(lk.weather);
     u.uFogDist!.value = fogD;
     const pc = camera as PerspectiveCamera;
@@ -342,7 +394,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       m.uniforms.uSpan!.value.set(span.near, span.max);
       m.uniforms.uFogD!.value = fogD;
     }
-    lightsMat.uniforms.uDark!.value = lk.dark;
+    lightsMat.uniforms.uDark!.value = lk.dark * landK * landK;
     lightsMat.uniforms.uPix!.value = o.renderer.getPixelRatio();
     // the colour fog closes in with, as on the land
     hazeC.set(...lk.haze);
@@ -464,11 +516,21 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   u.uOvercast!.value = k.overcast;
   u.uWeather!.value.set(k.weather.cloud, k.weather.rain, k.weather.snow, k.weather.fog);
   u.uWeather2!.value.set(k.weather.wind, k.weather.storm);
+  (u.uGust!.value as Vector3).set(k.gust.n, k.gust.age, k.gust.k);
   u.uWet!.value = k.wet;
   u.uSnowCover!.value = k.snowCover;
   u.uDark!.value = k.dark;
+  u.uDeep!.value = k.deep;
+  u.uNight!.value = k.night;
   u.uFlash!.value = k.flash;
-  u.uBoltAz!.value = k.boltAz;
+  const b = k.bolt;
+  (u.uBolt!.value as Vector4).set(b.az, b.elTop, b.elBottom, b.channel);
+  (u.uBolt2!.value as Vector4).set(b.seed, b.kind, b.power, b.distance);
+  (u.uBolt3!.value as Vector4).set(b.glow, b.reach, 0, 0);
+  const b2 = k.bolt2;
+  (u.uBoltB!.value as Vector4).set(b2.az, b2.elTop, b2.elBottom, b2.channel);
+  (u.uBoltB2!.value as Vector4).set(b2.seed, b2.kind, b2.power, b2.distance);
+  (u.uBoltB3!.value as Vector4).set(b2.glow, b2.reach, 0, 0);
   const pairs: Array<[string, Rgb]> = [
     ['uZenith', k.zenith], ['uHigh', k.high], ['uMid', k.mid], ['uLow', k.low], ['uGlow', k.glow], ['uGlowCore', k.glowCore],
     ['uBelt', k.belt], ['uEarthShadow', k.earthShadow], ['uCloudCol', k.cloud], ['uCloudLit', k.cloudLit], ['uCloudDark', k.cloudDark],
@@ -480,8 +542,9 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   for (const [n, c] of pairs) setV(u, n, c);
 }
 
-/** The marks laid into the three parameter layers on the GPU. */
-function paintLand(renderer: OutsideOptions['renderer'], b: LandBake): WebGLRenderTarget[] {
+/** The marks laid into the three parameter layers on the GPU; `soft` blurs them after (the coarse picture, so it
+ *  reads as an underpainting and the full one seems to come into focus over it). */
+function paintLand(renderer: OutsideOptions['renderer'], b: LandBake, soft = false): WebGLRenderTarget[] {
   const { w, h } = b.pano;
   const cam = new OrthographicCamera(0, w, 0, -h, -1, 1);
   const scene = new Scene();
@@ -495,8 +558,28 @@ function paintLand(renderer: OutsideOptions['renderer'], b: LandBake): WebGLRend
   renderer.autoClear = false;
   const out: WebGLRenderTarget[] = [];
   const bases: Texture[] = [];
+  const opts = { format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, depthBuffer: false, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping, colorSpace: NoColorSpace } as const;
+  const softMat = soft ? softMaterial() : null;
+  const tmp = soft ? new WebGLRenderTarget(w, h, opts) : null;
+  // two passes each way of a five-tap blur: across, then down, twice
+  const blur = (rt: WebGLRenderTarget, depth: boolean): void => {
+    if (!softMat || !tmp) return;
+    quad.material = softMat;
+    quad.visible = true;
+    marks.visible = false;
+    softMat.uniforms.uDepth!.value = depth ? 1 : 0;
+    for (let k = 0; k < 2; k++) {
+      for (const [from, to, sx, sy] of [[rt, tmp, 1 / w, 0], [tmp, rt, 0, 1 / h]] as const) {
+        softMat.uniforms.uTex!.value = from.texture;
+        (softMat.uniforms.uStep!.value as { set(x: number, y: number): void }).set(sx, sy);
+        renderer.setRenderTarget(to);
+        renderer.render(scene, cam);
+      }
+    }
+    quad.material = copy;
+  };
   for (const [layer, data] of [b.L0, b.L1, b.L2].entries()) {
-    const rt = new WebGLRenderTarget(w, h, { format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, depthBuffer: false, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping, colorSpace: NoColorSpace });
+    const rt = new WebGLRenderTarget(w, h, opts);
     const base = new DataTexture(data, w, h, RGBAFormat, UnsignedByteType);
     base.colorSpace = NoColorSpace;
     base.needsUpdate = true;
@@ -510,8 +593,11 @@ function paintLand(renderer: OutsideOptions['renderer'], b: LandBake): WebGLRend
     marks.visible = true;
     marksMat.uniforms.uLayer!.value = layer;
     renderer.render(scene, cam);
+    if (soft) blur(rt, layer === 1);
     out.push(rt);
   }
+  tmp?.dispose();
+  softMat?.dispose();
   renderer.setRenderTarget(prevTarget);
   renderer.autoClear = prevAuto;
   for (const t of bases) t.dispose();

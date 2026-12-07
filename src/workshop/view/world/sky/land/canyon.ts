@@ -584,7 +584,9 @@ export function makeCanyon(id: SchemeId, coarse = false): CanyonWorld {
   };
   const ext = extentOf(S, cl, lake);
   const G = coarse ? 4 : 1;
-  const FN = mk(-700, -700, 700, 700, 6 * G, true, false);
+  // (the coarse picture keeps a fine grid close by, smaller: the wall behind the house and the fall are its subject,
+  // and a coarse grid there would lift the ground into the view)
+  const FN = coarse ? mk(-320, -320, 320, 320, 8, true, false) : mk(-700, -700, 700, 700, 6, true, false);
   const NG = mk(ext[0], ext[1], ext[2], ext[3], 28 * G, true, true);
   const FG = mk(-60000, -60000, 60000, 60000, 300 * G, false, false);
 
@@ -617,18 +619,20 @@ export function makeCanyon(id: SchemeId, coarse = false): CanyonWorld {
     return bil(NG, NG.S, x, y);
   }
 
-  const treeline = (x: number, y: number): number => S.treeline + fbm(x / 700, y / 700, 21) * 140;
+  // (ragged at the scale of a grove as well as of a slope, so no band runs straight along a contour)
+  const treeline = (x: number, y: number): number => S.treeline + fbm(x / 700, y / 700, 21) * 140 + fbm(x / 160, y / 160, 31) * 70;
   function cover(x: number, y: number, z: number, slope: number): number {
     if (shore(x, y) < 0 && z < L + 3) return WATER;
     if (len2(x - townC.x, y - townC.y) < 170) return TOWN;
-    const snowLine = S.snowline + fbm(x / 500, y / 500, 23) * 160 - slope * 60;
+    // the snow's lower edge: tongues down the gullies and bays between them, at every scale
+    const snowLine = S.snowline + fbm(x / 500, y / 500, 23) * 160 + fbm(x / 2400, y / 2400, 37) * 260 + fbm(x / 140, y / 140, 39) * 70 - slope * 60;
     if (z > snowLine && slope < 1.4) return SNOW;
-    if (z > treeline(x, y) + 160 || slope > 1.0) return ROCK;
+    if (z > treeline(x, y) + 160 + fbm(x / 220, y / 220, 35) * 90 || slope > 1.0) return ROCK;
     if (z > treeline(x, y)) return slope > 0.65 ? ROCK : MEADOW;
     // the shelf itself, the river's open banks and the meadows of the floor
     if (len2(x / 1.5, y) < 26) return MEADOW;
     // the canyon's floor: river meadows and gravel, with groves of pines standing in them
-    if (inG(NG, x, y, 40) && bil(NG, NG.E, x, y) < -30 && noise2(x / 240, y / 240, 27) < 0.6) return MEADOW;
+    if (inG(NG, x, y, 40) && bil(NG, NG.E, x, y) < -30 + fbm(x / 150, y / 150, 33) * 45 && noise2(x / 240, y / 240, 27) < 0.6) return MEADOW;
     if (x > streamBox[0] && x < streamBox[2] && y > streamBox[1] && y < streamBox[3]) {
       const nr = near(x, y);
       const dv = Math.abs(nr.d * nr.s - riverV(nr.u));

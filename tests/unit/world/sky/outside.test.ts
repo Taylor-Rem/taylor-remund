@@ -145,6 +145,6 @@ describe('one air for everything out there', () => {
     expect(fogDistance({ fog: 0, rain: 0, snow: 0 })).toBe(200000);
     expect(fogDistance({ fog: 1, rain: 0, snow: 0 })).toBeCloseTo(240, 6);
     expect(fogDistance({ fog: 0, rain: 1, snow: 0 })).toBeCloseTo(2600, 6);
-    expect(fogDistance({ fog: 0, rain: 0, snow: 1 })).toBeCloseTo(1300, 6);
+    expect(fogDistance({ fog: 0, rain: 0, snow: 1 })).toBeCloseTo(2200, 6);
   });
 });

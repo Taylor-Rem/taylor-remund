@@ -89,6 +89,10 @@ export function survey(world: World, eye: P3, pano: Pano): Survey {
     let top = Infinity;
     let d = 3;
     let k = 0;
+    // the march's previous sample, and the slope last measured: a run of rows that one step uncovers lies between the
+    // two samples, so each row takes its own distance, height and slope along that step (a steep wall close by spans
+    // many rows in one step; given one distance, its beds and joints would step from column to column like stairs)
+    let pd = d, pz = NaN, prow = NaN, pgx = 0, pgy = 0;
     while (d < 90000) {
       const x = eye.x + sx * d, y = eye.y + cy * d;
       let z = world.height(x, y);
@@ -108,18 +112,26 @@ export function survey(world: World, eye: P3, pano: Pano): Survey {
           const sgx = (world.height(x + e, y) - world.height(x - e, y)) / (2 * e);
           const sgy = (world.height(x, y + e) - world.height(x, y - e)) / (2 * e);
           const c = wet ? WATER : world.cover(x, y, z, Math.sqrt(sgx * sgx + sgy * sgy));
+          const span = Number.isFinite(prow) && prow > row && d < 3000 ? prow - row : 0;
           for (let r = r0; r < yMin; r++) {
             const p = r * w + i;
-            depth[p] = d;
+            // where along the step this row's sight meets the land (0 the previous sample, 1 this one)
+            const t = span > 0 ? Math.max(0, Math.min(1, (prow - r) / span)) : 1;
+            depth[p] = pd + (d - pd) * t;
             cover[p] = c;
-            gx[p] = wet ? 0 : sgx;
-            gy[p] = wet ? 0 : sgy;
-            zz[p] = z;
+            gx[p] = wet ? 0 : pgx + (sgx - pgx) * t;
+            gy[p] = wet ? 0 : pgy + (sgy - pgy) * t;
+            zz[p] = span > 0 ? pz + (z - pz) * t : z;
           }
           yMin = r0;
+          pgx = sgx;
+          pgy = sgy;
         }
         if (yMin <= 0) break;
       }
+      pd = d;
+      pz = z;
+      prow = row;
       d += Math.max(0.5, d * 0.0032);
     }
     skyRow[i] = Math.max(0, top);

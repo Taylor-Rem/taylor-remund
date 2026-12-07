@@ -46,6 +46,190 @@ const smooth = (a: number, b: number, x: number): number => {
 
 const A = Object.fromEntries(Object.entries(LAND).map(([k, v]) => [k, rgbOf(v)])) as Record<keyof typeof LAND, RGB>;
 
+const SUB = [[0.5, 0.5]] as const;
+/** Rock nearer than this (m) is painted as our own wall, in beds, ribs and cracks; farther, as the canyon's faces. */
+const NEAR_WALL = 280;
+
+/** A hash of three integers to 0..1 (seeded, the same every time). */
+function h3(a: number, b: number, c: number): number {
+  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Our own wall close by (the mountain the house stands against, and the canyon's side the fall comes down, a few
+ *  tens to a few hundred metres from the house's glass): rock broken into facets of irregular outline, each a plane
+ *  turned its own way so the hour's light models it, smaller facets inside the large; thick beds warm and cool by turns
+ *  with faint partings between thinner ones; cracks along some of the facets' edges; vertical stains; and here and
+ *  there a ledge whose top faces the sky (snow lies on it; pines stand on it) over a shadowed overhang. No facet, bed or
+ *  crack is a cell of a grid: the facets are an irregular tiling skewed off the level, and each one's turn eases back
+ *  toward the wall's own face near its edges, so neighbours meet in a rounded arris and not a step. The Relaxation Area
+ *  sees this wall large enough that any square cell's edge reads as a square or a stair (Taylor, 2026-12-07). */
+interface Wall { col: RGB; a: number; gx: number; gy: number; led: number }
+const TAU = Math.PI * 2;
+function bedColour(b: number): RGB {
+  const warm = h3(b, 5, 11) < 0.55;
+  let col = warm ? mix(A.nearRock, A.paleBed, 0.1 * h3(b, 15, 11)) : mix(A.rockDeep, A.rock, 0.4 + 0.3 * h3(b, 15, 11));
+  if (h3(b, 7, 11) < 0.14) col = mix(col, A.paleBed, 0.4);
+  return col;
+}
+/** A cell of an irregular tiling: its id and how far a point is inside it from its nearest edge (m). */
+interface Cell {
+  iu: number;
+  iv: number;
+  edge: number;
+}
+/** An irregular tiling of the face (u along it, v up it, metres): the nearest cell, written into `out` (a bake asks
+ *  this for every pixel of the wall close by, so nothing is made per call and no square root is taken in the loop). */
+function facet(u: number, v: number, sx: number, sy: number, seed: number, out: Cell): Cell {
+  const cu = u / sx, cv = v / sy;
+  const fu = Math.floor(cu), fv = Math.floor(cv);
+  let d1 = 1e18, d2 = 1e18, iu = 0, iv = 0;
+  for (let du = -1; du <= 1; du++) {
+    for (let dv = -1; dv <= 1; dv++) {
+      const gu = fu + du, gv = fv + dv;
+      const eu = (cu - (gu + 0.1 + 0.8 * h3(gu, gv, seed))) * sx, ev = (cv - (gv + 0.1 + 0.8 * h3(gu, gv, seed + 1))) * sy;
+      const dist = eu * eu + ev * ev;
+      if (dist < d1) {
+        d2 = d1;
+        d1 = dist;
+        iu = gu;
+        iv = gv;
+      } else if (dist < d2) d2 = dist;
+    }
+  }
+  out.iu = iu;
+  out.iv = iv;
+  out.edge = (Math.sqrt(d2) - Math.sqrt(d1)) * 0.5;
+  return out;
+}
+const CELLS: Cell[] = [0, 1, 2, 3].map(() => ({ iu: 0, iv: 0, edge: 0 }));
+const NO_CELL: Readonly<Cell> = { iu: 0, iv: 0, edge: 0 };
+function nearWall(q: { x: number; y: number }, z: number, gx: number, gy: number, sgx: number, sgy: number, pix: number, view: { x: number; y: number }): Wall {
+  // along the wall: the strike, across the slope smoothed over a wide reach (the slope of one spot turns too quickly)
+  const G = Math.hypot(sgx, sgy) || 1;
+  const u = q.x * (-sgy / G) + q.y * (sgx / G);
+  // how much of the wall along its strike one pixel covers: where the wall is seen edge-on a pixel spans metres of
+  // it, and anything finer than that along the wall (stains, small facets, joints) is left out rather than drawn as
+  // a hatching of thin upright lines
+  const face = Math.abs(view.x * (sgx / G) + view.y * (sgy / G));
+  const pixU = pix / Math.max(0.06, face);
+  const fineU = (scale: number): number => 1 - smooth(0.3, 0.9, pixU / scale);
+  // the beds undulate along the wall and are thick and thin by turns (a warp of the height that never folds back)
+  const z0 = z + 0.9 * Math.sin(u / 9.1) + 0.5 * Math.sin(u / 3.7 + 1.3) + 1.4 * Math.sin(u / 31 + 0.4) + 4 * fbm(u / 45, z / 70, 31, 2);
+  // (the warp's slope never falls below about 0.4: where it nears nothing a bed's few metres of height would be
+  // drawn out over many, and anything laid on the warped height with them into tall upright streaks)
+  const zz = z0 + 0.7 * Math.sin((z0 * TAU) / 13.3) + 0.2 * Math.sin((z0 * TAU) / 5.1 + 2);
+  const BED = 5.5;
+  const bz = zz / BED, b = Math.floor(bz), fz = bz - b;
+  // each thick bed its colour, blended into its neighbours across the parting so no bed ends in a step of colour
+  let col = bedColour(b);
+  const up = 0.5 * smooth(0.8, 1, fz), dn = 0.5 * (1 - smooth(0, 0.2, fz));
+  if (up > 0) col = mix(col, bedColour(b + 1), up);
+  if (dn > 0) col = mix(col, bedColour(b - 1), dn);
+  // broad patches paler and deeper, wandering across the beds
+  const patch = fbm(u / 16, z0 / 9, 45, 2);
+  col = mix(col, patch > 0 ? A.paleBed : A.rockDeep, Math.min(0.25, Math.abs(patch) * 0.8));
+  // the facets: large ones skewed off the level, and small ones inside them; each turned left or right and leaning
+  // out or back, the turn easing to nothing at its edges
+  // the blocks, stains and spots lie on the height itself, not the beds' warp
+  const sk = z0 + u * 0.18;
+  const F = facet(u, sk, 7.5, 5, 61, CELLS[0]!);
+  // (the small tiling only where a pixel is small enough along the wall to show it)
+  const small = fineU(2.6) * (1 - smooth(0.25, 0.45, pix));
+  const f2 = small > 0 ? facet(u + 0.37, z0 - u * 0.12, 2.6, 1.9, 63, CELLS[1]!) : NO_CELL;
+  // (a block's turn eases to nothing over at least a few pixels of the panorama: a turn that changed within one would
+  // be a step in the normals, and the sun's edge drawn along it would follow the panorama's grid in stairs)
+  const soft = 2.5 * pix;
+  const ease = smooth(0, Math.max(0.55, soft), F.edge), ease2 = smooth(0, Math.max(0.25, soft), f2.edge) * small;
+  const phi = ((h3(F.iu, F.iv, 3) - 0.5) * 0.9 * ease + (h3(f2.iu, f2.iv, 3) - 0.5) * 0.35 * ease2) + 0.4 * fbm(u / 30, z0 / 60, 41, 2);
+  const tilt = 1 + ((h3(F.iu, F.iv, 4) - 0.5) * 0.5 * ease + (h3(f2.iu, f2.iv, 4) - 0.5) * 0.2 * ease2);
+  let ngx = (gx * Math.cos(phi) - gy * Math.sin(phi)) * tilt, ngy = (gx * Math.sin(phi) + gy * Math.cos(phi)) * tilt;
+  let a = (h3(F.iu, F.iv, 10) - 0.5) * 0.1 * ease + (h3(f2.iu, f2.iv, 10) - 0.5) * 0.05 * ease2 + 0.04 * fbm(u / 0.9, z0 / 1.4, 47, 2);
+  col = mix(col, h3(F.iu, F.iv, 8) < 0.5 ? A.rockDeep : A.paleBed, 0.1 * h3(F.iu, F.iv, 9) * ease);
+  // close by (the wall a few metres outside the bench's window) a third, finer tiling: blocks of a metre or so, each
+  // its own plane and shade, the cracks between some of them; and the thin beds' partings become small ledges, their
+  // tops lit and their undersides dark
+  const near = 1 - smooth(0.05, 0.16, pix);
+  let fineCrack = 0, minorTop = 0, minorUnder = 0;
+  if (near > 0) {
+    const f3 = facet(u + 1.7, z0 + u * 0.08, 1.15, 0.85, 65, CELLS[2]!);
+    const ease3 = smooth(0, Math.max(0.1, soft), f3.edge) * near;
+    const turn = (h3(f3.iu, f3.iv, 3) - 0.5) * 0.9 * ease3;
+    const ox = ngx, oy = ngy;
+    ngx = ox * Math.cos(turn) - oy * Math.sin(turn);
+    ngy = ox * Math.sin(turn) + oy * Math.cos(turn);
+    // (each block its own value, strongly enough to be read as blocks through the bench view's focus blur, where
+    // nothing finer than a hand survives; and the joints between them open, a few fingers wide and dark)
+    a += (h3(f3.iu, f3.iv, 10) - 0.5) * 0.2 * ease3;
+    col = mix(col, h3(f3.iu, f3.iv, 8) < 0.45 ? A.rockDeep : A.paleBed, (0.12 + 0.22 * h3(f3.iu, f3.iv, 9)) * ease3);
+    fineCrack = h3(f3.iu, f3.iv, 12) < 0.55 ? near * (1 - smooth(0.02, 0.07, f3.edge)) : 0;
+    const mb = Math.floor(zz / 1.8), mf = zz / 1.8 - mb;
+    if (h3(mb, 31, 11) < 0.4) minorTop = near * smooth(0.86, 0.93, mf) * smooth(-0.05, 0.15, fbm(u / 5, mb * 2.3, 52, 2));
+    if (h3(mb - 1, 31, 11) < 0.4) minorUnder = near * (1 - smooth(0.0, 0.09, mf)) * smooth(-0.05, 0.15, fbm(u / 5, (mb - 1) * 2.3, 52, 2));
+  }
+  // closest of all (the few metres of wall the bench's window shows, seen from across the room through a long lens):
+  // the rock's own surface, spalls a hand or two across each turned its own way, hairline cracks between some, a
+  // grain, lichen in pale spots and moss dark green in the hollows
+  const close = 1 - smooth(0.012, 0.035, pix);
+  if (close > 0) {
+    const f4 = facet(u + 0.23, z0 - u * 0.2, 0.34, 0.24, 67, CELLS[3]!);
+    const e4 = smooth(0, Math.max(0.03, soft), f4.edge) * close;
+    const turn = (h3(f4.iu, f4.iv, 3) - 0.5) * 0.5 * e4;
+    const ox = ngx, oy = ngy;
+    ngx = ox * Math.cos(turn) - oy * Math.sin(turn);
+    ngy = ox * Math.sin(turn) + oy * Math.cos(turn);
+    a += (h3(f4.iu, f4.iv, 10) - 0.5) * 0.1 * e4 + fbm(u / 0.05, z0 / 0.06, 53, 2) * 0.08 * close;
+    if (h3(f4.iu, f4.iv, 12) < 0.35) fineCrack = Math.max(fineCrack, close * (1 - smooth(0.004, 0.014, f4.edge)));
+    // lichen in small pale spots, and moss only in the joints and hollows (blotches of either across a block's face
+    // read, blurred, as camouflage)
+    const lichen = smooth(0.22, 0.3, fbm(u / 0.12, z0 / 0.12, 54, 3)) * close;
+    if (lichen > 0) col = mix(col, A.paleBed, 0.35 * lichen);
+    const moss = smooth(0.0, 0.2, fbm(u / 0.5 + 9, z0 / 0.4, 55, 2)) * close * (1 - smooth(0.0, 0.08, Math.min(f4.edge, CELLS[2]!.edge)));
+    if (moss > 0) col = mix(col, A.forestDeep, 0.55 * moss);
+  }
+  // vertical stains: water from the beds above, soft-sided, darker near their tops
+  const st = smooth(0.14, 0.32, fbm(u / 2.2, z0 / 30, 46, 2)) * fineU(2.2);
+  if (st > 0) {
+    col = mix(col, A.rockDeep, 0.28 * st * (0.4 + 0.6 * fz));
+    a -= 0.05 * st;
+  }
+  // ledges, here and there along a thick bed's top: the top faces the sky, the bed above overhangs it in shadow
+  let led = 0;
+  const along = (bi: number): number => smooth(0.0, 0.2, fbm(u / 26, bi * 3.7, 48, 2));
+  const ledgeHere = h3(b, 6, 11) < 0.35 ? along(b) : 0, ledgeBelow = h3(b - 1, 6, 11) < 0.35 ? along(b - 1) : 0;
+  const top = Math.max(ledgeHere * smooth(0.84, 0.92, fz), minorTop);
+  const under = Math.max(ledgeBelow * (1 - smooth(0.02, 0.12, fz)), minorUnder * 0.8);
+  if (top > 0) {
+    ngx *= 1 - 0.88 * top;
+    ngy *= 1 - 0.88 * top;
+    col = mix(col, A.paleBed, 0.2 * top);
+    a += 0.18 * top;
+    if (top > 0.5) led = 1;
+  }
+  if (under > 0) {
+    a -= 0.26 * under;
+    if (under > 0.5) led = -1;
+  }
+  // cracks: along some of the large facets' edges, and the faint partings of the thinner beds; thin and dark, and
+  // narrower than a pixel only darkening it in part
+  const line = (gap: number, wdth: number, on: number): number => {
+    if (on <= 0) return 0;
+    const half = Math.max(wdth, pix) * 0.5;
+    return on * Math.min(1, wdth / pix) * (1 - smooth(half * 0.6, half * 1.4, gap));
+  };
+  const crack = line(F.edge, 0.14, (h3(F.iu, F.iv, 12) < 0.6 ? 1 : 0.35) * fineU(4));
+  const fz2 = (zz / 1.8) % 1;
+  const parting = line(Math.min(fz2, 1 - fz2) * 1.8, 0.05, 0.5 * smooth(-0.05, 0.15, fbm(u / 8, Math.floor(zz / 1.8) * 1.9, 49, 2)));
+  const k = Math.max(crack, parting, line(Math.min(fz, 1 - fz) * BED, 0.1, 0.8), fineCrack * 0.8);
+  if (k > 0) {
+    col = mix(col, A.rockDeep, 0.7 * k);
+    a -= 0.3 * k;
+  }
+  return { col, a, gx: ngx, gy: ngy, led };
+}
+
 export interface Field {
   L0: Uint8Array;
   L1: Uint8Array;
@@ -70,10 +254,54 @@ export function layIn(s: Survey): Field {
   const ledge = new Int8Array(N);
   const RAD = Math.PI / 180;
 
+  // the slope smoothed over a wide reach, for the near wall's strike (a box of 13 pixels each way, near land only)
+  const NEAR = 400;
+  const sgxA = new Float32Array(N), sgyA = new Float32Array(N);
+  {
+    const R = 6;
+    const tx = new Float32Array(N), ty = new Float32Array(N), tn = new Float32Array(N);
+    for (let py = 0; py < h; py++) {
+      let ax = 0, ay = 0, an = 0;
+      const row = py * w;
+      const at = (i: number): number => row + (((i % w) + w) % w);
+      for (let i = -R; i <= R; i++) {
+        const p = at(i);
+        if (s.depth[p]! < NEAR) { ax += s.gx[p]!; ay += s.gy[p]!; an++; }
+      }
+      for (let px = 0; px < w; px++) {
+        tx[row + px] = ax;
+        ty[row + px] = ay;
+        tn[row + px] = an;
+        const pin = at(px + R + 1), pout = at(px - R);
+        if (s.depth[pin]! < NEAR) { ax += s.gx[pin]!; ay += s.gy[pin]!; an++; }
+        if (s.depth[pout]! < NEAR) { ax -= s.gx[pout]!; ay -= s.gy[pout]!; an--; }
+      }
+    }
+    for (let px = 0; px < w; px++) {
+      let ax = 0, ay = 0, an = 0;
+      for (let j = 0; j <= R && j < h; j++) {
+        const p = j * w + px;
+        ax += tx[p]!; ay += ty[p]!; an += tn[p]!;
+      }
+      for (let py = 0; py < h; py++) {
+        const p = py * w + px;
+        sgxA[p] = an > 0 ? ax / an : s.gx[p]!;
+        sgyA[p] = an > 0 ? ay / an : s.gy[p]!;
+        if (py + R + 1 < h) { const q = (py + R + 1) * w + px; ax += tx[q]!; ay += ty[q]!; an += tn[q]!; }
+        if (py - R >= 0) { const q = (py - R) * w + px; ax -= tx[q]!; ay -= ty[q]!; an -= tn[q]!; }
+      }
+    }
+  }
+
   for (let p = 0; p < N; p++) {
     const d = s.depth[p]!;
     if (!Number.isFinite(d)) continue;
-    const cv = s.cover[p]!;
+    let cv = s.cover[p]!;
+    // the creek close by is the fall's to paint, as strokes; the map's squares of it would show as steps
+    if (cv === WATER && d < 400) {
+      s.cover[p] = ROCK;
+      cv = ROCK;
+    }
     const px = p % w, py = (p / w) | 0;
     const q = s.ground(px + 0.5, py + 0.5)!;
     let gx = s.gx[p]!, gy = s.gy[p]!;
@@ -85,7 +313,31 @@ export function layIn(s: Survey): Field {
       col = A.water;
       a = 0.6;
     } else {
-      if (cv === ROCK && d < 7500) {
+      if (cv === ROCK && d < NEAR_WALL) {
+        // (one look at the pixel's middle: every edge in the wall is soft already, and its cracks narrower than a
+        // pixel only darken it in part)
+        const pix = (d * Math.PI) / 180 / ppd;
+        let r0 = 0, r1 = 0, r2 = 0, sa = 0, sx = 0, sy = 0, sl = 0;
+        for (const [ox, oy] of SUB) {
+          const az = ((px + ox) / ppd) * RAD;
+          const qs = { x: s.eye.x + Math.sin(az) * d, y: s.eye.y + Math.cos(az) * d };
+          const zs = s.eye.z + d * Math.tan((e1 - (py + oy) / ppd) * RAD);
+          const wl = nearWall(qs, zs, gx, gy, sgxA[p]!, sgyA[p]!, pix, { x: Math.sin(az), y: Math.cos(az) });
+          const k = 1 / SUB.length;
+          r0 += wl.col[0] * k;
+          r1 += wl.col[1] * k;
+          r2 += wl.col[2] * k;
+          sa += wl.a * k;
+          sx += wl.gx * k;
+          sy += wl.gy * k;
+          sl += wl.led * k;
+        }
+        col = [r0, r1, r2];
+        a += sa;
+        gx = sx;
+        gy = sy;
+        led = sl > 0.4 ? 1 : sl < -0.4 ? -1 : 0;
+      } else if (cv === ROCK && d < 7500) {
         // buttresses and gullies: upright ribs standing out of the face, each with a face to either side; they turn the
         // normal, so the hour's sun models them (the study turned them toward one mood's sun)
         const ribW = 6 + 16 * smooth(8, 45, d) + 260 * smooth(250, 4000, d);
@@ -127,19 +379,54 @@ export function layIn(s: Survey): Field {
         a += 0.08;
       } else col = A.meadow;
       // our own cliff, near: its umber and violet in place of the rock's grey
-      const nearK = cv === ROCK ? 1 - smooth(250, 700, d) : 0;
+      const nearK = cv === ROCK && d >= NEAR_WALL ? 1 - smooth(NEAR_WALL - 20, 900, d) : 0;
       if (nearK > 0) col = mix(col, A.nearRock, nearK);
     }
     const nz = 1 / Math.sqrt(gx * gx + gy * gy + 1);
     a += 0.16 + 0.5 * nz;
     // the laying-in's own brushwork: dabs longer than they are tall, so no stretch of ground is a smooth gradient
     if (cv !== WATER) a += fbm(px / 4.5, py / 1.4, 97, 2) * 0.22 + fbm(px / 1.6, py / 0.8, 98, 1) * 0.08;
+    // and the dabs themselves: every pixel belongs to one (cells staggered like brickwork, their edges warped, all of
+    // a size on the screen), and each dab carries its own change of pigment, tone and facing, so forest has a lit side
+    // and a shaded side at any hour, meadow is grass and not paint, far rock has planes and snow has facets
+    let side = 0;
+    if (cv !== WATER && !(cv === ROCK && d < NEAR_WALL)) {
+      const k = ppd / 10;
+      const forest = cv === FOREST, rocky = cv === ROCK || cv === SNOW;
+      const cw = (forest ? 2.2 : rocky ? 2.8 : 6) * k, ch = (forest ? 4.2 : rocky ? 4.5 : 1.7) * k;
+      const wx = px + fbm(px / 6, py / 6, 101, 1) * 1.6 * k, wy = py + fbm(px / 6 + 5.3, py / 6, 102, 1) * 1.6 * k;
+      const row = Math.floor(wy / ch);
+      const cell = Math.floor(wx / cw + (row & 1) * 0.5);
+      const hd = h3(cell, row, cv), he = h3(cell, row, cv + 17);
+      if (forest) {
+        side = hd < 0.5 ? 1 : -1;
+        col = side > 0 ? mix(col, A.forestLight, 0.2 + 0.25 * he) : mix(col, A.forestDeep, 0.25 + 0.3 * he);
+        a += side > 0 ? 0.05 : -0.07;
+      } else if (cv === MEADOW || cv === TOWN) {
+        col = hd < 0.3 ? mix(col, A.meadowDry, 0.35 + 0.3 * he) : hd < 0.55 ? mix(col, A.forestLight, 0.25 + 0.25 * he) : mix(col, A.meadow, 0.3 * he);
+        a += (he - 0.5) * 0.12;
+      } else {
+        // rock and snow: no cells at all. Their facets are a smooth field turned off the map's grid, so however large a
+        // window shows them no edge of a cell, and no square, can appear (a cell's two sides lit and shaded by a low sun
+        // read as a checkerboard)
+        const ux = px * 0.86 - py * 0.51, uy = px * 0.51 + py * 0.86;
+        side = Math.max(-1, Math.min(1, fbm(ux / (3.4 * k), uy / (5.2 * k), 103, 2) * 3.2)) * 0.6;
+        const tone = fbm(ux / (2.6 * k) + 7.1, uy / (4.1 * k), 104, 2);
+        if (cv === ROCK) col = mix(col, tone < 0 ? A.rockDeep : A.paleBed, Math.min(0.16, Math.abs(tone) * 0.5));
+        a += tone * 0.1;
+      }
+    }
     alb[p * 3] = col[0];
     alb[p * 3 + 1] = col[1];
     alb[p * 3 + 2] = col[2];
     amb[p] = clamp(a);
     nxA[p] = -gx * nz;
     nyA[p] = -gy * nz;
+    if (side !== 0) {
+      const az = (px + 0.5) / ppd * RAD;
+      nxA[p] = clamp(nxA[p]! + Math.cos(az) * side * 0.45, -1, 1);
+      nyA[p] = clamp(nyA[p]! - Math.sin(az) * side * 0.45, -1, 1);
+    }
     ledge[p] = led;
   }
 
@@ -432,16 +719,31 @@ export function trees(s: Survey, M: MarkSink, r: Rng, near: (x: number, y: numbe
 /** Pines standing on the near cliff's ledges. */
 export function ledgePines(s: Survey, f: Field, M: MarkSink, r: Rng): void {
   const { w, h, ppd } = s.pano;
-  let placed = 0;
-  for (let j = 0; j < 60000 && placed < 60; j++) {
+  // close by (a few tens of metres: the wall outside the bench's window) a small pine or a shrub stands on a ledge
+  // here and there, so even a small window onto the wall has a thing a metre or two across in it
+  for (let y = 0; y < h; y += 2) {
+    for (let x = (y * 7) % 9; x < w; x += 9) {
+      const p = y * w + x;
+      const d = s.depth[p]!;
+      if (!(d < 45) || s.cover[p] !== ROCK || f.ledge[p] !== 1 || r() > 0.05) continue;
+      const tall = range(r, 0.7, 1.8);
+      const ph = (Math.atan2(tall, d) * 180) / Math.PI * ppd;
+      pine(s, M, r, x + 0.5, y + 1, ph, d, s.z[p]!, mix(A.forest, A.forestDeep, 0.3 + 0.3 * r()));
+    }
+  }
+  let placed = 0, nearPlaced = 0;
+  for (let j = 0; j < 90000 && placed < 90; j++) {
     const x = r() * w, y = r() * h;
     const p = Math.floor(y) * w + Math.floor(x);
     const d = s.depth[p]!;
     if (!(d < 950) || s.cover[p] !== ROCK || f.ledge[p] !== 1) continue;
-    const ph = (Math.atan2(r() < 0.5 ? 10 : 15, d) * 180) / Math.PI * ppd;
-    if (ph < 6 || ph > 60) continue;
+    if (d < 150 && nearPlaced >= 7) continue;
+    const tall = d < 150 ? range(r, 1.1, 2.6) : r() < 0.5 ? 10 : 15;
+    const ph = (Math.atan2(tall, d) * 180) / Math.PI * ppd;
+    if (ph < 6 || ph > 140) continue;
     pine(s, M, r, x, y + 1, ph, d, s.z[p]!, mix(A.forest, A.forestDeep, 0.4));
     placed++;
+    if (d < 150) nearPlaced++;
   }
 }
 

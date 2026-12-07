@@ -3,10 +3,12 @@
 // frame toward what the presentation asks (`SkyModel.step`): the hour within a few frames (a slider being dragged is
 // followed at once, never snapped), the weather over seconds, the water on the glass slower still.
 
-import type { Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../contract.ts';
+import type { Gust, Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../contract.ts';
 import { KEYS_AM, KEYS_PM, LIGHTS, WEATHER, type SkyKey } from '../palette/sky.ts';
 import { houseDir } from './space.ts';
 import { rng, type Rng } from './land/noise.ts';
+import { Lightning, NO_BOLT, type BoltView, type LightningFrame } from './lightning.ts';
+import { WORKSHOP_Z } from './land/geo.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
@@ -158,13 +160,24 @@ export interface Look extends KeyColours {
   stops: [number, number];
   stars: number;
   mist: number;
+  /** 0..1, the deep of the night outside (about 00:30 to 03:30, deepest at 02:00): the land through the glass goes
+   *  nearly black, and only lightning shows the valley (Taylor, 2026-12-07). The rooms' own light is not touched. */
+  deep: number;
+  /** 0..1, how dark the hour alone makes it (the sun's height, no weather): the outside's lift through a lit room's
+   *  grade follows this, so a grey afternoon is not lifted as if it were night */
+  night: number;
   overcast: number;
   weather: WeatherMix;
   wet: number;
   snowCover: number;
   dark: number;
   flash: number;
-  boltAz: number;
+  /** the bolt being drawn and the cloud lit round it */
+  bolt: BoltView;
+  /** a second bolt, drawn at once with the first (lightning.ts) */
+  bolt2: BoltView;
+  /** the gust throwing water at the glass now (`Gusts`) */
+  gust: GustNow;
   fogCol: Rgb;
   overZenith: Rgb;
   overLow: Rgb;
@@ -196,6 +209,9 @@ export interface ModelOptions {
   /** the skyline's elevation (degrees) at a bearing, seen from the house */
   skyline?: (az: number) => number;
   seed?: number;
+  /** the eye's height and the canyon's floor under the storm (map metres): where a bolt's top and foot are seen */
+  eyeZ?: number;
+  floorZ?: number;
 }
 
 /** The sky's running state. `set` says where to go; `step` moves toward it and returns this frame's state and look. */
@@ -205,9 +221,8 @@ export class SkyModel {
   private w: WeatherMix;
   private wet = 0;
   private snowCover = 0;
-  private flashT = -1;
-  private nextStrike = 6;
-  private boltAz = 120;
+  private readonly lightning: Lightning;
+  private readonly gusts: Gusts;
   private readonly r: Rng;
   private readonly reduced: boolean;
   skyline: (az: number) => number;
@@ -221,6 +236,8 @@ export class SkyModel {
     this.reduced = o.reducedMotion;
     this.skyline = o.skyline ?? defaultSkyline;
     this.r = rng(o.seed ?? 9);
+    this.lightning = new Lightning(this.r, o.eyeZ ?? WORKSHOP_Z + 1.6, o.floorZ ?? WORKSHOP_Z - 211);
+    this.gusts = new Gusts(rng((o.seed ?? 9) * 31 + 101));
   }
 
   set(p: Presentation): void {
@@ -240,7 +257,8 @@ export class SkyModel {
   }
 
   step(dt: number): { state: SkyState; look: Look } {
-    dt = Math.max(0, Math.min(dt, 0.5));
+    // (NaN, a negative or an infinite step is no step: a NaN let in here would stay in every number after it)
+    dt = dt >= 0 && Number.isFinite(dt) ? Math.min(dt, 0.5) : 0;
     // the hour: the short way round the clock
     let dh = this.target.hour - this.hour;
     if (dh > 12) dh -= 24;
@@ -253,39 +271,78 @@ export class SkyModel {
     const rainNow = this.w.rain;
     this.wet += (rainNow - this.wet) * (1 - Math.exp(-dt / (rainNow > this.wet ? EASE.wetUp : EASE.wetDown)));
     this.snowCover += (this.w.snow - this.snowCover) * (1 - Math.exp(-dt / (this.w.snow > this.snowCover ? EASE.snowUp : EASE.snowDown)));
-    const flash = this.lightning(dt);
-    return compose(this.hour, this.w, this.wet, this.snowCover, flash, this.boltAz, this.skyline);
-  }
-
-  /** Lightning in a storm: a slow rise, one or two beats, a slow fall; seconds between; none under reduced motion. */
-  private lightning(dt: number): number {
-    if (this.reduced) return 0;
-    if (this.flashT >= 0) {
-      this.flashT += dt;
-      if (this.flashT > FLASH_LEN) this.flashT = -1;
-    } else if (this.w.storm > 0.6) {
-      this.nextStrike -= dt;
-      if (this.nextStrike <= 0) {
-        this.flashT = 0;
-        this.nextStrike = 7 + this.r() * 16;
-        this.boltAz = 60 + this.r() * 150;
-      }
-    }
-    return this.flashT < 0 ? 0 : flashCurve(this.flashT) * Math.min(1, this.w.storm * 1.2);
+    // lightning in a storm (now and then a far one in rain): its strikes for the thunder, its light and its bolt
+    const light = this.lightning.step(dt, this.w.storm, this.w.rain, this.reduced);
+    const out = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    out.look.gust = this.gusts.step(dt, this.w.storm, this.w.rain);
+    out.state.gust = this.gusts.told();
+    return out;
   }
 }
 
-export const FLASH_LEN = 1.5;
-/** The flash's shape over its second and a half: never a strobe. */
-export function flashCurve(t: number): number {
-  if (t < 0 || t > FLASH_LEN) return 0;
-  const beat1 = smooth(0, 0.14, t) * (1 - smooth(0.16, 0.34, t) * 0.55);
-  const beat2 = smooth(0.32, 0.46, t) * 0.25;
-  return clamp(beat1 + beat2) * (1 - smooth(0.5, FLASH_LEN, t));
+/** The deep of the night: in from about half past midnight, deepest round two, out by about half past three. */
+export function deepAt(hour: number): number {
+  const h = ((hour % 24) + 24) % 24;
+  return smooth(0.4, 1.6, h) * (1 - smooth(2.4, 3.5, h));
+}
+
+/** No lightning. */
+export const CALM: LightningFrame = { flash: 0, strike: null, bolt: NO_BOLT, bolt2: NO_BOLT };
+
+/** A gust: its number (rising by one each), seconds since it came (-1 before the first), how hard (0..1; 0 once the
+ *  water it threw has run off, ten seconds on). */
+export interface GustNow {
+  n: number;
+  age: number;
+  k: number;
+}
+export const STILL: GustNow = { n: 0, age: -1, k: 0 };
+
+/** How long after it began a gust is still told to the house (s): its water runs off the glass in ten. */
+export const GUST_LATELY = 12;
+
+/** The wind's gusts that throw rain at the glass: in a storm every several seconds, now and then in rain, seeded. The
+ *  same gusts are told to the house (`SkyState.gust`), so the wind heard swells with the water seen thrown; under
+ *  reduced motion too, where the water is not shown and the wind is still heard. */
+export class Gusts {
+  private t = 0;
+  private next = 3;
+  private n = 0;
+  private at = 0;
+  private k = 0;
+  private readonly r: Rng;
+  constructor(r: Rng) {
+    this.r = r;
+  }
+  step(dt: number, storm: number, rain: number): GustNow {
+    this.t += dt;
+    const stormy = storm > 0.3, showery = rain > 0.5;
+    if (!stormy && !showery) this.next = Math.max(this.next, this.t + 3);
+    else if (this.t >= this.next) {
+      const r = this.r;
+      this.n += 1;
+      this.at = this.t;
+      this.k = stormy ? (0.6 + 0.4 * r()) * storm : (0.3 + 0.3 * r()) * rain;
+      this.next = this.t + (stormy ? 5 + 9 * r() : 14 + 26 * r());
+    }
+    if (this.n === 0) return STILL;
+    const age = this.t - this.at;
+    return { n: this.n, age, k: age < 10 ? this.k : 0 };
+  }
+  /** The newest gust as the contract has it (wall time, as `step` is given it): null before the first and once it is
+   *  GUST_LATELY old. */
+  told(): Gust | null {
+    const age = this.t - this.at;
+    if (this.n === 0 || !(age < GUST_LATELY)) return null;
+    return { seq: this.n, strength: clamp(this.k), age };
+  }
 }
 
 /** The whole state for an hour, a weather mix and the water and snow lying. */
-export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, flash: number, boltAz: number, skyline: (az: number) => number): { state: SkyState; look: Look } {
+/** The state and the look of one moment. `deep` is the deep of the night outside (deepAt, by the hour, unless given):
+ *  only the look takes it, never the state the house lights itself by. */
+export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number, deep = deepAt(hour)): { state: SkyState; look: Look } {
+  const flash = lit.flash;
   const sun = sunAt(hour), moon = moonAt(hour);
   const cols = coloursAt(hour);
   const overcast = smooth(0.45, 0.95, w.cloud);
@@ -345,13 +402,17 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     stops,
     stars: smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog),
     mist,
+    deep,
+    night: darkSun,
     overcast,
     weather: { ...w },
     wet,
     snowCover,
     dark,
     flash,
-    boltAz,
+    bolt: lit.bolt,
+    bolt2: lit.bolt2,
+    gust: STILL,
     fogCol,
     overZenith,
     overLow,
@@ -386,6 +447,8 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     wind: w.wind,
     wet,
     flash,
+    strike: lit.strike,
+    gust: null,
   };
   return { state, look };
 }

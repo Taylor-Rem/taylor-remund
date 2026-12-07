@@ -2,8 +2,11 @@
 // through dusk and in a storm at noon, everything eased, no flash under reduced motion.
 
 import { describe, expect, it } from 'vitest';
-import { WEATHERS, type SkyState } from '../../../../src/workshop/view/world/contract.ts';
-import { SkyModel, coloursAt, compose, defaultSkyline, flashCurve, FLASH_LEN, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
+import { WEATHERS, type SkyState, type Weather } from '../../../../src/workshop/view/world/contract.ts';
+import { CALM, deepAt, Gusts, SkyModel, coloursAt, compose, defaultSkyline, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
+import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
+import { DEFAULT_PRESENTATION } from '../../../../src/workshop/view/world/contract.ts';
+import { brighteningCurve, SEEN } from '../../../../src/workshop/view/world/sky/lightning.ts';
 import { bearingOf } from '../../../../src/workshop/view/world/sky/space.ts';
 
 const at = (hour: number, weather: (typeof WEATHERS)[number] = 'clear'): SkyState => {
@@ -47,14 +50,14 @@ describe('the sun by hour', () => {
   });
 
   it('at the default hour the sun is behind our own wall while its light is still on the upper mountains', () => {
-    const s = compose(18.25, WEATHER_TARGETS.clear, 0, 0, 0, 0, defaultSkyline);
+    const s = compose(18.25, WEATHER_TARGETS.clear, 0, 0, CALM, defaultSkyline);
     expect(sunAt(18.25).el).toBeGreaterThan(5);
     expect(sunAt(18.25).el).toBeLessThan(defaultSkyline(sunAt(18.25).az));
     expect(s.state.sun.strength).toBe(0);
     expect(s.look.sunK).toBeGreaterThan(0.9);
     // the edge of the light stands well up the walls, and climbs as the sun sinks
     expect(s.look.litLine).toBeGreaterThan(2400);
-    expect(compose(18.75, WEATHER_TARGETS.clear, 0, 0, 0, 0, defaultSkyline).look.litLine).toBeGreaterThan(s.look.litLine);
+    expect(compose(18.75, WEATHER_TARGETS.clear, 0, 0, CALM, defaultSkyline).look.litLine).toBeGreaterThan(s.look.litLine);
   });
 
   it('puts the moon over the lake in the first hours of the night', () => {
@@ -154,37 +157,327 @@ describe('easing', () => {
 });
 
 describe('lightning', () => {
-  it('is a slow rise, a beat or two and a slow fall, never a strobe', () => {
-    let peaks = 0;
-    let prev = 0, rising = true;
-    for (let t = 0; t <= FLASH_LEN; t += 1 / 120) {
-      const v = flashCurve(t);
-      if (rising && v < prev - 1e-4) {
-        peaks++;
-        rising = false;
-      } else if (!rising && v > prev + 1e-4) rising = true;
-      // from nothing to its peak takes more than a tenth of a second
-      if (t < 0.08) expect(v).toBeLessThan(0.8);
-      prev = v;
+  it('each brightening is a rise one can follow, a beat or two and a fall, never a strobe', () => {
+    for (const [double, soft] of [[false, false], [true, false], [false, true]] as const) {
+      let peaks = 0;
+      let prev = 0, rising = true;
+      for (let t = 0; t <= 1.6; t += 1 / 120) {
+        const v = brighteningCurve(t, double, soft);
+        if (rising && v < prev - 1e-4) {
+          peaks++;
+          rising = false;
+        } else if (!rising && v > prev + 1e-4) rising = true;
+        // from nothing to its peak takes more than a tenth of a second
+        if (t < 0.08) expect(v).toBeLessThan(0.8);
+        prev = v;
+      }
+      expect(peaks).toBeGreaterThanOrEqual(1);
+      expect(peaks).toBeLessThanOrEqual(double ? 2 : 1);
+      expect(brighteningCurve(1.6, double, soft)).toBe(0);
     }
-    expect(peaks).toBeGreaterThanOrEqual(1);
-    expect(peaks).toBeLessThanOrEqual(2);
-    expect(flashCurve(FLASH_LEN)).toBe(0);
   });
 
-  it('comes in a storm, and not at all under reduced motion', () => {
-    const live = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed: 3 });
-    const calm = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: true, seed: 3 });
-    let maxLive = 0, maxCalm = 0;
-    for (let f = 0; f < 60 * 60; f++) {
-      maxLive = Math.max(maxLive, live.step(1 / 60).state.flash);
-      maxCalm = Math.max(maxCalm, calm.step(1 / 60).state.flash);
+  /** Ten minutes of a storm at 60 frames a second. */
+  const run = (weather: 'storm' | 'rain' | 'clear' | 'snow' | 'cloudy', reducedMotion: boolean, seconds = 600) => {
+    const m = new SkyModel({ hour: 23, weather }, { reducedMotion, seed: 3 });
+    const frames: SkyState[] = [];
+    for (let f = 0; f < 60 * seconds; f++) frames.push(m.step(1 / 60).state);
+    const strikes = new Map<number, NonNullable<SkyState['strike']>>();
+    for (const s of frames) if (s.strike && !strikes.has(s.strike.seq)) strikes.set(s.strike.seq, s.strike);
+    return { frames, strikes: [...strikes.values()], looks: m };
+  };
+
+  it('in a storm strikes come every few seconds, in clusters and lulls, small and big, and every one is given', () => {
+    const { strikes } = run('storm', false);
+    // seq rises by one with every strike, so the thunder rolls once for each
+    strikes.forEach((s, i) => expect(s.seq).toBe(strikes[0]!.seq + i));
+    const mean = 600 / strikes.length;
+    expect(mean).toBeGreaterThan(2);
+    expect(mean).toBeLessThan(6);
+    const powers = strikes.map((s) => s.power);
+    expect(powers.filter((p) => p < 0.2).length).toBeGreaterThan(strikes.length * 0.3);
+    expect(powers.filter((p) => p > 0.7).length).toBeGreaterThan(5);
+    for (const s of strikes) {
+      expect(s.toward[1]).toBe(0);
+      expect(Math.hypot(...s.toward)).toBeCloseTo(1, 5);
+      expect(s.distance).toBeGreaterThan(1000);
+      expect(s.age).toBeGreaterThanOrEqual(0);
     }
-    expect(maxLive).toBeGreaterThan(0.5);
-    expect(maxCalm).toBe(0);
-    const clear = new SkyModel({ hour: 23, weather: 'clear' }, { reducedMotion: false });
-    let maxClear = 0;
-    for (let f = 0; f < 60 * 60; f++) maxClear = Math.max(maxClear, clear.step(1 / 60).state.flash);
-    expect(maxClear).toBe(0);
+    // most of the bigger ones fall where the house's large glass looks (east and south-east)
+    const big = strikes.filter((s) => s.power >= 0.3);
+    const seen = big.filter((s) => {
+      const az = ((Math.atan2(s.toward[0], -s.toward[2]) * 180) / Math.PI + 360) % 360;
+      return az >= SEEN.from && az <= SEEN.to;
+    });
+    expect(seen.length / big.length).toBeGreaterThan(0.5);
+  });
+
+  it('never more than three rises of the flash in any one second, and the flash reaches a strong strike', () => {
+    const { frames } = run('storm', false);
+    const riseAt: number[] = [];
+    let rising = false;
+    for (let i = 1; i < frames.length; i++) {
+      const d = frames[i]!.flash - frames[i - 1]!.flash;
+      if (d > 1e-4 && !rising) {
+        rising = true;
+        riseAt.push(i / 60);
+      } else if (d < -1e-4) rising = false;
+    }
+    for (let i = 0; i + 3 < riseAt.length; i++) expect(riseAt[i + 3]! - riseAt[i]!).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...frames.map((s) => s.flash))).toBeGreaterThan(0.5);
+  });
+
+  // reviewer-12b, 2026-12-07: the rule is on everything lightning brightens, not the flash alone. A bolt, its channel
+  // and the cloud it lights are each held to their own strike from rise to afterglow, so nothing jumps to another strike
+  // and back. Counted as the review counted it: a rise is a climb of more than `thr` from the last low, and no one
+  // second holds more than three, for the flash, each bolt's channel and glow, and the cloud, the land's lit term and the
+  // bolt itself at fixed bearings, over hours of seeded storm at many frame times.
+  it('never more than three rises a second in anything lightning brightens, at any frame time', () => {
+    const ang = (a: number, b: number): number => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+    type B = { az: number; glow: number; reach: number; channel: number; kind: number; distance: number };
+    const both = (lk: { bolt: B; bolt2: B }): B[] => [lk.bolt, lk.bolt2];
+    const sigs: Array<[string, (lk: { flash: number; bolt: B; bolt2: B }) => number]> = [
+      ['flash', (lk) => lk.flash],
+      ['channel', (lk) => lk.bolt.channel],
+      ['channel2', (lk) => lk.bolt2.channel],
+      ['glow', (lk) => lk.bolt.glow],
+      ['glow2', (lk) => lk.bolt2.glow],
+    ];
+    for (const az of [90, 105, 120, 200, 300]) {
+      sigs.push([`cloud@${az}`, (lk) => both(lk).reduce((a, b) => a + (b.glow > 0.01 ? b.glow * Math.exp(-(ang(az, b.az) ** 2) / (b.reach * b.reach)) : 0), 0)]);
+      sigs.push([`land@${az}`, (lk) => 0.21 * lk.flash + 0.65 * Math.min(1, both(lk).reduce((a, b) => a + b.glow * Math.exp(-((ang(az, b.az) / 55) ** 2)), 0))]);
+      sigs.push([`bolt@${az}`, (lk) => both(lk).reduce((a, b) => a + (b.kind > 0 && ang(az, b.az) < 3 ? b.channel * Math.exp(-b.distance / 25000) : 0), 0)]);
+    }
+    let k = 12345;
+    const rnd = (): number => ((k = (k * 16807) % 2147483647), k / 2147483647);
+    const gens: Array<[string, () => number, number]> = [
+      ['4 ms', () => 0.004, 900],
+      ['16.7 ms', () => 1 / 60, 3600],
+      ['33 ms', () => 1 / 30, 3600],
+      ['100 ms', () => 0.1, 3600],
+      ['500 ms', () => 0.5, 3600],
+      ['4 to 500 ms', () => 0.004 + rnd() * 0.496, 3600],
+      ['16 ms with spikes', () => (rnd() < 0.02 ? 0.25 : 1 / 60), 3600],
+    ];
+    const thr = 0.01;
+    for (const [name, dt, seconds] of gens) {
+      for (const seed of [1, 2, 3]) {
+        const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed });
+        m.step(0);
+        const tr = sigs.map(() => ({ rising: false, low: 0, peak: 0, rises: [] as number[] }));
+        let worst = 0, where = '';
+        for (let t = 0; t < seconds; ) {
+          const d = dt();
+          t += d;
+          const lk = m.step(d).look;
+          sigs.forEach(([n, f], i) => {
+            const v = f(lk);
+            const T = tr[i]!;
+            if (!T.rising) {
+              T.low = Math.min(T.low, v);
+              if (v - T.low > thr) {
+                T.rising = true;
+                T.peak = v;
+                T.rises.push(t);
+                while (T.rises.length && T.rises[0]! <= t - 1) T.rises.shift();
+                if (T.rises.length > worst) {
+                  worst = T.rises.length;
+                  where = `${n} at ${name}, seed ${seed}, t ${t.toFixed(2)}`;
+                }
+              }
+            } else {
+              T.peak = Math.max(T.peak, v);
+              if (T.peak - v > thr) {
+                T.rising = false;
+                T.low = v;
+              }
+            }
+          });
+        }
+        expect(worst, where).toBeLessThanOrEqual(3);
+      }
+    }
+  }, 120000);
+
+  it('draws a bolt about every half minute or more often, each held from its rise to its afterglow', () => {
+    const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed: 4 });
+    let bolts = 0, was = [false, false];
+    for (let t = 0; t < 1800; t += 1 / 60) {
+      const lk = m.step(1 / 60).look;
+      const now = [lk.bolt.kind > 0 && lk.bolt.channel > 0.3, lk.bolt2.kind > 0 && lk.bolt2.channel > 0.3];
+      for (let i = 0; i < 2; i++) if (now[i] && !was[i]) bolts++;
+      was = now;
+    }
+    expect(bolts).toBeGreaterThan(1800 / 30);
+  });
+
+  it('takes a step that is not a number, or runs backward, as no step: the sky goes on, and so does the thunder', () => {
+    const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion: false, seed: 5 });
+    for (let t = 0; t < 10; t += 1 / 60) m.step(1 / 60);
+    for (const bad of [NaN, -1, Infinity, -Infinity]) m.step(bad);
+    let seq = 0;
+    for (let t = 0; t < 120; t += 1 / 60) {
+      const s = m.step(1 / 60).state;
+      for (const v of [s.flash, s.dark, s.ambient.strength, s.sun.strength, s.moon.strength, ...s.sun.dir, ...s.moon.dir, ...s.ambient.sky]) expect(Number.isFinite(v)).toBe(true);
+      if (s.strike) seq = s.strike.seq;
+    }
+    expect(seq).toBeGreaterThan(5);
+  });
+
+  it('every strike has a frame of its own and every field in range, over a seeded hour of storm at uneven frame times', () => {
+    for (const reducedMotion of [false, true]) {
+      const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion, seed: 11 });
+      let prevSeq = 0, prevAge = -1, n = 0;
+      let k = 7;
+      for (let t = 0; t < 3600; ) {
+        // frame times from 4 ms to half a second, seeded
+        k = (k * 16807) % 2147483647;
+        const dt = 0.004 + (k / 2147483647) * 0.496;
+        t += dt;
+        const s = m.step(dt).state;
+        expect(s.strike).not.toBeUndefined();
+        if (!s.strike) continue;
+        const st = s.strike;
+        expect(st.seq - prevSeq).toBeLessThanOrEqual(1);
+        expect(st.seq).toBeGreaterThanOrEqual(prevSeq);
+        if (st.seq === prevSeq) expect(st.age).toBeGreaterThan(prevAge);
+        else n++;
+        prevSeq = st.seq;
+        prevAge = st.age;
+        expect(Number.isFinite(st.power) && st.power >= 0 && st.power <= 1).toBe(true);
+        expect(Number.isFinite(st.distance) && st.distance >= 300).toBe(true);
+        expect(Number.isFinite(st.age) && st.age >= 0).toBe(true);
+        expect(st.toward[1]).toBe(0);
+        expect(Math.hypot(...st.toward)).toBeCloseTo(1, 6);
+        expect(Number.isFinite(s.flash) && s.flash >= 0 && s.flash <= 1).toBe(true);
+      }
+      expect(n).toBeGreaterThan(400);
+    }
+    // none lately is null, not absent, in every other weather
+    for (const w of ['clear', 'cloudy', 'rain', 'snow', 'fog'] as const) {
+      if (!(w in WEATHER_TARGETS)) continue;
+      expect(new SkyModel({ hour: 12, weather: w }, { reducedMotion: false }).step(1 / 60).state.strike).toBeNull();
+    }
+  });
+
+  it('under reduced motion there is no light, but the strikes are still given for the thunder', () => {
+    const { frames, strikes } = run('storm', true, 120);
+    expect(Math.max(...frames.map((s) => s.flash))).toBe(0);
+    expect(strikes.length).toBeGreaterThan(15);
+  });
+
+  it('in rain at most an occasional far one; none in other weather', () => {
+    const rain = run('rain', false).strikes;
+    expect(rain.length).toBeLessThanOrEqual(20);
+    for (const s of rain) expect(s.distance).toBeGreaterThan(10000);
+    for (const w of ['clear', 'cloudy', 'snow'] as const) {
+      const { frames, strikes } = run(w, false, 120);
+      expect(strikes.length).toBe(0);
+      expect(Math.max(...frames.map((s) => s.flash))).toBe(0);
+    }
+  });
+});
+
+// Taylor, 2026-12-07: at the deepest hour the outside goes nearly black; the rest of the night keeps its lift, and the
+// house's own light (`dark`) is not touched by it.
+describe('the deep of the night', () => {
+  it('comes in after midnight, is whole at two and gone by half past three; the evening and the default dusk keep their lift', () => {
+    expect(deepAt(2)).toBe(1);
+    for (const h of [DEFAULT_PRESENTATION.hour, 20, 22, 23.5, 0, 0.3, 3.6, 4, 5, 12]) expect(deepAt(h)).toBe(0);
+    expect(deepAt(1)).toBeGreaterThan(0.2);
+    expect(deepAt(3)).toBeGreaterThan(0.2);
+    expect(deepAt(26)).toBe(1);
+  });
+  // (reviewer-12b: comparing `dark` at two and at eleven proved nothing, as it is 1 at both from the sun alone)
+  it('leaves what the house is told about its light alone: the state is the same with the deep as without it', () => {
+    for (const w of WEATHERS) {
+      for (let h = 0; h <= 4.0001; h += 0.125) {
+        const lit = { flash: 0.4, strike: null, bolt: CALM.bolt, bolt2: CALM.bolt2 };
+        const withDeep = compose(h, WEATHER_TARGETS[w], 0.5, 0.5, lit, defaultSkyline);
+        const without = compose(h, WEATHER_TARGETS[w], 0.5, 0.5, lit, defaultSkyline, 0);
+        expect(withDeep.look.deep).toBe(deepAt(h));
+        expect(without.look.deep).toBe(0);
+        expect(withDeep.state).toEqual(without.state);
+      }
+    }
+    expect(deepAt(2)).toBe(1);
+  });
+});
+
+// The gusts that throw water at the glass: seeded, every several seconds in a storm, now and then in rain, never when
+// it is dry; numbered one by one.
+describe('the gusts on the glass', () => {
+  const run = (storm: number, rain: number, seconds: number) => {
+    const g = new Gusts(rng(7));
+    const seen: number[] = [];
+    let last = 0;
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      const now = g.step(1 / 30, storm, rain);
+      expect(now.n - last === 0 || now.n - last === 1).toBe(true);
+      if (now.n > last) seen.push(t);
+      last = now.n;
+      expect(now.k).toBeGreaterThanOrEqual(0);
+      expect(now.k).toBeLessThanOrEqual(1);
+      if (now.n > 0) expect(now.age).toBeGreaterThanOrEqual(0);
+    }
+    return seen;
+  };
+  it('comes every five to fourteen seconds in a storm', () => {
+    const at = run(1, 1, 600);
+    expect(at.length).toBeGreaterThan(35);
+    expect(at.length).toBeLessThan(125);
+    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThan(4.9);
+  });
+  it('comes seldom in rain and never in fair weather', () => {
+    expect(run(0, 1, 600).length).toBeLessThan(45);
+    expect(run(0, 0, 600).length).toBe(0);
+  });
+  it('is the same for the same seed', () => {
+    expect(run(1, 1, 120)).toEqual(run(1, 1, 120));
+  });
+
+  // the contract (`SkyState.gust`, 91bf5132): the sound swells the wind with the gust the glass is shown
+  it('is told to the house: its number rising by one, its strength, its age in wall time, null when none lately', () => {
+    const told = (reducedMotion: boolean) => {
+      const m = new SkyModel({ hour: 23, weather: 'storm' }, { reducedMotion, seed: 3 });
+      const out: Array<[number, number] | null> = [];
+      let k = 99, prevSeq = 0, prevAge = -1, t = 0;
+      const step = (weather: Weather, seconds: number) => {
+        m.set({ hour: 23, weather });
+        for (const end = t + seconds; t < end; ) {
+          // frame times from 4 ms to half a second, seeded
+          k = (k * 16807) % 2147483647;
+          const dt = 0.004 + (k / 2147483647) * 0.496;
+          t += dt;
+          const { state, look } = m.step(dt);
+          expect(state.gust).not.toBeUndefined();
+          const g = state.gust ?? null;
+          out.push(g ? [g.seq, g.strength] : null);
+          if (!g) continue;
+          for (const v of [g.seq, g.strength, g.age]) expect(Number.isFinite(v)).toBe(true);
+          expect(g.strength).toBeGreaterThanOrEqual(0);
+          expect(g.strength).toBeLessThanOrEqual(1);
+          expect(g.age).toBeGreaterThanOrEqual(0);
+          expect(g.age).toBeLessThan(12);
+          expect(g.seq - prevSeq === 0 || g.seq - prevSeq === 1).toBe(true);
+          if (g.seq === prevSeq) expect(g.age).toBeGreaterThan(prevAge);
+          // the very gust the glass shows
+          expect(g.seq).toBe(look.gust.n);
+          prevSeq = g.seq;
+          prevAge = g.age;
+        }
+      };
+      step('storm', 600);
+      const stormy = prevSeq;
+      // the weather clears: the last gust is told for a while, then null
+      step('clear', 120);
+      expect(m.step(1 / 60).state.gust).toBeNull();
+      return { out, stormy };
+    };
+    const a = told(false), b = told(true);
+    expect(a.stormy).toBeGreaterThan(35);
+    // and the same under reduced motion: the water is not shown then, the wind is still heard
+    expect(b.out).toEqual(a.out);
+    expect(new SkyModel({ hour: 23, weather: 'clear' }, { reducedMotion: false }).step(1 / 60).state.gust).toBeNull();
   });
 });
