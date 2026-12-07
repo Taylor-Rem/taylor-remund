@@ -46,6 +46,92 @@ const smooth = (a: number, b: number, x: number): number => {
 
 const A = Object.fromEntries(Object.entries(LAND).map(([k, v]) => [k, rgbOf(v)])) as Record<keyof typeof LAND, RGB>;
 
+const SUB = [[0.3, 0.3], [0.7, 0.7]] as const;
+
+/** A hash of three integers to 0..1 (seeded, the same every time). */
+function h3(a: number, b: number, c: number): number {
+  let h = Math.imul(a | 0, 374761393) ^ Math.imul(b | 0, 668265263) ^ Math.imul(c | 0, 2147483647);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Our own wall close by (the mountain the house stands against, a few tens of metres from its north windows): rock
+ *  in beds of a couple of metres, each bed broken by joints into blocks, each block a plane of its own (so the hour's
+ *  light models it), the beds warm and cool by turns, cracks dark along the joints and the beds' partings, and now and
+ *  then a ledge whose top faces the sky (snow lies on it; pines and shrubs stand on it) over a shadowed overhang. */
+interface Wall { col: RGB; a: number; gx: number; gy: number; led: number }
+function nearWall(q: { x: number; y: number }, z: number, d: number, gx: number, gy: number, pix: number): Wall {
+  const G = Math.hypot(gx, gy) || 1;
+  // along the wall: the strike, across the gradient
+  const sx = -gy / G, sy = gx / G;
+  const u = q.x * sx + q.y * sy;
+  const BED = 1.9;
+  // the beds undulate along the wall, and are thick and thin by turns (a warp of the height that never folds back)
+  const z0 = z + 0.7 * Math.sin(u / 9.1) + 0.4 * Math.sin(u / 3.7 + 1.3) + 1.1 * Math.sin(u / 31 + 0.4);
+  const zz = z0 + 0.6 * Math.sin((z0 * 2 * Math.PI) / 7.3) + 0.25 * Math.sin((z0 * 2 * Math.PI) / 4.1 + 2);
+  const b = Math.floor(zz / BED), fz = zz / BED - b;
+  const bw = 1.6 + 3.2 * h3(b, 1, 11);
+  // the joints lean, each bed's its own way
+  const lean = (h3(b, 19, 11) - 0.5) * 1.3;
+  const ju = (u + (fz - 0.5) * BED * lean + h3(b, 2, 11) * bw) / bw;
+  const c0 = Math.floor(ju), fu = ju - c0;
+  // a block breaks into two facets along a slanting line
+  const cut = (fu - 0.5) * bw + (fz - 0.5) * BED * ((h3(b, c0, 20) - 0.5) * 3) > (h3(b, c0, 21) - 0.5) * bw * 0.6 ? 1 : 0;
+  const c = c0 * 2 + cut;
+  // the facet's plane: turned left or right, leaning out or back
+  const phi = (h3(b, c, 3) - 0.5) * 1.4;
+  const tilt = 0.6 + 0.8 * h3(b, c, 4);
+  let ngx = (gx * Math.cos(phi) - gy * Math.sin(phi)) * tilt, ngy = (gx * Math.sin(phi) + gy * Math.cos(phi)) * tilt;
+  // warm and cool beds, a paler one now and then, and each block a shade of its bed
+  const warm = h3(b, 5, 11) < 0.55;
+  let col = warm ? mix(A.nearRock, A.paleBed, 0.1 * h3(b, 15, 11)) : mix(A.rockDeep, A.rock, 0.35 + 0.3 * h3(b, 15, 11));
+  if (h3(b, 7, 11) < 0.14) col = mix(col, A.paleBed, 0.45);
+  col = mix(col, h3(b, c, 8) < 0.5 ? A.rockDeep : A.paleBed, 0.12 * h3(b, c, 9));
+  let a = (h3(b, c, 10) - 0.5) * 0.14;
+  let led = 0;
+  // water has run down from the beds above and stained the face in vertical streaks, darker near their tops
+  const sc = Math.floor(u / 0.55);
+  if (h3(sc, b, 14) < 0.18) {
+    const len = 0.3 + 0.6 * h3(sc, b, 16);
+    const t = 1 - fz;
+    if (t < len) {
+      col = mix(col, A.rockDeep, 0.35 * (1 - t / len));
+      a -= 0.08 * (1 - t / len);
+    }
+  }
+  // each facet a little lighter toward one corner, darker toward its foot
+  a += (fu - 0.5) * (h3(b, c, 22) - 0.5) * 0.3 - (1 - fz) * 0.06;
+  // the brush over it all: dabs of a hand's size, each a little lighter or darker, warmer or cooler
+  const du = Math.floor(u / 0.45 + (Math.floor(zz / 0.9) & 1) * 0.5), dz = Math.floor(zz / 0.9);
+  const hd = h3(du, dz, 17);
+  a += (hd - 0.5) * 0.1;
+  col = mix(col, hd < 0.5 ? A.rockDeep : A.paleBed, 0.08 * h3(du, dz, 18));
+  // a ledge: the bed's top faces the sky, the bed above overhangs it a little in shadow
+  const ledgeHere = h3(b, 6, 11) < 0.22, ledgeBelow = h3(b - 1, 6, 11) < 0.22;
+  if (ledgeHere && fz > 0.8) {
+    ngx *= 0.12;
+    ngy *= 0.12;
+    col = mix(col, A.paleBed, 0.2);
+    a += 0.18;
+    led = 1;
+  } else if (ledgeBelow && fz < 0.16) {
+    a -= 0.26;
+    led = -1;
+  }
+  // cracks: the partings between beds and the joints between blocks (some joints close up), dark and narrow; a crack
+  // narrower than a pixel only darkens it in part
+  const crack = (gap: number, wdth: number): number => Math.max(0, Math.min(1, wdth / pix)) * (gap < Math.max(wdth, pix) * 0.5 ? 1 : 0);
+  const bedGap = Math.min(fz, 1 - fz) * BED;
+  const jointGap = h3(b, c0, 12) < 0.75 ? Math.min(fu, 1 - fu) * bw : 1e9;
+  const k = Math.max(crack(bedGap, 0.12), crack(jointGap, 0.08 + 0.08 * h3(b, c0, 13)));
+  if (k > 0) {
+    col = mix(col, A.rockDeep, 0.75 * k);
+    a -= 0.4 * k;
+  }
+  return { col, a, gx: ngx, gy: ngy, led };
+}
+
 export interface Field {
   L0: Uint8Array;
   L1: Uint8Array;
@@ -73,7 +159,12 @@ export function layIn(s: Survey): Field {
   for (let p = 0; p < N; p++) {
     const d = s.depth[p]!;
     if (!Number.isFinite(d)) continue;
-    const cv = s.cover[p]!;
+    let cv = s.cover[p]!;
+    // the creek close by is the fall's to paint, as strokes; the map's squares of it would show as steps
+    if (cv === WATER && d < 400) {
+      s.cover[p] = ROCK;
+      cv = ROCK;
+    }
     const px = p % w, py = (p / w) | 0;
     const q = s.ground(px + 0.5, py + 0.5)!;
     let gx = s.gx[p]!, gy = s.gy[p]!;
@@ -85,7 +176,29 @@ export function layIn(s: Survey): Field {
       col = A.water;
       a = 0.6;
     } else {
-      if (cv === ROCK && d < 7500) {
+      if (cv === ROCK && d < 260) {
+        // two looks inside the pixel, so the edges of blocks and beds are smoother than steps
+        const pix = (d * Math.PI) / 180 / ppd;
+        let r0 = 0, r1 = 0, r2 = 0, sa = 0, sx = 0, sy = 0, sl = 0;
+        for (const [ox, oy] of SUB) {
+          const az = ((px + ox) / ppd) * RAD;
+          const qs = { x: s.eye.x + Math.sin(az) * d, y: s.eye.y + Math.cos(az) * d };
+          const zs = s.eye.z + d * Math.tan((e1 - (py + oy) / ppd) * RAD);
+          const wl = nearWall(qs, zs, d, gx, gy, pix);
+          r0 += wl.col[0] / 2;
+          r1 += wl.col[1] / 2;
+          r2 += wl.col[2] / 2;
+          sa += wl.a / 2;
+          sx += wl.gx / 2;
+          sy += wl.gy / 2;
+          sl += wl.led / 2;
+        }
+        col = [r0, r1, r2];
+        a += sa + fbm(px / 2.2, py / 0.7, 23, 2) * 0.12 * Math.min(1, 40 / d);
+        gx = sx;
+        gy = sy;
+        led = sl > 0.4 ? 1 : sl < -0.4 ? -1 : 0;
+      } else if (cv === ROCK && d < 7500) {
         // buttresses and gullies: upright ribs standing out of the face, each with a face to either side; they turn the
         // normal, so the hour's sun models them (the study turned them toward one mood's sun)
         const ribW = 6 + 16 * smooth(8, 45, d) + 260 * smooth(250, 4000, d);
@@ -127,19 +240,49 @@ export function layIn(s: Survey): Field {
         a += 0.08;
       } else col = A.meadow;
       // our own cliff, near: its umber and violet in place of the rock's grey
-      const nearK = cv === ROCK ? 1 - smooth(250, 700, d) : 0;
+      const nearK = cv === ROCK && d >= 260 ? 1 - smooth(250, 700, d) : 0;
       if (nearK > 0) col = mix(col, A.nearRock, nearK);
     }
     const nz = 1 / Math.sqrt(gx * gx + gy * gy + 1);
     a += 0.16 + 0.5 * nz;
     // the laying-in's own brushwork: dabs longer than they are tall, so no stretch of ground is a smooth gradient
     if (cv !== WATER) a += fbm(px / 4.5, py / 1.4, 97, 2) * 0.22 + fbm(px / 1.6, py / 0.8, 98, 1) * 0.08;
+    // and the dabs themselves: every pixel belongs to one (cells staggered like brickwork, their edges warped, all of
+    // a size on the screen), and each dab carries its own change of pigment, tone and facing, so forest has a lit side
+    // and a shaded side at any hour, meadow is grass and not paint, far rock has planes and snow has facets
+    let side = 0;
+    if (cv !== WATER && !(cv === ROCK && d < 260)) {
+      const k = ppd / 10;
+      const forest = cv === FOREST, rocky = cv === ROCK || cv === SNOW;
+      const cw = (forest ? 2.2 : rocky ? 2.8 : 6) * k, ch = (forest ? 4.2 : rocky ? 4.5 : 1.7) * k;
+      const wx = px + fbm(px / 6, py / 6, 101, 1) * 1.6 * k, wy = py + fbm(px / 6 + 5.3, py / 6, 102, 1) * 1.6 * k;
+      const row = Math.floor(wy / ch);
+      const cell = Math.floor(wx / cw + (row & 1) * 0.5);
+      const hd = h3(cell, row, cv), he = h3(cell, row, cv + 17);
+      if (forest) {
+        side = hd < 0.5 ? 1 : -1;
+        col = side > 0 ? mix(col, A.forestLight, 0.2 + 0.25 * he) : mix(col, A.forestDeep, 0.25 + 0.3 * he);
+        a += side > 0 ? 0.05 : -0.07;
+      } else if (cv === MEADOW || cv === TOWN) {
+        col = hd < 0.3 ? mix(col, A.meadowDry, 0.35 + 0.3 * he) : hd < 0.55 ? mix(col, A.forestLight, 0.25 + 0.25 * he) : mix(col, A.meadow, 0.3 * he);
+        a += (he - 0.5) * 0.12;
+      } else {
+        side = hd < 0.5 ? 1 : -1;
+        if (cv === ROCK) col = mix(col, he < 0.5 ? A.rockDeep : A.paleBed, 0.18 * he);
+        a += (he - 0.5) * 0.08;
+      }
+    }
     alb[p * 3] = col[0];
     alb[p * 3 + 1] = col[1];
     alb[p * 3 + 2] = col[2];
     amb[p] = clamp(a);
     nxA[p] = -gx * nz;
     nyA[p] = -gy * nz;
+    if (side !== 0) {
+      const az = (px + 0.5) / ppd * RAD;
+      nxA[p] = clamp(nxA[p]! + Math.cos(az) * side * 0.45, -1, 1);
+      nyA[p] = clamp(nyA[p]! - Math.sin(az) * side * 0.45, -1, 1);
+    }
     ledge[p] = led;
   }
 
@@ -432,16 +575,19 @@ export function trees(s: Survey, M: MarkSink, r: Rng, near: (x: number, y: numbe
 /** Pines standing on the near cliff's ledges. */
 export function ledgePines(s: Survey, f: Field, M: MarkSink, r: Rng): void {
   const { w, h, ppd } = s.pano;
-  let placed = 0;
-  for (let j = 0; j < 60000 && placed < 60; j++) {
+  let placed = 0, nearPlaced = 0;
+  for (let j = 0; j < 90000 && placed < 90; j++) {
     const x = r() * w, y = r() * h;
     const p = Math.floor(y) * w + Math.floor(x);
     const d = s.depth[p]!;
     if (!(d < 950) || s.cover[p] !== ROCK || f.ledge[p] !== 1) continue;
-    const ph = (Math.atan2(r() < 0.5 ? 10 : 15, d) * 180) / Math.PI * ppd;
-    if (ph < 6 || ph > 60) continue;
+    if (d < 150 && nearPlaced >= 7) continue;
+    const tall = d < 150 ? range(r, 1.1, 2.6) : r() < 0.5 ? 10 : 15;
+    const ph = (Math.atan2(tall, d) * 180) / Math.PI * ppd;
+    if (ph < 6 || ph > 140) continue;
     pine(s, M, r, x, y + 1, ph, d, s.z[p]!, mix(A.forest, A.forestDeep, 0.4));
     placed++;
+    if (d < 150) nearPlaced++;
   }
 }
 

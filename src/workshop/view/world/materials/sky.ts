@@ -195,6 +195,34 @@ varying vec2 vUv;
 void main() { gl_FragColor = texture2D(uTex, vUv); }
 `;
 
+const SOFT_FS = /* glsl */ `
+uniform sampler2D uTex;
+uniform vec2 uStep;
+uniform float uDepth;
+varying vec2 vUv;
+// the depth layer keeps its distance in two bytes: undone before blurring, done again after
+vec4 get(vec2 uv) {
+  vec4 c = texture2D(uTex, uv);
+  if (uDepth > 0.5) { c.g = (c.g * 255.0 * 256.0 + c.b * 255.0) / 65535.0; c.b = 0.0; }
+  return c;
+}
+void main() {
+  vec4 s = get(vUv) * 0.28 + (get(vUv + uStep) + get(vUv - uStep)) * 0.22 + (get(vUv + 2.0 * uStep) + get(vUv - 2.0 * uStep)) * 0.14;
+  if (uDepth > 0.5) {
+    float dq = floor(s.g * 65535.0 + 0.5);
+    float hi = floor(dq / 256.0);
+    s.g = hi / 255.0;
+    s.b = (dq - hi * 256.0) / 255.0;
+  }
+  gl_FragColor = s;
+}
+`;
+
+/** One pass of a soft blur along `uStep` (the coarse picture's underpainting, so it never shows as pixels). */
+export function softMaterial(): ShaderMaterial {
+  return new ShaderMaterial({ uniforms: { uTex: { value: null }, uStep: { value: new Vector2() }, uDepth: { value: 0 } }, vertexShader: COPY_VS, fragmentShader: SOFT_FS, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
+}
+
 /** Lays a data texture into a render target as it is. */
 export function copyMaterial(): ShaderMaterial {
   return new ShaderMaterial({ uniforms: { uTex: { value: null } }, vertexShader: COPY_VS, fragmentShader: COPY_FS, blending: NoBlending, depthTest: false, depthWrite: false, toneMapped: false });

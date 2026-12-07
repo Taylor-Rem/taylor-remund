@@ -30,7 +30,10 @@ import { rng } from '../sky/land/noise.ts';
 export function domeMesh(material: Material): Mesh {
   const m = new Mesh(new SphereGeometry(1, 96, 48), material);
   m.frustumCulled = false;
-  m.renderOrder = -10;
+  // drawn after the house's opaque things: the depth test then spares the card every pixel a wall or a beam covers,
+  // so the outside costs what shows through the openings, not the whole screen (glass, being transparent, still
+  // comes after it)
+  m.renderOrder = 10;
   m.name = 'sky:dome';
   return m;
 }

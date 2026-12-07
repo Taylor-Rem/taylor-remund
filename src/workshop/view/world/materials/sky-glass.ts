@@ -135,15 +135,16 @@ void main() {
   if (mask > 0.003) {
     vec3 bend = -(n.x * uPA + n.y * uPU) * 0.38 * (1.0 - thick * 0.3);
     vec3 d = normalize(V + bend);
-    vec3 through = outsideAt(d, cameraPosition, 0.0) * 0.92;
+    vec3 through = outsideSoft(d) * 0.92;
     // the rim is darker, and catches a highlight from the light behind the viewer
     float rim = smoothstep(0.45, 0.95, thick);
     through *= 1.0 - 0.7 * rim;
     // the world turned over inside it: the lower half of a drop holds the bright sky
     through *= 1.0 + 0.35 * smoothstep(0.1, -0.6, n.y) * (1.0 - uDark * 0.7);
-    float hl = smoothstep(0.32, 0.0, length(n - vec2(-0.35, 0.45))) * 0.9;
-    through += mix(uSheen * (1.0 - uDark) * 0.25, uRoom * 0.5, uDark) * hl;
-    through += uFlashCol * uFlash * 0.4;
+    // by night each drop holds a small warm glint of the room's light: that is what says rain on glass
+    float hl = smoothstep(mix(0.32, 0.2, uDark), 0.0, length(n - vec2(-0.35, 0.45))) * 0.9;
+    through += mix(uSheen * (1.0 - uDark) * 0.25, uRoom * 1.6, uDark) * hl;
+    through += uFlashCol * uFlash * 0.12;
     outCol = vec4(through, mask);
   }
   vec3 col = outCol.rgb;
@@ -156,7 +157,7 @@ void main() {
   // the glass itself: a breath of tint by day; by night the room's warm light comes back off it
   float fres = pow(1.0 - abs(dot(V, uPN)), 3.0);
   float sheen = 0.07 * fres;
-  float roomA = uDark * (0.05 + 0.09 * fres);
+  float roomA = uDark * (0.025 + 0.06 * fres);
   vec3 film = mix(uTint, uRoom, uDark);
   float filmA = sheen * (1.0 - uDark) + roomA;
   // a wet pane has a faint streaked veil too

@@ -198,8 +198,15 @@ vec4 clouds(vec3 m) {
   // moonlight on cloud by night
   float md = acos(clamp(dot(m, uMoonMap), -1.0, 1.0)) / DEG;
   base += uMoonCol * (exp(-md / 25.0) * 0.08 + side * 0.04) * uMoonK;
+  // lightning lights the cloud from inside, round where it strikes: thick cloud glows, the gaps stay dark
+  if (uFlash > 0.02) {
+    float fd = angDiff(azOf(m), uBoltAz);
+    float inside = exp(-fd * fd / 500.0) * smoothstep(1.0, 8.0, elOf(m)) * (1.0 - smoothstep(25.0, 55.0, elOf(m)));
+    base += uFlashCol * uFlash * inside * (0.18 + 0.6 * thick) * (0.55 + 0.45 * vnoise(q * 3.0));
+  }
   // toward the horizon a cloud is far: the air takes it
-  base = mix(base, skyGrad(elOf(m)), (1.0 - smoothstep(0.02, 0.25, m.z)) * 0.55);
+  // (a low deck the more so: it thins into the paler air over the far ranges, never ending in a hard line)
+  base = mix(base, skyGrad(elOf(m)), (1.0 - smoothstep(0.02, mix(0.25, 0.4, uOvercast), m.z)) * mix(0.55, 0.9, uOvercast));
   return vec4(base, a * smoothstep(0.01, 0.1, m.z));
 }
 
@@ -267,12 +274,15 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   float tone = mix(tone3, 0.3 + 0.7 * amb, 0.45);
   float bright = dot(alb, vec3(0.3, 0.5, 0.2));
   vec3 col = alb * uAmbCol * uAmbK * tone * 2.0;
-  col *= 1.0 + 0.45 * smoothstep(0.6, 0.82, bright) * (1.0 - water);
+  col *= 1.0 + 0.15 * smoothstep(0.6, 0.82, bright) * (1.0 - water);
   // in the shade, a face turned toward where the sun is (or was) takes more of the sky's light: two values, so
   // buttresses and gullies read at every hour
   vec2 sunSide = normalize(uSunMap.xy + vec2(1e-4));
   float side = dot(n.xy, sunSide) / max(length(n.xy), 0.05);
-  col *= 0.8 + 0.32 * smoothstep(-0.25, 0.25, side) * smoothstep(0.08, 0.3, length(n.xy)) + 0.16 * (1.0 - smoothstep(0.08, 0.3, length(n.xy)));
+  // (stronger close by, where a plane is a block of rock the size of a room)
+  float mk = mix(0.5, 0.32, smoothstep(150.0, 1500.0, d));
+  float upright = smoothstep(0.08, 0.3, length(n.xy));
+  col *= (1.0 - mk * 0.62) + mk * smoothstep(-0.3, 0.3, side) * upright + mk * 0.5 * (1.0 - upright);
   // the sun: on what stands above its edge, a face turned to it the more
   float face = dot(n, uSunMap);
   float wander = (vnoise(uv * vec2(70.0, 40.0)) - 0.5) * 2.0 * uLitEdge + (vnoise(uv * vec2(300.0, 170.0)) - 0.5) * uLitEdge * 0.6;
@@ -292,6 +302,12 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   col = mix(col, uShadowCool, 0.3 * (1.0 - smoothstep(0.05, 0.3, sunA)) * (d < 9000.0 ? 1.0 : 0.5) * uSunK * (1.0 - water));
   // the moon
   col += alb * uMoonCol * 0.35 * uMoonK * clamp(dot(n, uMoonMap) * 1.4, 0.0, 1.0);
+  // by night the colour drains out of the land: values fall and the hues go over to the night's blue-grey, so a
+  // meadow at midnight is a dim grey-green and not the day's with a blue filter (dusk keeps most of its colour)
+  float night = smoothstep(0.45, 1.0, uDark) * (1.0 - water);
+  float lum = dot(col, vec3(0.3, 0.55, 0.15));
+  col = mix(col, vec3(lum) * vec3(0.78, 0.9, 1.2), 0.7 * night);
+  col *= 1.0 - 0.3 * night;
   // water: the sky turned over and darker, and the sun's and the moon's paths on it
   if (water > 0.01) {
     float rough = 0.012 + 0.05 * uWeather2.x + 0.04 * uWeather.y;
@@ -316,10 +332,10 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     wc += uGlowCore * spath * sparkle * uSunK * 0.9;
     col = mix(col, wc, water);
   }
-  col += uFlashCol * uFlash * 0.4 * alb * (0.4 + n.z);
+  col += uFlashCol * uFlash * 0.14 * alb * (0.3 + n.z) * (0.3 + 0.7 * exp(-pow(angDiff(azOf(m), uBoltAz) / 40.0, 2.0)));
   // the planes: our near land warm, the far wall cool
   float pale = smoothstep(0.35, 0.7, bright);
-  col = mix(col, uNearWarm, 0.4 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
+  col = mix(col, uNearWarm, 0.15 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
   float wallK = smoothstep(900.0, 1800.0, d) * (1.0 - smoothstep(5500.0, 9000.0, d)) * smoothstep(uLake + 150.0, uLake + 550.0, z);
   col = mix(col, uWallCool * (0.7 + 0.3 * tone), 0.3 * wallK * (1.0 - lit * 0.6));
   // the air: thicker low down far away; what is in the sun keeps more of its colour
@@ -365,8 +381,8 @@ vec3 air(vec3 col, vec3 m, float landD) {
       float px = max(pa * R / cs.x, 0.02);
       float xx = abs(f.x - (0.2 + 0.6 * hash12(cl + 3.1)));
       float ln = smoothstep(px * 1.3 + 0.02, 0.0, xx) * smoothstep(0.0, 0.3, f.y) * smoothstep(1.0, 0.55, f.y);
-      vec3 rc = uRainCol * (0.12 + 0.88 * (1.0 - uDark)) + uFlashCol * uFlash * 0.7;
-      col = mix(col, rc, ln * on * (0.26 - float(i) * 0.07) * (1.0 - 0.45 * uDark) * min(1.0, 0.5 / px + 0.2));
+      vec3 rc = uRainCol * (0.12 + 0.88 * (1.0 - uDark)) + uFlashCol * uFlash * 0.15;
+      col = mix(col, rc, ln * on * (0.26 - float(i) * 0.07) * (1.0 - 0.65 * uDark) * min(1.0, 0.5 / px + 0.2));
     }
     if (snow > 0.01) {
       vec2 cs = vec2(0.22, 0.22) * (1.0 + float(i) * 0.6);
@@ -388,10 +404,42 @@ vec3 air(vec3 col, vec3 m, float landD) {
 // ---- the land in a direction from the camera (map space), from one panorama: found by its depth (so it shifts with
 // the camera as a real place does), coloured for the hour, then the fog and the veil of rain or snow
 vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 off, out float cov, out float d) {
+  // the panorama was painted from the house's eye; the camera stands a few metres from it. Far land: a few steps
+  // of "look where the land would be" are enough. Close land (the wall behind the house, the fall), where those steps
+  // would skip between near and far and show squares of far land through the near: walk out along the camera's ray
+  // until the land in the panorama stands in front of the walker, then close in on that place.
   vec3 u = m;
-  for (int k = 0; k < 3; k++) {
-    vec4 b = texture2D(L1, panoUV(u, pano));
-    float dd = depthOf(b) / max(0.06, cos(elOf(u) * DEG));
+  float offL = length(off);
+  float dd = depthOf(texture2D(L1, panoUV(u, pano))) / max(0.06, cos(elOf(u) * DEG));
+  bool found = false;
+  if (dd < offL * 30.0) {
+    float t0 = 0.0, t1 = max(1.0, offL * 0.2);
+    for (int k = 0; k < 10; k++) {
+      vec3 P = off + m * t1;
+      float r = length(P);
+      vec3 uu = P / r;
+      float dl = depthOf(texture2D(L1, panoUV(uu, pano))) / max(0.06, cos(elOf(uu) * DEG));
+      if (dl <= r) { found = true; break; }
+      t0 = t1;
+      t1 *= 1.55;
+    }
+    if (found) {
+      for (int k = 0; k < 4; k++) {
+        float tm = 0.5 * (t0 + t1);
+        vec3 P = off + m * tm;
+        float r = length(P);
+        vec3 uu = P / r;
+        float dl = depthOf(texture2D(L1, panoUV(uu, pano))) / max(0.06, cos(elOf(uu) * DEG));
+        if (dl <= r) t1 = tm; else t0 = tm;
+      }
+      u = normalize(off + m * t1);
+    } else dd = t1;
+  }
+  if (!found) {
+    for (int k = 0; k < 2; k++) {
+      u = normalize(off + m * dd);
+      dd = depthOf(texture2D(L1, panoUV(u, pano))) / max(0.06, cos(elOf(u) * DEG));
+    }
     u = normalize(off + m * dd);
   }
   float lit;
@@ -421,12 +469,12 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
     float g = exp(-e * (0.9 + 0.2 * vnoise(vec2(float(i) * 7.0, t * 0.3))));
     g *= 0.7 + 0.6 * (vnoise(vec2(ox, oy) / sz * 2.2 + float(i) * 3.1 + vec2(0.0, t * 0.15)) - 0.5);
     float z = uSprayM[i].x;
-    vec3 lc = uFoam * uAmbCol * uAmbK * 2.0 * 1.4;
+    vec3 lc = uFoam * uAmbCol * uAmbK * 1.45;
     float sunLit = smoothstep(uLitLine - 60.0, uLitLine + 120.0, z) * smoothstep(0.08, 0.6, uSunK);
     lc = mix(lc, uFoam * uSunCol * 1.25 * (0.35 + 0.65 * uSunK) + lc * 0.3, sunLit * 0.9);
-    lc += uFoam * uMoonCol * 0.3 * uMoonK + uFlashCol * uFlash * 0.4;
+    lc += uFoam * uMoonCol * 0.3 * uMoonK + uFlashCol * uFlash * 0.12;
     lc = mix(lc, uHaze, hazeOf(dm));
-    col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.7 - 0.25 * sunLit) * uLand);
+    col = mix(col, lc, clamp(g, 0.0, 1.0) * (0.42 + 0.1 * sunLit) * uLand);
   }
   return col;
 }
@@ -438,15 +486,17 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   col = bodies(col, m);
   vec4 cl = clouds(m);
   col = mix(col, cl.rgb, cl.a);
+  col += uOverCloud * 0.35 * uDark * uOvercast * (1.0 - smoothstep(0.0, 30.0, elOf(m)));
   // lightning: a bolt from the cloud's base to the land, briefly
   if (uFlash > 0.02) {
     float el = elOf(m);
     float jag = (vnoise(vec2(el * 0.5, uBoltAz)) - 0.5) * 5.0 + (vnoise(vec2(el * 2.7, uBoltAz + 9.0)) - 0.5) * 1.4;
     float dx = angDiff(azOf(m), uBoltAz + jag);
     float bolt = smoothstep(0.16, 0.0, dx) * smoothstep(0.0, 2.0, el) * (1.0 - smoothstep(16.0, 24.0, el));
-    col += uFlashCol * (bolt * 3.0 + exp(-dx / 6.0) * 0.25) * smoothstep(0.35, 0.8, uFlash);
+    col += uFlashCol * (bolt * 2.5 + exp(-dx / 2.5) * 0.12) * smoothstep(0.35, 0.8, uFlash);
   }
   float landD = 1e9;
+  float landCov = 0.0;
   if (uLand > 0.001) {
     vec3 off = toMap(camHouse - uEye) * uUnit;
     float cov, d;
@@ -460,16 +510,33 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
       d = mix(d2, d, uMix);
     }
     col = mix(col, lc, cov * uLand);
+    landCov = cov * uLand;
     if (cov > 0.5) landD = d;
   }
   // the spray at the fall's feet: soft and see-through, lit as the land round it, drifting a little
   if (uLand > 0.001) col = spray(col, normalize(dHouse), camHouse, landD);
   // fog over the sky too
-  col = mix(col, uFogCol, uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5));
+  // (the land has had its fog by its distance: this is for the sky)
+  col = mix(col, uFogCol, uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));
   if (uDebug > 0.5) return col;
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on
   col *= 1.0 + (vnoise(panoUV(m, uPano) * vec2(5200.0, 1900.0)) - 0.5) * 0.05;
+  return col;
+}
+
+// what a drop on the glass shows: the outside small, turned over and soft, so it needs no parallax, no cloud's
+// brushwork and no spray (a pane in the rain is mostly drops: the full outside in each would cost the frame twice)
+vec3 outsideSoft(vec3 dHouse) {
+  vec3 m = toMap(normalize(dHouse));
+  vec3 col = skyBase(m);
+  col = mix(col, mix(uCloudCol, uOverCloud, uOvercast), smoothstep(0.0, 0.15, m.z) * min(1.0, uWeather.x * 0.8 + uOvercast));
+  if (uLand > 0.001) {
+    float cov, d, lit;
+    vec3 lc = shadeLand(uL0, uL1, uL2, panoUV(m, uPano), m, cov, d, lit);
+    lc = mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), 1.0 - exp(-d / uFogDist));
+    col = mix(col, lc, cov * uLand);
+  }
   return col;
 }
 `;

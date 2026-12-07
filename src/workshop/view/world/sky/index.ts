@@ -11,7 +11,7 @@
 import { Group, LinearFilter, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, Vector3, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector4 } from 'three';
 import { DEFAULT_PRESENTATION, UNIT_M, type Outside, type OutsideOptions, type PaneSpec, type Presentation, type Rgb, type SkyState } from '../contract.ts';
 import { cabinMesh, cableLine, coverQuad, domeMesh, lightPoints, marksMesh } from '../kit/sky.ts';
-import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, type Uniforms } from '../materials/sky.ts';
+import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, softMaterial, type Uniforms } from '../materials/sky.ts';
 import { glassMaterial } from '../materials/sky-glass.ts';
 import type { LandBake } from './land/bake.ts';
 import { fogDistance, hazeOf } from './glsl.ts';
@@ -161,8 +161,10 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   let settle!: () => void;
   const ready = new Promise<void>((r) => (settle = r));
 
+  let fullStarted = false;
   function bake(coarse: boolean): void {
     const g = gen;
+    if (!coarse) fullStarted = true;
     const job = bakeOffThread(eyeMap, coarse ? COARSE_PPD : PPD, coarse, coarse ? WAIT.coarse : WAIT.full);
     jobs.push(job);
     job.promise.then(
@@ -172,12 +174,14 @@ export function createOutside(o: OutsideOptions): OutsideDev {
         if (coarse) {
           coarseBake = b;
           if (stage === 'none') show(b, false);
+          if (!fullStarted) bake(false);
         } else show(b, true);
       },
       (e: unknown) => {
         jobs = jobs.filter((j) => j !== job);
         if (disposed || g !== gen) return;
         console.warn(`sky: the land's ${coarse ? 'first' : 'full'} picture could not be made`, e);
+        if (coarse && !fullStarted) bake(false);
         if (jobs.length === 0 && stage === 'none') {
           console.warn('sky: showing the sky alone, without the land');
           settle();
@@ -189,7 +193,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
   /** A bake painted on the GPU and put up: the first picture at once, the full one over the coarse. */
   function show(b: LandBake, full: boolean): void {
     const t0 = performance.now();
-    const fresh = paintLand(o.renderer, b);
+    const fresh = paintLand(o.renderer, b, !full);
     const paintMs = performance.now() - t0;
     if (full && stage === 'coarse' && shownT.length) {
       for (const t of fromT) t.dispose();
@@ -256,7 +260,6 @@ export function createOutside(o: OutsideOptions): OutsideDev {
         start = -1;
       }
     }
-    cabin.visible = true;
   }
 
   /** `free` false after a lost context: what was on the card went with it, and freeing it again only complains. */
@@ -267,12 +270,14 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     }
   }
 
+  // the coarse bake first and alone, so a busy machine gives it all it has; the full one as soon as it is up
   function startBakes(): void {
     gen++;
     for (const j of jobs) j.stop();
     jobs = [];
+    fullStarted = false;
     if (!coarseBake) bake(true);
-    bake(false);
+    else bake(false);
   }
 
   // a lost graphics context takes the painted layers with it; when it comes back, the kept coarse picture is painted
@@ -326,6 +331,10 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       }
     }
     writeLook(u, lk, time, landK);
+    // the town's lights, the cable and its cabin come with the land, not before it
+    // (the lights brighten as the land fades in; the cable and the cabin wait until it is mostly there)
+    things.visible = landK > 0.25;
+    cabin.visible = landK > 0.6 && cablePts !== null;
     const fogD = fogDistance(lk.weather);
     u.uFogDist!.value = fogD;
     const pc = camera as PerspectiveCamera;
@@ -342,7 +351,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
       m.uniforms.uSpan!.value.set(span.near, span.max);
       m.uniforms.uFogD!.value = fogD;
     }
-    lightsMat.uniforms.uDark!.value = lk.dark;
+    lightsMat.uniforms.uDark!.value = lk.dark * landK * landK;
     lightsMat.uniforms.uPix!.value = o.renderer.getPixelRatio();
     // the colour fog closes in with, as on the land
     hazeC.set(...lk.haze);
@@ -480,8 +489,9 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   for (const [n, c] of pairs) setV(u, n, c);
 }
 
-/** The marks laid into the three parameter layers on the GPU. */
-function paintLand(renderer: OutsideOptions['renderer'], b: LandBake): WebGLRenderTarget[] {
+/** The marks laid into the three parameter layers on the GPU; `soft` blurs them after (the coarse picture, so it
+ *  reads as an underpainting and the full one seems to come into focus over it). */
+function paintLand(renderer: OutsideOptions['renderer'], b: LandBake, soft = false): WebGLRenderTarget[] {
   const { w, h } = b.pano;
   const cam = new OrthographicCamera(0, w, 0, -h, -1, 1);
   const scene = new Scene();
@@ -495,8 +505,28 @@ function paintLand(renderer: OutsideOptions['renderer'], b: LandBake): WebGLRend
   renderer.autoClear = false;
   const out: WebGLRenderTarget[] = [];
   const bases: Texture[] = [];
+  const opts = { format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, depthBuffer: false, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping, colorSpace: NoColorSpace } as const;
+  const softMat = soft ? softMaterial() : null;
+  const tmp = soft ? new WebGLRenderTarget(w, h, opts) : null;
+  // two passes each way of a five-tap blur: across, then down, twice
+  const blur = (rt: WebGLRenderTarget, depth: boolean): void => {
+    if (!softMat || !tmp) return;
+    quad.material = softMat;
+    quad.visible = true;
+    marks.visible = false;
+    softMat.uniforms.uDepth!.value = depth ? 1 : 0;
+    for (let k = 0; k < 2; k++) {
+      for (const [from, to, sx, sy] of [[rt, tmp, 1 / w, 0], [tmp, rt, 0, 1 / h]] as const) {
+        softMat.uniforms.uTex!.value = from.texture;
+        (softMat.uniforms.uStep!.value as { set(x: number, y: number): void }).set(sx, sy);
+        renderer.setRenderTarget(to);
+        renderer.render(scene, cam);
+      }
+    }
+    quad.material = copy;
+  };
   for (const [layer, data] of [b.L0, b.L1, b.L2].entries()) {
-    const rt = new WebGLRenderTarget(w, h, { format: RGBAFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false, depthBuffer: false, wrapS: RepeatWrapping, wrapT: ClampToEdgeWrapping, colorSpace: NoColorSpace });
+    const rt = new WebGLRenderTarget(w, h, opts);
     const base = new DataTexture(data, w, h, RGBAFormat, UnsignedByteType);
     base.colorSpace = NoColorSpace;
     base.needsUpdate = true;
@@ -510,8 +540,11 @@ function paintLand(renderer: OutsideOptions['renderer'], b: LandBake): WebGLRend
     marks.visible = true;
     marksMat.uniforms.uLayer!.value = layer;
     renderer.render(scene, cam);
+    if (soft) blur(rt, layer === 1);
     out.push(rt);
   }
+  tmp?.dispose();
+  softMat?.dispose();
   renderer.setRenderTarget(prevTarget);
   renderer.autoClear = prevAuto;
   for (const t of bases) t.dispose();
