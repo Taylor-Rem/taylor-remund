@@ -4,12 +4,12 @@
  * (`outside.glass(pane)`). When the sky's code is absent these stand in: a backdrop that paints its vertex colours
  * and ignores the light, and a faint clear glass.
  */
-import { BackSide, Color, MeshBasicMaterial, type Material } from 'three';
+import { Color, MeshBasicMaterial, type Material } from 'three';
 import { houseLinear } from '../palette/house.ts';
 
-/** The stand-in backdrop: vertex colours, unlit, behind everything. */
+/** The stand-in backdrop: vertex colours, unlit, behind everything (its faces turn inward: kit/house-standin.ts). */
 export function standInDomeMaterial(): MeshBasicMaterial {
-  const m = new MeshBasicMaterial({ vertexColors: true, side: BackSide, depthWrite: false, fog: false, toneMapped: true });
+  const m = new MeshBasicMaterial({ vertexColors: true, depthWrite: false, fog: false, toneMapped: true });
   m.name = 'house-standin-dome';
   return m;
 }

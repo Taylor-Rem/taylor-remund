@@ -72,7 +72,7 @@ export const ROCK_Z = BAY.z0;
 
 /** The round window in the west gable, over the Vibe Corner, and the skylight over the daybed in the south slope. */
 export const ROUND = { z: 19.5, y: LOFT + 7.4, r: 3.1 } as const;
-export const SKYLIGHT = { x0: -22.5, x1: -16.5, z0: 33.2, z1: 39.4 } as const;
+export const SKYLIGHT = { x0: -23.5, x1: -15.5, z0: 31.6, z1: 39.6 } as const;
 
 /** The wall's thickness (the glass stands this far out from the inside face, in the middle of the reveal). */
 export const WALL_T = 0.8;

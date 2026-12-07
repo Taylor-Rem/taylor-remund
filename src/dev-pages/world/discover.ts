@@ -1,0 +1,69 @@
+/**
+ * /dev/world/ (WD1): find the sky's and the things' code if it is there. Never a hard import of a file that may not
+ * exist: `import.meta.glob` gives an empty record when it is absent, and the house works on its stand-ins. `?standin=1`
+ * (or `?standin=sky` / `?standin=things`) asks for the stand-ins even when the real code is present.
+ */
+import type { CreateOutside, Outside, Presentation, ThingId, ThingOf } from '../../workshop/view/world/contract.ts';
+import { createStandInOutside, standInThing } from '../../workshop/view/world/house/stand-in.ts';
+
+type Mod = Record<string, unknown>;
+const skyMods = import.meta.glob<Mod>('../../workshop/view/world/sky/index.ts');
+const thingMods = import.meta.glob<Mod>('../../workshop/view/world/things/index.ts');
+const controlMods = import.meta.glob<Mod>('./sky-control.ts');
+
+const first = async (mods: Record<string, () => Promise<Mod>>): Promise<Mod | null> => {
+  const load = Object.values(mods)[0];
+  if (!load) return null;
+  try {
+    return await load();
+  } catch (e) {
+    console.warn('world: could not load', Object.keys(mods)[0], e);
+    return null;
+  }
+};
+
+export interface Found {
+  createOutside: CreateOutside;
+  sky: 'real' | 'stand-in';
+  thingOf: ThingOf;
+  things: 'real' | 'stand-in' | 'mixed';
+  /** the ids the real things' code could not give (drawn as stand-ins) */
+  missing: ThingId[];
+  /** builder-12's development control for the hour and the weather, if it is there */
+  mountSkyControl: ((host: HTMLElement, outside: Outside, initial: Presentation) => unknown) | null;
+}
+
+export async function discover(q: URLSearchParams): Promise<Found> {
+  const want = q.get('standin');
+  const standSky = want === '1' || want === 'sky' || want === 'all';
+  const standThings = want === '1' || want === 'things' || want === 'all';
+  const sky = standSky ? null : await first(skyMods);
+  const things = standThings ? null : await first(thingMods);
+  const control = await first(controlMods);
+  const create = sky && typeof sky['createOutside'] === 'function' ? (sky['createOutside'] as CreateOutside) : null;
+  const real = things ? ((things['thing'] ?? things['default']) as ThingOf | undefined) : undefined;
+  const missing: ThingId[] = [];
+  const thingOf: ThingOf = (id) => {
+    if (real) {
+      try {
+        const t = real(id);
+        if (t) return t;
+      } catch {
+        // not made yet: the stand-in
+      }
+    }
+    if (!missing.includes(id)) missing.push(id);
+    return standInThing(id);
+  };
+  const mount = control && typeof control['mountSkyControl'] === 'function' ? (control['mountSkyControl'] as Found['mountSkyControl']) : null;
+  return {
+    createOutside: create ?? createStandInOutside,
+    sky: create ? 'real' : 'stand-in',
+    thingOf,
+    get things() {
+      return !real ? 'stand-in' : missing.length ? 'mixed' : 'real';
+    },
+    missing,
+    mountSkyControl: mount,
+  };
+}

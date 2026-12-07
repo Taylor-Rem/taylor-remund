@@ -60,7 +60,7 @@ export const PLACEMENTS: readonly Placement[] = [
   P('mug', 'vibe', [-23.9, LOFT + 1.8, 15.4], 0, { seed: 4 }),
 
   // ---- the loft: the daybed under the skylight
-  P('daybed', 'loft', [-19.5, LOFT, 34.4], 0),
+  P('daybed', 'loft', [-19.5, LOFT, 33.8], 0),
   P('blanket', 'loft', [-19.4, LOFT + 1.6, 36.4], 8),
   P('cushion', 'loft', [-19.5, LOFT + 1.6, 31.7], 0),
   P('sideTable', 'loft', [-16.2, LOFT, 31.4], 0, { seed: 6 }),
@@ -69,13 +69,13 @@ export const PLACEMENTS: readonly Placement[] = [
 
   // ---- the Relaxation Area: the glass bay, three steps down; the hearth in the rock at its north side
   P('rug', 'relax', [HEARTH.x - 1, FB, 19.5], 0, { seed: 8 }),
-  P('sofa', 'relax', [35.2, FB, 24.5], 90),
-  P('blanket', 'relax', [35.4, FB + 2.0, 22.4], 80, { seed: 3 }),
-  P('cushion', 'relax', [35.6, FB + 1.9, 27.4], 70, { seed: 2 }),
-  P('rockingChair', 'relax', [HEARTH.x + 4.6, FB, ROCK_Z + 6.2], -150),
-  P('sideTable', 'relax', [35.2, FB, 29.4], 0, { seed: 9 }),
-  P('lantern', 'relax', [35.2, FB + 1.8, 29.4], 0),
-  P('mug', 'relax', [35.0, FB + 1.8, 28.8], 0, { seed: 7 }),
+  P('sofa', 'relax', [36.6, FB, 27.2], 90),
+  P('blanket', 'relax', [36.8, FB + 2.0, 25.2], 80, { seed: 3 }),
+  P('cushion', 'relax', [37.0, FB + 1.9, 29.8], 70, { seed: 2 }),
+  P('rockingChair', 'relax', [HEARTH.x + 5.4, FB, ROCK_Z + 3.4], -140),
+  P('sideTable', 'relax', [36.4, FB, 32.2], 0, { seed: 9 }),
+  P('lantern', 'relax', [36.4, FB + 1.8, 32.2], 0),
+  P('mug', 'relax', [36.1, FB + 1.8, 31.6], 0, { seed: 7 }),
   P('hammock', 'relax', [42.4, FB, BAY.z1 - 2.6], 0),
   P('firewood', 'relax', [HEARTH.x - HEARTH.breast / 2 - 1.8, FB, ROCK_Z + 1.4], 0),
   P('fireTools', 'relax', [HEARTH.x + HEARTH.breast / 2 + 0.9, FB, ROCK_Z + 1.6], 0),

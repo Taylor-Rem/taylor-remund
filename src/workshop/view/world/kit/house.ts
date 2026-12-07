@@ -310,18 +310,29 @@ export function gableRoofPiece(o: GableRoofOptions): Piece {
     }
   }
   // rafters under the boarding, purlins across them, the ridge beam
+  const h = o.hole;
+  // a rafter along z at x from za to zb (za nearer the ridge)
+  const rafter = (x: number, za: number, zb: number): void => {
+    frame.push(coat(member([x, yAt(za) - 0.45, za], [x, yAt(zb) - 0.45, zb], 0.42, 0.8, 0, 0.05), 'fir-frame', R, R.range(0.85, 1.05), 0.04));
+  };
+  const zSide = (z: number): number => Math.sign(z - zc) || 1;
   for (let x = o.x0; x <= o.x1 + 1e-3; x += o.every) {
     for (const s of [-1, 1] as const) {
       const ze = zc + s * (half + ov * 0.9);
-      const a: V3 = [x, ridge - 0.45, zc];
-      const c: V3 = [x, yAt(ze) - 0.45, ze];
-      frame.push(coat(member(a, c, 0.42, 0.8, 0, 0.05), 'fir-frame', R, R.range(0.85, 1.05), 0.04));
+      // a rafter that would cross the skylight is cut at its curb (the curb's trimmers carry it)
+      if (h && x > h.x0 - 0.3 && x < h.x1 + 0.3 && zSide((h.z0 + h.z1) / 2) === s) {
+        const [n0, n1] = s > 0 ? [h.z0, h.z1] : [h.z1, h.z0];
+        rafter(x, zc, n0);
+        rafter(x, n1, ze);
+      } else rafter(x, zc, ze);
     }
   }
+  if (h) for (const x of [h.x0 - 0.25, h.x1 + 0.25]) rafter(x, zc, zc + zSide((h.z0 + h.z1) / 2) * (half + ov * 0.9));
   for (const s of [-1, 1] as const) {
     for (const f of [0.33, 0.66]) {
       const z = zc + s * half * f;
-      frame.push(coat(member([o.x0 - ov, yAt(z) - 1.0, z], [o.x1 + ov, yAt(z) - 1.0, z], 0.55, 0.7, 0, 0.05), 'fir-frame', R, 0.9, 0.04));
+      const runs: Array<[number, number]> = h && z > h.z0 - 0.4 && z < h.z1 + 0.4 ? minus(o.x0 - ov, o.x1 + ov, [[h.x0 - 0.3, h.x1 + 0.3]]) : [[o.x0 - ov, o.x1 + ov]];
+      for (const [xa, xb] of runs) frame.push(coat(member([xa, yAt(z) - 1.0, z], [xb, yAt(z) - 1.0, z], 0.55, 0.7, 0, 0.05), 'fir-frame', R, 0.9, 0.04));
     }
   }
   frame.push(coat(member([o.x0 - ov, ridge - 0.9, zc], [o.x1 + ov, ridge - 0.9, zc], 0.9, 1.3, 0, 0.06), 'fir-frame', R, 0.86, 0.03));

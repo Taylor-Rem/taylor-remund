@@ -153,7 +153,7 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   architecture.push(doorPiece());
 
   // ---- the rock and the hearth in it
-  architecture.push(rockFacePiece({ x0: BAY.x0 - 0.5, x1: BAY.x1 + 2, face: ROCK_Z, y0: FB, y1: 12.5, bulge: 0.9, seed: 861 }));
+  architecture.push(rockFacePiece({ x0: BAY.x0 + 0.6, x1: BAY.x1 + 2, face: ROCK_Z, y0: FB, y1: BAY.roofOut - 1.4, bulge: 0.9, seed: 861, gap: [HEARTH.x - HEARTH.breast / 2 - 0.2, HEARTH.x + HEARTH.breast / 2 + 0.2] }));
   const hearth: HearthOptions = { x: HEARTH.x, face: ROCK_Z, floor: FB, w: HEARTH.w, h: HEARTH.h, breast: HEARTH.breast, proud: HEARTH.proud, top: HEARTH.top, slab: HEARTH.slab, seed: 862 };
   architecture.push(hearthPiece(hearth));
   const fp = fireplace(hearth);

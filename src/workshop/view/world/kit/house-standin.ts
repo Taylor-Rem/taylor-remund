@@ -18,7 +18,7 @@ import { box, coat, colour, type V3 } from './house.ts';
 /** A dome round the origin (inside faces), `radius` across, its vertex colours painted by `paintDome`. */
 export function standInDome(material: Material, radius = 900): Mesh {
   const md = new MeshData();
-  const rings = 24, segs = 48;
+  const rings = 72, segs = 128;
   const idx: number[][] = [];
   for (let i = 0; i <= rings; i++) {
     const el = -Math.PI / 2 + (i / rings) * Math.PI;

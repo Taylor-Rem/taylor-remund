@@ -1,0 +1,343 @@
+/**
+ * /dev/world/ (WD1): the house round the live bench, the sky (or its stand-in) beyond the glass, five views and the
+ * travel between them. Development only; nothing of it ships.
+ *
+ * The bench is the real one, booted as /dev/bench/ boots it (shell/bench-stage.ts), with the room's own walls,
+ * floor and window left out (the house is the room now) and its back wall cut to the service wall between the hall's
+ * two north posts. The house is one more station view. In the bench's view the bench's camera rig drives and every
+ * input reaches the bench; in the others the camera is the house's, a veil keeps the pointer off the bench, and the
+ * bench's keys are held back.
+ */
+import { Color, Vector3, type PerspectiveCamera } from 'three';
+import { benchGlue, startBench } from '../../workshop/shell/bench-stage.ts';
+import { earlyPhysics } from '../../workshop/shell/early.ts';
+import { listPieces } from '../../workshop/view/catalogue/registry.ts';
+import { piece } from '../../workshop/view/kit/compose.ts';
+import type { Piece } from '../../workshop/view/kit/types.ts';
+import type { StationViewFactory } from '../../workshop/view/types.ts';
+import { DEFAULT_PRESENTATION, VIEWS, WEATHERS, type Outside, type Pose, type Presentation, type SkyState, type ViewId, type Weather } from '../../workshop/view/world/contract.ts';
+import { buildHouse, mountHouse, type MountedHouse } from '../../workshop/view/world/house/index.ts';
+import { LEAN, poseFor } from '../../workshop/view/world/house/views.ts';
+import { smoother, travel, type Travel } from '../../workshop/view/world/house/travel.ts';
+import { standInSky } from '../../workshop/view/world/house/stand-in.ts';
+import { SERVICE } from '../../workshop/view/world/house/layout.ts';
+import { discover } from './discover.ts';
+import { createLook } from './look.ts';
+
+type How = 'travel' | 'cut' | 'dissolve';
+const isView = (v: string | null): v is ViewId => v !== null && (VIEWS as readonly string[]).includes(v);
+
+export async function bootWorld(): Promise<void> {
+  const q = new URLSearchParams(location.search);
+  const reducedMotion = q.get('motion') === 'reduced' || (q.get('motion') !== 'full' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const canvas = document.getElementById('stage') as HTMLCanvasElement;
+  const root = document.getElementById('stage-root')!;
+  const veil = document.getElementById('veil')!;
+  const fade = document.getElementById('fade') as HTMLCanvasElement;
+  const hud = document.getElementById('hud')!;
+  const nav = document.getElementById('views')!;
+  const hudOn = q.get('hud') !== '0';
+  if (!hudOn) {
+    hud.style.display = 'none';
+    if (q.get('nav') === '0') nav.style.display = 'none';
+  }
+  const t0 = performance.now();
+
+  // ---- what is there: the sky's code, the things' code, the sky's control
+  const found = await discover(q);
+  const build = buildHouse(found.thingOf);
+  const tBuild = performance.now() - t0;
+
+  // ---- the bench's room: the house is the room now. Its floor, its ends and its window go; its back wall is cut to the
+  // service wall between the hall's two north posts, run to the floor, with no fall-off at its ends
+  const { entries } = await listPieces();
+  const blank = (): Piece => piece('none').build();
+  for (const n of ['floor', 'room-left', 'room-right', 'window']) {
+    const e = entries.find((x) => x.name === n);
+    if (e) e.build = () => blank();
+  }
+  const wallE = entries.find((x) => x.name === 'back-wall');
+  if (wallE) {
+    const orig = wallE.build;
+    wallE.build = (o = {}) => orig({ ...o, width: SERVICE.x1 - SERVICE.x0, fade: { from: 100, to: 101, amount: 1 } });
+  }
+
+  // ---- the house, as one more station view
+  let house: MountedHouse | null = null;
+  const houseStation: StationViewFactory = (ctx) => {
+    house = mountHouse(build, (p, o) => ctx.realize(p, o ?? {}), { reducedMotion, standInThings: found.things !== 'real' });
+    ctx.scene.add(house.object);
+    return { root: house.object, update: (frame) => frameUpdate(frame.dt), dispose() {} };
+  };
+  const glue = benchGlue({
+    canvas,
+    tier: 'high',
+    reducedMotion,
+    seed: Number(q.get('seed') ?? 1),
+    physics: earlyPhysics,
+    room: true,
+    stage: { preserveDrawingBuffer: reducedMotion || q.get('preserve') === '1', gpuTimer: q.get('timer') === '1', syncGpu: q.get('gpusync') === '1' },
+    extraStations: [houseStation],
+  });
+  const ws = await startBench({ glue, root, canvas, reducedMotion, direct: true, manual: q.get('manual') === '1' });
+  if (!ws || !house) throw new Error('world: the stage did not start');
+  const H: MountedHouse = house;
+  const stage = ws.stage;
+  const rig = stage.camera;
+  const cam: PerspectiveCamera = rig.camera;
+  const look = createLook(stage);
+
+  // ---- the sky beyond the glass
+  let presentation: Presentation = { ...DEFAULT_PRESENTATION };
+  const hq = q.get('hour'), wq = q.get('weather');
+  if (hq !== null && Number.isFinite(Number(hq))) presentation.hour = ((Number(hq) % 24) + 24) % 24;
+  if (wq && (WEATHERS as readonly string[]).includes(wq)) presentation.weather = wq as Weather;
+  let outside: Outside | null = null;
+  try {
+    outside = found.createOutside({ renderer: stage.renderer, panes: H.panes, eye: H.eye, reducedMotion });
+  } catch (e) {
+    console.error('world: the sky failed; the stand-in instead', e);
+  }
+  if (outside) {
+    stage.scene.add(outside.object);
+    H.setGlass(outside);
+    outside.set(presentation);
+    await outside.ready.catch((e) => console.error('world: the sky did not get ready', e));
+  }
+  const setPresentation = (p: Presentation): void => {
+    presentation = { ...p };
+    outside?.set(presentation);
+    say();
+  };
+  if (found.mountSkyControl && outside) {
+    try {
+      found.mountSkyControl(document.getElementById('sky')!, outside, presentation);
+    } catch (e) {
+      console.error('world: the sky control failed', e);
+    }
+  } else {
+    // the stand-in's control: [ and ] an hour earlier or later, W the next weather
+    addEventListener('keydown', (e) => {
+      if (e.key === '[' || e.key === ']') setPresentation({ ...presentation, hour: (presentation.hour + (e.key === ']' ? 0.5 : -0.5) + 24) % 24 });
+      else if (e.key === 'w' || e.key === 'W') setPresentation({ ...presentation, weather: WEATHERS[(WEATHERS.indexOf(presentation.weather) + 1) % WEATHERS.length]! });
+    });
+  }
+
+  // ---- the camera: the rig's in the bench's view, the house's elsewhere
+  const rigUpdate = rig.update.bind(rig);
+  const rigFocus = rig.focusDistance.bind(rig);
+  const rigFov = cam.fov;
+  let view: ViewId = 'bench';
+  let trip: { tr: Travel; t: number; from: ViewId; to: ViewId } | null = null;
+  let pose: Pose | null = null; // the house's camera this frame (null: the rig's)
+  const lean = { x: 0, y: 0, gx: 0, gy: 0 };
+  const aspect = (): number => canvas.clientWidth / Math.max(1, canvas.clientHeight);
+  /** The bench's own camera at home, as a pose (asked of the rig). */
+  const benchHome = (): Pose => {
+    const keep = pose;
+    pose = null;
+    rig.cutTo(rig.home());
+    rigUpdate(0);
+    const p = cam.position.clone();
+    const d = new Vector3();
+    cam.getWorldDirection(d);
+    const target = p.clone().addScaledVector(d, rigFocus());
+    pose = keep;
+    return { pos: [p.x, p.y, p.z], target: [target.x, target.y, target.z], fov: rigFov };
+  };
+  /** Where the camera is now, as a pose. */
+  const here = (): Pose => {
+    if (pose) return pose;
+    const d = new Vector3();
+    cam.getWorldDirection(d);
+    const t = cam.position.clone().addScaledVector(d, rigFocus());
+    return { pos: [cam.position.x, cam.position.y, cam.position.z], target: [t.x, t.y, t.z], fov: cam.fov };
+  };
+  const tmpDir = new Vector3(), tmpRight = new Vector3();
+  const up = new Vector3(0, 1, 0);
+  rig.update = (dt: number): void => {
+    if (!pose) {
+      rigUpdate(dt);
+      // the rig keeps its tight depth range for the bench; the land beyond the glass is far
+      cam.far = 3000;
+      cam.updateProjectionMatrix();
+      return;
+    }
+    cam.up.set(0, 1, 0);
+    cam.position.set(...pose.pos);
+    // the lean: the aim turned a few degrees toward the pointer
+    tmpDir.set(pose.target[0] - pose.pos[0], pose.target[1] - pose.pos[1], pose.target[2] - pose.pos[2]);
+    const dist = tmpDir.length();
+    tmpDir.normalize();
+    if (lean.x !== 0 || lean.y !== 0) {
+      tmpDir.applyAxisAngle(up, (-lean.x * LEAN.yaw * Math.PI) / 180);
+      tmpRight.crossVectors(tmpDir, up).normalize();
+      tmpDir.applyAxisAngle(tmpRight, (-lean.y * LEAN.pitch * Math.PI) / 180);
+    }
+    cam.lookAt(pose.pos[0] + tmpDir.x * dist, pose.pos[1] + tmpDir.y * dist, pose.pos[2] + tmpDir.z * dist);
+    cam.fov = pose.fov;
+    cam.aspect = aspect();
+    cam.near = 0.5;
+    cam.far = 3000;
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld(true);
+  };
+  rig.focusDistance = (): number => (pose ? Math.hypot(pose.target[0] - pose.pos[0], pose.target[1] - pose.pos[1], pose.target[2] - pose.pos[2]) : rigFocus());
+
+  // ---- the frame: the travel, the lean, the sky, the rooms' light, the look
+  let skyNow: SkyState = standInSky(presentation, 0);
+  let tSky = 0;
+  const hemiSky = new Color(), hemiGround = new Color();
+  function frameUpdate(dt: number): void {
+    tSky += dt;
+    // the travel
+    let lookA: ViewId = view, lookB: ViewId = view, lookK = 0;
+    if (trip) {
+      trip.t += dt;
+      const k = Math.min(1, trip.t / trip.tr.duration);
+      pose = trip.tr.at(k);
+      lookA = trip.from;
+      lookB = trip.to;
+      lookK = smoother(k);
+      if (k >= 1) arrive(trip.to);
+    } else if (view !== 'bench') pose = poseFor(view, aspect());
+    // the lean, eased; none under reduced motion, none in the bench's view
+    const ease = 1 - Math.exp(-3.5 * Math.min(0.1, dt));
+    const on = !reducedMotion && view !== 'bench' && !trip;
+    lean.x += ((on ? lean.gx : 0) - lean.x) * ease;
+    lean.y += ((on ? lean.gy : 0) - lean.y) * ease;
+    // the sky and the rooms
+    skyNow = outside ? outside.update(dt, cam) : standInSky(presentation, tSky);
+    const share = (v: ViewId): number => (v === 'bench' ? 0 : 1);
+    const w = share(lookA) + (share(lookB) - share(lookA)) * lookK;
+    H.setShare(w);
+    H.light(skyNow, dt);
+    const amb = H.lights.ambient(skyNow, hemiSky, hemiGround);
+    look.apply(lookA, lookB, lookK, w, amb);
+    // the post chain's room fall-off and its teal shadows belong to the bench alone (off wherever the house shows)
+    const benchOnly = view === 'bench' && !trip;
+    stage.passes.fog = benchOnly && q.get('fog') === '1';
+    stage.passes.shadowTint = benchOnly && q.get('tint') !== '0';
+  }
+
+  function arrive(to: ViewId): void {
+    trip = null;
+    view = to;
+    if (to === 'bench') {
+      pose = null;
+      cam.fov = rigFov;
+      cam.updateProjectionMatrix();
+      rig.cutTo(rig.home());
+      look.restore();
+    } else pose = poseFor(to, aspect());
+    veil.style.display = to === 'bench' ? 'none' : 'block';
+    for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset['view'] === to));
+    const u = new URL(location.href);
+    u.searchParams.set('view', to);
+    history.replaceState(null, '', u);
+    say();
+  }
+
+  function go(to: ViewId, how: How = reducedMotion ? 'dissolve' : 'travel'): void {
+    if (to === view && !trip) return;
+    // from mid-flight: from whichever end of the flight the camera is nearer
+    const fromId: ViewId = trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
+    const from = here();
+    if (how === 'travel') {
+      const toPose = to === 'bench' ? benchHome() : poseFor(to, aspect());
+      trip = { tr: travel(from, fromId, toPose, to), t: 0, from: fromId, to };
+      // while travelling the pointer touches nothing
+      veil.style.display = 'block';
+      return;
+    }
+    if (how === 'dissolve') {
+      // the picture now, held over the stage, fading as the new view shows under it
+      const g = fade.getContext('2d');
+      if (g) {
+        fade.width = canvas.width;
+        fade.height = canvas.height;
+        g.drawImage(canvas, 0, 0);
+        fade.style.transition = 'none';
+        fade.style.opacity = '1';
+        requestAnimationFrame(() => {
+          fade.style.transition = 'opacity 0.6s ease';
+          fade.style.opacity = '0';
+        });
+      }
+    }
+    arrive(to);
+  }
+
+  // ---- input: keys 1 to 5, the buttons, the pointer's lean; the bench's keys held back outside its view
+  const BENCH_KEYS = new Set(['Tab', 'Enter', ' ', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', 'u', 'U']);
+  addEventListener(
+    'keydown',
+    (e) => {
+      const i = Number(e.key);
+      if (Number.isInteger(i) && i >= 1 && i <= VIEWS.length && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        go(VIEWS[i - 1]!);
+        return;
+      }
+      if ((view !== 'bench' || trip) && BENCH_KEYS.has(e.key)) e.preventDefault();
+    },
+    { capture: true },
+  );
+  for (const b of nav.querySelectorAll('button')) b.addEventListener('click', () => isView(b.dataset['view'] ?? null) && go(b.dataset['view'] as ViewId));
+  addEventListener('pointermove', (e) => {
+    lean.gx = Math.max(-1, Math.min(1, (e.clientX / Math.max(1, innerWidth)) * 2 - 1));
+    lean.gy = Math.max(-1, Math.min(1, (e.clientY / Math.max(1, innerHeight)) * 2 - 1));
+  });
+  veil.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
+
+  // ---- frame times (rAF intervals; with ?gpusync=1 and an unthrottled browser they are the frame's cost)
+  const times: number[] = [];
+  let last = performance.now();
+  const tick = (now: number): void => {
+    times.push(now - last);
+    if (times.length > 2000) times.splice(0, times.length - 2000);
+    last = now;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+
+  function say(): void {
+    if (!hudOn) return;
+    const s = stage.stats();
+    const recent = times.slice(-120).sort((a, b) => a - b);
+    const med = recent[Math.floor(recent.length / 2)] ?? 0;
+    hud.textContent =
+      `${view}${trip ? ` → ${trip.to}` : ''} · ${presentation.hour.toFixed(2)}h ${presentation.weather} · dark ${skyNow.dark.toFixed(2)}\n` +
+      `sky: ${found.sky} · things: ${found.things}${found.missing.length && found.things === 'mixed' ? ` (${found.missing.length} stand-ins)` : ''}\n` +
+      `${s.scene.calls} draws · ${(s.scene.triangles / 1e6).toFixed(2)} M tris · ${med.toFixed(1)} ms/frame · house ${Math.round(tBuild)} ms\n` +
+      `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · [ ] hour · W weather`;
+  }
+  setInterval(say, 500);
+
+  // ---- open on a view (?view=, default the room's)
+  const first = isView(q.get('view')) ? (q.get('view') as ViewId) : 'room';
+  rig.cutTo(rig.home());
+  if (first !== 'bench') arrive(first);
+  else arrive('bench');
+  await stage.compileObject(stage.scene);
+
+  const w = window as unknown as { __world: unknown; __ready: boolean };
+  w.__world = {
+    ws,
+    house: H,
+    go: (v: ViewId, how?: How) => go(v, how),
+    view: () => view,
+    travelling: () => trip !== null,
+    presentation: () => ({ ...presentation }),
+    set: (p: Partial<Presentation>) => setPresentation({ ...presentation, ...p }),
+    sky: () => skyNow,
+    found: () => ({ sky: found.sky, things: found.things, missing: [...found.missing] }),
+    stats: () => ({ stage: stage.stats(), house: H.stats, build: Math.round(tBuild) }),
+    frames: (n = 300) => times.slice(-n),
+    camera: () => ({ pos: cam.position.toArray(), fov: cam.fov }),
+  };
+  // a few frames so the first picture is the settled one
+  setTimeout(() => {
+    w.__ready = true;
+  }, 600);
+}

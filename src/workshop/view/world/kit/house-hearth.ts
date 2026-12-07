@@ -94,7 +94,7 @@ function rockColour(g: BufferGeometry, R: Rng, base: HouseColour, shade: number)
  * A face of living rock: boulders jammed together along x from x0 to x1, their fronts on z = face (bulging up to
  * `bulge` into the room), from y0 to y1. Matte stone (the rubber class), its own rock tones.
  */
-export function rockFacePiece(o: { x0: number; x1: number; face: number; y0: number; y1: number; bulge?: number; seed?: number; name?: string }): Piece {
+export function rockFacePiece(o: { x0: number; x1: number; face: number; y0: number; y1: number; bulge?: number; seed?: number; name?: string; gap?: readonly [number, number] }): Piece {
   const R = rng(o.seed ?? 601);
   const b = piece(o.name ?? 'house-rock', { ao: false });
   const g: BufferGeometry[] = [];
@@ -104,12 +104,19 @@ export function rockFacePiece(o: { x0: number; x1: number; face: number; y0: num
   let y = o.y0 - 0.6;
   while (y < o.y1) {
     const rh = R.range(1.3, 2.4) * (y < o.y0 + 3 ? 1.25 : 1);
-    let x = o.x0 - R.range(0.5, 2);
+    let x = o.x0 + R.range(0, 1);
     while (x < o.x1 + 0.5) {
       const rx = R.range(1.4, 2.8), ry = rh * R.range(0.55, 0.75), rz = R.range(1.4, 2.4);
       const geom = boulder(R, rx, ry, rz);
       const into = rz * R.range(0.35, 0.8) - bulge * R.range(0, 1);
-      const m = new Matrix4().makeTranslation(x + rx * 0.8, y + ry, o.face - into).multiply(new Matrix4().makeRotationY(R.spread(0.35))).multiply(new Matrix4().makeRotationZ(R.spread(0.18)));
+      // no boulder crosses the face's ends (the hall's gable on the west)
+      const cx = Math.max(o.x0 + rx * 0.9, x + rx * 0.8);
+      // where something is set into the rock (the hearth), the rock stays behind its face
+      if (o.gap && cx + rx * 0.7 > o.gap[0] && cx - rx * 0.7 < o.gap[1]) {
+        x += rx * R.range(1.2, 1.55);
+        continue;
+      }
+      const m = new Matrix4().makeTranslation(cx, y + ry, o.face - into).multiply(new Matrix4().makeRotationY(R.spread(0.35))).multiply(new Matrix4().makeRotationZ(R.spread(0.18)));
       transform(geom, m);
       g.push(rockColour(geom, R, R.pick(tones), R.range(0.75, 1.05)));
       x += rx * R.range(1.2, 1.55);

@@ -55,8 +55,8 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
   // nominal: the bench's own camera at home, 1440×900 (the page asks the rig)
   bench: P([0, 21, 33], [0, 0.6, 1.2], 20),
   vibe: P([-16.2, LOFT + 5.0, 11.5], [-26, LOFT + 6.4, 20.5], 50, { pos: [-16.8, LOFT + 4.8, 12.5], target: [-26, LOFT + 5.8, 19.8], fov: 74 }),
-  relax: P([32.4, FB + 3.1, 24.5], [62, FB + 1.6, 12.5], 50, { pos: [33, FB + 3.0, 26], target: [60, FB + 1.2, 13.5], fov: 76 }),
-  loft: P([-19.5, LOFT + 2.7, 30.5], [-19.5, LOFT + 17, 46], 56, { pos: [-19.5, LOFT + 2.7, 31], target: [-19.5, LOFT + 18, 45], fov: 80 }),
+  relax: P([31.4, FB + 3.9, 22.2], [62, FB + 1.4, 14.5], 50, { pos: [31.6, FB + 3.8, 23.5], target: [60, FB + 1.2, 15], fov: 76 }),
+  loft: P([-19.5, LOFT + 2.3, 30.8], [-19.5, LOFT + 18, 41], 62, { pos: [-19.5, LOFT + 2.3, 31], target: [-19.5, LOFT + 18, 40], fov: 80 }),
 };
 
 /** How far the pointer leans the camera from its pose (degrees, each way). */
