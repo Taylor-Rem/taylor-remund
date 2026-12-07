@@ -39,6 +39,7 @@ function skyOf(s: SoundSky): SkyState {
 
 function live(main: HTMLElement): void {
   const sound = createWorldSound(scene);
+  (window as unknown as { __sound: typeof sound }).__sound = sound;
   main.append(el('h1', 'The world\'s sound: the house from where one stands'));
 
   // ── the plan ──
@@ -176,10 +177,11 @@ function live(main: HTMLElement): void {
     g.stroke();
     g.setLineDash([]);
     g.fillStyle = '#556';
-    g.font = '20px ui-monospace, monospace';
+    g.font = '28px ui-monospace, monospace';
     g.fillText('loft', px(-24), pz(-1));
     g.fillText('hall', px(4), pz(20));
     g.fillText('bay', px(41), pz(30));
+    g.fillText('N \u2191', px(X1) - 70, pz(Z0) + 34);
     // panes
     for (const p of PANES) {
       g.strokeStyle = '#6fb3e0';
@@ -202,16 +204,16 @@ function live(main: HTMLElement): void {
     // hearth
     g.fillStyle = '#ff9a3a';
     g.beginPath();
-    g.arc(px(HEARTH[0]), pz(HEARTH[2]), 9, 0, Math.PI * 2);
+    g.arc(px(HEARTH[0]), pz(HEARTH[2]), 12, 0, Math.PI * 2);
     g.fill();
     // places
     for (const v of VIEWS) {
       const p = PLACES[v];
       g.fillStyle = v === place ? '#f0b46a' : '#8f9a96';
       g.beginPath();
-      g.arc(px(p.pos[0]), pz(p.pos[2]), 5, 0, Math.PI * 2);
+      g.arc(px(p.pos[0]), pz(p.pos[2]), 7, 0, Math.PI * 2);
       g.fill();
-      g.fillText(v, px(p.pos[0]) + 8, pz(p.pos[2]) - 6);
+      g.fillText(v, px(p.pos[0]) + 10, pz(p.pos[2]) - 8);
     }
     // the listener
     const lx = px(pos[0]), lz = pz(pos[2]);
@@ -220,11 +222,11 @@ function live(main: HTMLElement): void {
     g.fillStyle = '#ffffff';
     g.lineWidth = 3;
     g.beginPath();
-    g.arc(lx, lz, 8, 0, Math.PI * 2);
+    g.arc(lx, lz, 11, 0, Math.PI * 2);
     g.fill();
     g.beginPath();
     g.moveTo(lx, lz);
-    g.lineTo(lx + (facing[0] / fl) * 60, lz + (facing[2] / fl) * 60);
+    g.lineTo(lx + (facing[0] / fl) * 80, lz + (facing[2] / fl) * 80);
     g.stroke();
   };
 

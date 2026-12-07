@@ -10,7 +10,7 @@ import { clamp01, dbToGain } from './dsp.ts';
 
 export const TUNING = {
   /** each source's gain at full strength, dB, on a bed rendered at -20 dBFS RMS or a grain at -3 dBFS peak (render.ts) */
-  db: { glass: -25, wall: -28, wind: -20, breath: -24, crackle: -23, drop: -17, drip: -31, thunder: -25 },
+  db: { glass: -25, wall: -28, wind: -20, breath: -24, crackle: -23, drop: -17, drip: -31, thunder: -27 },
   /** the glass: half as loud at this distance (m) */
   glassHalf: 2.5,
   /** the broad wall: this much of the sphere round the listener in glass is a full wall (the bay is about this) */

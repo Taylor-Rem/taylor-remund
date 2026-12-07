@@ -171,7 +171,7 @@ export class Engine {
 
   /** On or off (with the mute and the tab folded in): the master fades. */
   setAudible(on: boolean, now: number, tau = FADE_TAU): void {
-    this.master.gain.cancelScheduledValues(now);
+    // one more target, never a cancel: each setTarget starts from wherever the last has got to, so nothing jumps
     this.master.gain.setTargetAtTime(on ? 1 : 0, now, tau);
   }
 
