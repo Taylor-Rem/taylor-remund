@@ -15,6 +15,7 @@
 
 import type { Camera, Material, Object3D, WebGLRenderer } from 'three';
 import type { Piece } from '../kit/types.ts';
+import type { Materials, Tier } from '../types.ts';
 
 export const UNIT_M = 0.3;
 export type V3 = readonly [number, number, number];
@@ -79,8 +80,12 @@ export interface PaneSpec {
   centre: V3;
   /** unit vector pointing out of the house */
   normal: V3;
-  /** unit vector along the glass's width (its height is normal × along, upward for a wall's pane) */
+  /** unit vector along the glass's width. For every pane `normal × along` points up the glass: straight up for a
+   *  wall's pane and a round one, up the roof's slope for a skylight, so water runs toward `-(normal × along)` and
+   *  pools at that edge. */
   along: V3;
+  /** The box the opening fills, along `along` and along `normal × along`. The glass itself may be any shape in that
+   *  plane and inside that box (a gable's glazing follows the roof; a round pane is the disc of diameter `width`). */
   width: number;
   height: number;
   /** a skylight lies in the roof: water pools and runs down its slope; a round pane is the Vibe Corner's window */
@@ -103,15 +108,20 @@ export interface Outside {
   /** Added to the scene once by the house. It draws everything beyond the glass: sky, sun, moon, stars, cloud, the
    *  canyon and its lights, the fall beside the building, rain and snow in the air. */
   readonly object: Object3D;
-  /** Resolves when the first picture of the land is up. The page may show before it does. */
+  /** Resolves when the first picture of the land is up. The page may show before it does and never waits on it.
+   *  It always settles: it resolves on `dispose`, and if the land cannot be made it resolves with the sky alone
+   *  (and says so on the console), so nothing that awaits it can hang. */
   readonly ready: Promise<void>;
   /** What to show. May be called every frame (a slider being dragged). */
   set(p: Presentation): void;
-  /** Once a frame, after `set`. Returns the state the house lights itself from this frame. */
+  /** Once a frame, after `set`. Returns the state the house lights itself from this frame. `dt` is wall time in
+   *  seconds (capped by the caller); the camera may hang from a rig, so its place is read in world space. */
   update(dt: number, camera: Camera): SkyState;
   /** The material for one pane, seen from indoors: clear when dry; drops and running water in rain; mist at the
    *  edges in the cold; by night a faint reflection of the lit room. One material a pane, made once. */
   glass(pane: PaneSpec): Material;
+  /** Frees everything it made (targets, textures, materials, the worker, listeners). After it, `set`, `update` and
+   *  `glass` do nothing and make nothing. */
   dispose(): void;
 }
 
@@ -174,3 +184,22 @@ export interface Thing {
 
 /** Implemented in view/world/things/index.ts as `thing`. */
 export type ThingOf = (id: ThingId) => Thing;
+
+/**
+ * The materials a thing's piece is realised with. The things name classes the bench's materials do not have (cloth,
+ * leather, clay, leaf, a lamp's shade, clear glass, lacquer, a glow), so a thing is never realised with the bench's
+ * materials alone:
+ *
+ *   const mats = thingMaterials(benchMaterials, { tier });   // once for a scene, shared by every thing in it
+ *   realize(thing('sofa').build(3), mats);
+ *
+ * Every class the bench has is handed on to `base`, so a thing's steel, brass and wood are the bench's very own.
+ * `setLit` says how far the lamps are on (0 off, 1 on): shades, globes and flames glow by it. The house drives it
+ * (from `SkyState.dark`, eased) and puts the real light at each thing's `glow`, so the two never disagree.
+ */
+export interface ThingMaterials extends Materials {
+  setLit(level: number): void;
+}
+
+/** Implemented in view/world/things/index.ts as `thingMaterials`. */
+export type ThingMaterialsOf = (base: Materials, opts: { tier: Tier }) => ThingMaterials;
