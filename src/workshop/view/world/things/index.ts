@@ -26,10 +26,10 @@ import { firewood, fireTools } from './hearth.ts';
 /** His words, with their date and where they are recorded. */
 const NAMED_1119 = 'Taylor, 2026-11-19 (REWRITE.md § G, the direction, part 3): named as his: "a piano, a bass guitar, a pickleball and paddle, golf clubs, skis, a 2019 Mazda3 hatchback and boxing gloves"';
 const NAMED_1125 = 'Taylor, 2026-11-25 (REWRITE.md § G, the direction, part 3): "books and camera gear are confirmed hobbies. I forgot to mention them initially"';
-const BOOKS = `${NAMED_1125}; and 2026-11-30 (part 6): "I love Bernard Cornwell. The Sharpe series, the Saxxon Chronicles, I have read almost all of it" (no title, series name or cover is drawn)`;
+const BOOKS = `${NAMED_1125}; and 2026-11-30 (REWRITE.md § G, part 6): "I love Bernard Cornwell. The Sharpe series, the Saxxon Chronicles, I have read almost all of it" (no title, series name or cover is drawn)`;
 const MUG = 'Taylor, 2026-11-30 (REWRITE.md § G, the direction, part 6): "the mug can stay. I love coffee and hot chocolate"';
-const PERHAPS = (what: string): string =>
-  `Taylor, 2026-11-30 (REWRITE.md § G, the direction, part 6), for the Relaxation Area, with "perhaps": "This could contain a hammock, rocking chair, comfortable sofa or even a little bed. Perhaps there are some books, a game controller, a television, a laptop, a blanket or other personal belongings." (${what})`;
+const PERHAPS = (id: ThingId): string =>
+  `Taylor, 2026-11-30 (REWRITE.md § G, the direction, part 6), for the Relaxation Area, with "perhaps": "This could contain a hammock, rocking chair, comfortable sofa or even a little bed. Perhaps there are some books, a game controller, a television, a laptop, a blanket or other personal belongings." (this thing: ${id})`;
 
 const metres = (p: readonly [number, number, number]): V3 => [m(p[0]), m(p[1]), m(p[2])];
 const glowOf = (at: V3, token: Parameters<typeof thingLinear>[0], reach: number): { at: V3; colour: Rgb; reach: number } => ({ at, colour: thingLinear(token), reach });
@@ -51,14 +51,14 @@ const TABLE: Record<ThingId, Entry> = {
   books: { size: [3.139, 0.744, 0.511], build: books, source: BOOKS },
   camera: { size: [0.742, 0.301, 0.485], build: camera, source: NAMED_1125 },
   mug: { size: [0.428, 0.313, 0.296], build: mug, source: MUG },
-  hammock: { size: [10.140, 4.015, 3.400], build: hammock, source: PERHAPS('a hammock') },
-  rockingChair: { size: [2.033, 3.687, 2.882], build: rockingChair, source: PERHAPS('a rocking chair') },
-  sofa: { size: [7.054, 2.800, 3.067], build: sofa, source: PERHAPS('a comfortable sofa') },
-  daybed: { size: [6.607, 3.253, 3.113], build: daybed, source: PERHAPS('a little bed') },
-  blanket: { size: [1.990, 0.280, 1.504], build: blanket, source: PERHAPS('a blanket') },
-  gameController: { size: [0.599, 0.211, 0.318], build: gameController, source: PERHAPS('a game controller') },
-  television: { size: [4.100, 2.642, 1.275], build: television, source: PERHAPS('a television') },
-  laptop: { size: [1.067, 0.725, 0.991], build: laptop, source: PERHAPS('a laptop') },
+  hammock: { size: [10.140, 4.015, 3.400], build: hammock, source: PERHAPS('hammock') },
+  rockingChair: { size: [2.033, 3.687, 2.882], build: rockingChair, source: PERHAPS('rockingChair') },
+  sofa: { size: [7.054, 2.800, 3.067], build: sofa, source: PERHAPS('sofa') },
+  daybed: { size: [6.607, 3.253, 3.113], build: daybed, source: PERHAPS('daybed') },
+  blanket: { size: [1.990, 0.280, 1.504], build: blanket, source: PERHAPS('blanket') },
+  gameController: { size: [0.599, 0.211, 0.318], build: gameController, source: PERHAPS('gameController') },
+  television: { size: [4.100, 2.642, 1.275], build: television, source: PERHAPS('television') },
+  laptop: { size: [1.067, 0.725, 0.991], build: laptop, source: PERHAPS('laptop') },
   armchair: { size: [2.867, 3.053, 2.988], build: armchair },
   rug: { size: [8.466, 0.203, 5.340], build: rug },
   sideTable: { size: [1.667, 1.873, 1.667], build: sideTable },
@@ -74,7 +74,7 @@ const TABLE: Record<ThingId, Entry> = {
   firewood: { size: [2.053, 1.422, 1.390], build: firewood },
   fireTools: { size: [0.862, 2.783, 0.862], build: fireTools },
   cushion: { size: [1.440, 0.438, 1.440], build: looseCushion },
-  tripod: { size: [2.257, 4.973, 1.835], build: tripod, source: `${NAMED_1125} (the tripod goes with his camera gear; nothing is known of it beyond that)` },
+  tripod: { size: [2.257, 4.973, 1.835], build: tripod, source: `${NAMED_1125} (tripod: part of his camera gear; REWRITE.md § G says nothing more of it)` },
 };
 
 const made = new Map<ThingId, Thing>();
