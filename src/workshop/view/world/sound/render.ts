@@ -4,8 +4,13 @@
  * seeded: the same id and variant are the same samples in the browser and in Node.
  *
  * Every bed leaves here at the same RMS (`BED_RMS_DB`) and every grain at the same peak (`GRAIN_PEAK_DB`), so the mix's
- * levels (tuning.ts) are the only place a level is chosen. Nothing here is brighter than about 7 kHz: rain must be a
- * wash, never a hiss.
+ * levels (levels.ts `TUNING`) are the only place a level is chosen.
+ *
+ * Where each sound's weight lies, so that it is heard on a laptop's speakers (which play almost nothing under 200 Hz)
+ * and nothing hisses: rain behind glass between about 400 Hz and 3 kHz; the wind a band the live graph slides between
+ * 200 and 800 Hz with the gusts, a little low breath under it; the fire a soft mid breath (300 Hz to 1.5 kHz) over a
+ * low rumble, and its crackle; thunder a body between 150 and 600 Hz, rough in its first second, over a deep roll.
+ * Nothing is brighter than about 6 kHz.
  */
 import { biquad, brown, dbToGain, finish, noise, pink, removeMean, rmsOf, scale, seamless, seedOf, seeded, wobble, type Buf } from './dsp.ts';
 
@@ -21,7 +26,7 @@ export const GRAIN_IDS = ['crackle', 'drop', 'drip', 'thunder'] as const;
 export type GrainId = (typeof GRAIN_IDS)[number];
 
 /** How many seeded variants of each grain. */
-export const VARIANTS: Readonly<Record<GrainId, number>> = { crackle: 12, drop: 10, drip: 8, thunder: 4 };
+export const VARIANTS: Readonly<Record<GrainId, number>> = { crackle: 12, drop: 12, drip: 3, thunder: 4 };
 
 /** Each bed's length in seconds (before its seam is folded in): long, and no two alike. */
 export const BED_SECONDS: Readonly<Record<BedId, number>> = { glass: 11.3, wallL: 12.7, wallR: 13.3, wind: 13.9, breath: 10.7 };
@@ -35,6 +40,15 @@ const toPeak = (b: Buf, db: number): Buf => {
   let p = 0;
   for (let i = 0; i < b.length; i++) p = Math.max(p, Math.abs(b[i]!));
   return p > 0 ? scale(b, dbToGain(db) / p) : b;
+};
+/** A band, steeply: two high-passes and two low-passes (24 dB an octave each side). */
+const band = (b: Buf, sr: number, lo: number, hi: number): Buf => {
+  if (lo > 0) {
+    biquad(b, sr, 'highpass', lo);
+    biquad(b, sr, 'highpass', lo);
+  }
+  biquad(b, sr, 'lowpass', hi);
+  return biquad(b, sr, 'lowpass', hi);
 };
 
 /** Tiny ticks scattered at `perSecond`, each a decaying noise blip, amplitudes mostly small: the texture of drops in a wash. */
@@ -62,62 +76,50 @@ export function renderBed(id: BedId, sr: number): Buf {
   let b: Buf;
   switch (id) {
     case 'glass': {
-      // the wash on the nearest glass: pink noise in the middle of the band, and drops too small to tell apart
-      b = pink(n, rnd);
-      biquad(b, sr, 'highpass', 450);
-      biquad(b, sr, 'lowpass', 4200);
-      const t = ticks(n, sr, rnd, 260, 0.0009);
-      biquad(t, sr, 'bandpass', 2600, 0.7);
-      toRms(t, -33);
+      // the wash on the nearest glass: a soft mid patter, the glass having taken its top off
+      b = band(pink(n, rnd), sr, 400, 3000);
+      const t = ticks(n, sr, rnd, 220, 0.0012);
+      band(t, sr, 500, 2600);
+      toRms(t, -32);
       toRms(b, -24);
       const w = wobble(rnd, 0.04, 0.21);
       for (let i = 0; i < n; i++) b[i] = (b[i]! + t[i]!) * (1 + 0.12 * w(i / sr));
-      biquad(b, sr, 'lowpass', 5200);
       break;
     }
     case 'wallL':
     case 'wallR': {
-      // the broad wall: darker and wider than the wash, two decorrelated sides, breathing slowly
-      b = pink(n, rnd);
-      biquad(b, sr, 'highpass', 110);
-      biquad(b, sr, 'lowpass', 2300);
-      biquad(b, sr, 'lowpass', 3400);
-      const t = ticks(n, sr, rnd, 90, 0.0015);
-      biquad(t, sr, 'lowpass', 2600);
-      toRms(t, -37);
+      // the broad wall: darker than the wash, two decorrelated sides, breathing slowly
+      b = band(pink(n, rnd), sr, 300, 1900);
+      const t = ticks(n, sr, rnd, 90, 0.0018);
+      band(t, sr, 300, 2000);
+      toRms(t, -36);
       toRms(b, -24);
       const w = wobble(rnd, 0.03, 0.13);
       for (let i = 0; i < n; i++) b[i] = (b[i]! + t[i]!) * (1 + 0.16 * w(i / sr));
       break;
     }
     case 'wind': {
-      // wind through the house: low, round; the gusts are made live (index), not here, so its level follows `wind`
-      b = brown(n, rnd);
-      biquad(b, sr, 'highpass', 55);
-      biquad(b, sr, 'lowpass', 650);
-      // a faint moan, its pitch wandering
-      const m = pink(n, rnd);
-      const mw = wobble(rnd, 0.02, 0.09, 3);
-      biquad(m, sr, 'bandpass', (t) => 430 + 170 * mw(t), 5);
-      toRms(m, -36);
+      // the stuff of wind: broad noise for the live graph to make a moving band of, and a low breath under it
+      b = band(pink(n, rnd), sr, 120, 1600);
+      const low = brown(n, rnd);
+      band(low, sr, 45, 200);
+      toRms(low, -32);
       toRms(b, -24);
-      for (let i = 0; i < n; i++) b[i]! += m[i]!;
+      for (let i = 0; i < n; i++) b[i]! += low[i]!;
       break;
     }
     case 'breath': {
-      // the fire's low breath: a rumble that flutters, with a little flame-hiss well under it
-      b = brown(n, rnd);
-      biquad(b, sr, 'highpass', 45);
-      biquad(b, sr, 'lowpass', 300);
-      const h = pink(n, rnd);
-      biquad(h, sr, 'bandpass', 750, 0.8);
-      toRms(h, -40);
+      // the fire's breath: a soft mid wavering (the draw of the flames) over a quiet low rumble
+      b = band(pink(n, rnd), sr, 300, 1500);
+      const rumble = brown(n, rnd);
+      band(rumble, sr, 45, 260);
+      toRms(rumble, -32);
       toRms(b, -24);
       const fast = wobble(rnd, 1.8, 6.5, 5);
-      const slow = wobble(rnd, 0.15, 0.55, 3);
+      const slow = wobble(rnd, 0.25, 1.2, 4);
       for (let i = 0; i < n; i++) {
         const t = i / sr;
-        b[i] = (b[i]! + h[i]!) * (1 + 0.3 * fast(t)) * (1 + 0.18 * slow(t));
+        b[i] = b[i]! * (1 + 0.22 * fast(t)) * (1 + 0.35 * slow(t)) + rumble[i]! * (1 + 0.15 * slow(t));
       }
       break;
     }
@@ -136,21 +138,26 @@ function ping(out: Buf, sr: number, at: number, f: number, amp: number, tau: num
   for (let i = at; i < out.length; i++) {
     const t = (i - at) / sr;
     ph += (2 * Math.PI * f * Math.pow(glide, Math.min(1, t / glideTime))) / sr;
-    out[i]! += Math.sin(ph) * env * (i - at < att ? (i - at) / att : 1);
-    env *= k;
+    const a = i - at < att ? 0.5 - 0.5 * Math.cos((Math.PI * (i - at)) / att) : 1;
+    out[i]! += Math.sin(ph) * env * a;
+    if (i - at >= att) env *= k;
     if (env < amp * 1e-4) break;
   }
 }
 
-/** A decaying noise snap added into `out` from sample `at`, band-limited round `f`. */
-function snap(out: Buf, sr: number, rnd: () => number, at: number, amp: number, tau: number, f: number, q: number): void {
-  const len = Math.round(tau * 7 * sr);
+/** A decaying noise burst added into `out` from sample `at`, band-limited round `f`, with a raised-cosine attack. */
+function snap(out: Buf, sr: number, rnd: () => number, at: number, amp: number, tau: number, f: number, q: number, attack = 0): void {
+  const att = Math.round(attack * sr);
+  const len = att + Math.round(tau * 7 * sr);
   const s = noise(len, rnd);
   const k = Math.exp(-1 / (tau * sr));
   let env = amp;
   for (let i = 0; i < len; i++) {
-    s[i]! *= env;
-    env *= k;
+    if (i < att) s[i]! *= amp * (0.5 - 0.5 * Math.cos((Math.PI * i) / att));
+    else {
+      s[i]! *= env;
+      env *= k;
+    }
   }
   biquad(s, sr, 'bandpass', f, q);
   for (let i = 0; i < len && at + i < out.length; i++) out[at + i]! += s[i]! * 3;
@@ -167,55 +174,61 @@ export function renderGrain(id: GrainId, v: number, sr: number): Buf {
       const snaps = 1 + Math.floor(rnd() * 4);
       let at = Math.round(0.002 * sr);
       for (let s = 0; s < snaps; s++) {
-        snap(b, sr, rnd, at, s === 0 ? 1 : 0.3 + 0.6 * rnd(), 0.0006 + 0.0018 * rnd(), 1300 + 3000 * rnd(), 0.9);
+        snap(b, sr, rnd, at, s === 0 ? 1 : 0.3 + 0.6 * rnd(), 0.0006 + 0.0018 * rnd(), 1400 + 2600 * rnd(), 0.9);
         at += Math.round((0.003 + 0.012 * rnd()) * sr);
       }
-      if (rnd() < 0.5) ping(b, sr, Math.round(0.002 * sr), 120 + 140 * rnd(), 0.35, 0.007 + 0.006 * rnd());
-      biquad(b, sr, 'lowpass', 6000);
+      if (rnd() < 0.5) ping(b, sr, Math.round(0.002 * sr), 220 + 220 * rnd(), 0.35, 0.007 + 0.006 * rnd());
+      biquad(b, sr, 'lowpass', 5500);
       finish(b, sr, 0.0005, 0.01);
       break;
     }
     case 'drop': {
-      // a drop on the glass overhead: a soft tap with a short glassy ring
-      b = new Float32Array(Math.round(0.07 * sr));
+      // a drop on the roof's glass from underneath: a dull knock with a soft attack, no ring, no top
+      b = new Float32Array(Math.round(0.09 * sr));
       const at = Math.round(0.001 * sr);
-      snap(b, sr, rnd, at, 0.8, 0.001 + 0.0008 * rnd(), 2000 + 1600 * rnd(), 1.1);
-      ping(b, sr, at, 2700 + 1700 * rnd(), 0.22, 0.004 + 0.004 * rnd());
-      ping(b, sr, at, 420 + 300 * rnd(), 0.4, 0.004 + 0.002 * rnd());
-      biquad(b, sr, 'lowpass', 6500);
-      finish(b, sr, 0.0005, 0.008);
+      const attack = 0.002 + 0.003 * rnd();
+      snap(b, sr, rnd, at, 0.7, 0.004 + 0.006 * rnd(), 500 + 1300 * rnd(), 1, attack);
+      ping(b, sr, at, 340 + 420 * rnd(), 0.5, 0.008 + 0.008 * rnd(), 0.96, 0.03, attack);
+      band(b, sr, 0, 3200);
+      finish(b, sr, 0.0005, 0.01);
       break;
     }
     case 'drip': {
-      // a drip into water on a sill: the bubble's rising "plip"
-      b = new Float32Array(Math.round(0.16 * sr));
-      const at = Math.round(0.002 * sr);
-      ping(b, sr, at, 620 + 620 * rnd(), 1, 0.016 + 0.018 * rnd(), 1.45 + 0.35 * rnd(), 0.02 + 0.02 * rnd(), 0.001);
-      snap(b, sr, rnd, at, 0.25, 0.0008, 2400, 1);
-      biquad(b, sr, 'lowpass', 5000);
-      finish(b, sr, 0.001, 0.02);
+      // a drop from an eave landing on wood or stone: a small dull tap, falling a little
+      b = new Float32Array(Math.round(0.12 * sr));
+      const at = Math.round(0.001 * sr);
+      ping(b, sr, at, 220 + 460 * rnd(), 1, 0.012 + 0.012 * rnd(), 0.88 + 0.1 * rnd(), 0.04, 0.0015);
+      snap(b, sr, rnd, at, 0.3, 0.002, 500 + 300 * rnd(), 1.2, 0.001);
+      band(b, sr, 0, 2400);
+      finish(b, sr, 0.001, 0.015);
       break;
     }
     case 'thunder': {
-      // a long low roll: several rumbles that swell and fade, never a crack (its attack is slow and its top is cut)
+      // thunder some way off: a body between 150 and 600 Hz, rough in its first second, fading into a deep roll; its
+      // attack is slow and its top cut, so it is never a crack
       const seconds = 8.5 + rnd() * 1.5;
       const n = Math.round(seconds * sr);
       const deep = brown(n, rnd);
-      biquad(deep, sr, 'lowpass', 140);
-      biquad(deep, sr, 'lowpass', 160);
-      const roll = brown(n, rnd);
-      biquad(roll, sr, 'lowpass', 420);
-      biquad(roll, sr, 'highpass', 70);
-      toRms(deep, -20);
-      toRms(roll, -26);
+      band(deep, sr, 30, 150);
+      const body = brown(n, rnd);
+      for (let i = 0; i < n; i++) body[i]! += (rnd() * 2 - 1) * 0.004; // some air in it
+      band(body, sr, 150, 600);
+      const rough = pink(n, rnd);
+      band(rough, sr, 180, 900);
+      toRms(deep, -24);
+      toRms(body, -22);
+      toRms(rough, -24);
       const humps: { at: number; rise: number; tau: number; a: number }[] = [];
       const count = 3 + Math.floor(rnd() * 3);
       let at = 0.15 + 0.3 * rnd();
+      const first = at;
       for (let h = 0; h < count; h++) {
         humps.push({ at, rise: 0.35 + 0.55 * rnd(), tau: 0.7 + 1.6 * rnd(), a: (h === 0 ? 0.8 : 0.45 + 0.55 * rnd()) * Math.pow(0.85, h) });
         at += 0.6 + 1.4 * rnd();
       }
       const grumble = wobble(rnd, 1.5, 5, 4);
+      // the roughness: a fast seeded flutter of the rough band, over the first second or so, then gone
+      const flutter = wobble(rnd, 9, 23, 6);
       b = new Float32Array(n);
       for (let i = 0; i < n; i++) {
         const t = i / sr;
@@ -225,7 +238,12 @@ export function renderGrain(id: GrainId, v: number, sr: number): Buf {
           if (u < 0) continue;
           env += h.a * (u < h.rise ? 0.5 - 0.5 * Math.cos((Math.PI * u) / h.rise) : Math.exp(-(u - h.rise) / h.tau));
         }
-        b[i] = (deep[i]! + roll[i]! * (0.7 + 0.3 * grumble(t))) * env;
+        const u = t - first;
+        const roughEnv = u < 0 ? 0 : u < 1.1 ? 1 : Math.exp(-(u - 1.1) / 0.4);
+        const fl = Math.max(0, 0.5 + 0.9 * flutter(t));
+        // the body leads and the deep roll grows as it goes on, so it ends further away than it began
+        const deepness = Math.min(1, 0.35 + t / 5);
+        b[i] = (body[i]! * (0.75 + 0.25 * grumble(t)) + deep[i]! * deepness + rough[i]! * roughEnv * fl) * env;
       }
       finish(b, sr, 0.25, 1.2);
       break;

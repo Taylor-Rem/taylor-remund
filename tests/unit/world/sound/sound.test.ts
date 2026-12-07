@@ -13,7 +13,7 @@ import { BED_IDS, BED_RMS_DB, GRAIN_IDS, GRAIN_PEAK_DB, VARIANTS, renderBed, ren
 import { Crackle, Stream, THUNDER, Thunder } from '../../../../src/workshop/view/world/sound/schedule.ts';
 import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/world-sound/house.ts';
 import { MEASURED, WEATHER_SKY, strikeFlash } from '../../../../src/dev-pages/world-sound/presets.ts';
-import { mixdown } from './mixdown.ts';
+import { loudness2, loudnessBand, loudnessSmall, mixdown } from './mixdown.ts';
 
 const SR = 48000;
 const scene = { panes: PANES, hearth: HEARTH };
@@ -35,21 +35,17 @@ function above(b: Buf, sr: number, hz: number): number {
   return all > 0 ? (100 * hi) / all : 0;
 }
 
-/** The frequency under which half the energy lies (Hz). */
-function median(b: Buf, sr: number): number {
-  const size = 1 << 15;
-  const bins = new Float64Array(size / 2);
-  for (let s = 0; s < b.length; s += size) {
-    const mag = spectrum(b, sr, { from: s / sr, seconds: Math.min(size, b.length - s) / sr, size });
-    for (let i = 1; i < mag.length; i++) bins[i]! += mag[i]! ** 2;
-  }
-  const all = bins.reduce((a, v) => a + v, 0);
-  let acc = 0;
-  for (let i = 1; i < bins.length; i++) {
-    acc += bins[i]!;
-    if (acc >= all / 2) return (i * sr) / size;
-  }
-  return sr / 2;
+/** The share of a buffer's energy between `lo` and `hi` Hz (%). */
+function share(b: Buf, sr: number, lo: number, hi: number): number {
+  return Math.max(0, above(b, sr, lo) - above(b, sr, hi));
+}
+
+/** The strongest frequency of a short piece (Hz). */
+function dominant(b: Buf, sr: number): number {
+  const mag = spectrum(b, sr, { size: 1 << 14 });
+  let k = 1;
+  for (let i = 1; i < mag.length; i++) if (mag[i]! > mag[k]!) k = i;
+  return (k * sr) / (1 << 14);
 }
 
 const rms = (b: Buf): number => Math.sqrt(b.reduce((a, v) => a + v * v, 0) / b.length);
@@ -92,19 +88,37 @@ describe('the grains: safe edges, no DC, each as designed', () => {
       }
     });
   }
-  test('thunder is a long low roll, never a crack: slow to start, low, and long', () => {
+  test('thunder some way off: slow to start, its body between 150 and 600 Hz (heard on a laptop), nothing bright, long', () => {
     for (let v = 0; v < VARIANTS.thunder; v++) {
       const b = renderGrain('thunder', v, SR);
       const p = peakOf(b);
       expect(peakOf(b.slice(0, Math.round(0.1 * SR))) / p, `thunder#${v}: its first 100 ms`).toBeLessThan(0.15);
-      expect(median(b, SR), `thunder#${v}: median frequency`).toBeLessThan(250);
+      expect(share(b, SR, 150, 600), `thunder#${v}: its body`).toBeGreaterThan(40);
+      expect(share(b, SR, 2000, SR / 2), `thunder#${v}: above 2 kHz`).toBeLessThan(1);
       expect(lengthOf(b, SR), `thunder#${v}: heard for`).toBeGreaterThan(6);
     }
   });
-  test('a crackle and a drop are short; a drip is a rising chirp under a fifth of a second', () => {
+  test('a drop from underneath the roof\'s glass is a dull knock: a soft attack, its energy between 300 Hz and 3 kHz, little above 5 kHz', () => {
+    for (let v = 0; v < VARIANTS.drop; v++) {
+      const b = renderGrain('drop', v, SR);
+      expect(lengthOf(b, SR)).toBeLessThan(0.09);
+      let at = 0;
+      for (let i = 0; i < b.length; i++) if (Math.abs(b[i]!) > Math.abs(b[at]!)) at = i;
+      expect(at / SR, `drop#${v}: its peak comes after a soft attack`).toBeGreaterThan(0.0015);
+      expect(share(b, SR, 300, 3000), `drop#${v}: 300 Hz to 3 kHz`).toBeGreaterThan(70);
+      expect(share(b, SR, 5000, SR / 2), `drop#${v}: above 5 kHz`).toBeLessThan(1);
+    }
+  });
+  test('a crackle is short; a drip is a small dull tap between 200 and 700 Hz, falling a little or not at all', () => {
     for (let v = 0; v < VARIANTS.crackle; v++) expect(lengthOf(renderGrain('crackle', v, SR), SR)).toBeLessThan(0.1);
-    for (let v = 0; v < VARIANTS.drop; v++) expect(lengthOf(renderGrain('drop', v, SR), SR)).toBeLessThan(0.08);
-    for (let v = 0; v < VARIANTS.drip; v++) expect(lengthOf(renderGrain('drip', v, SR), SR)).toBeLessThan(0.2);
+    for (let v = 0; v < VARIANTS.drip; v++) {
+      const b = renderGrain('drip', v, SR);
+      expect(lengthOf(b, SR)).toBeLessThan(0.12);
+      expect(share(b, SR, 150, 800), `drip#${v}`).toBeGreaterThan(70);
+      const early = dominant(b.slice(0, Math.round(0.012 * SR)), SR);
+      const late = dominant(b.slice(Math.round(0.012 * SR), Math.round(0.04 * SR)), SR);
+      expect(late, `drip#${v}: never rises`).toBeLessThanOrEqual(early * 1.03);
+    }
   });
   test('seeded: the same id and variant are the same samples; variants differ', () => {
     expect(renderGrain('crackle', 3, SR)).toEqual(renderGrain('crackle', 3, SR));
@@ -172,17 +186,19 @@ describe('each source\'s level from the sky', () => {
     expect(at({ dark: 0 }).breath).toBeGreaterThan(0); // the fire burns whatever the hour
   });
   test('drips are the after-rain: wet glass and the rain stopped', () => {
-    expect(targets({ ...night, wet: 0.8 }, relax).rate.drip).toBeGreaterThan(1);
+    expect(targets({ ...night, wet: 0.8 }, relax).rate.drip).toBeGreaterThan(0.5); // rare
     expect(targets({ ...night, wet: 0.8, rain: 0.8 }, relax).rate.drip).toBeLessThan(0.15); // lost in the rain anyway
     expect(targets({ ...night, wet: 1, rain: 1 }, relax).rate.drip).toBe(0);
     expect(targets({ ...night, wet: 0 }, relax).rate.drip).toBe(0);
   });
-  test('snow hushes everything: quieter and darker', () => {
+  test('snow hushes the outside: quieter and darker; the fire, in the room, stays as it is', () => {
     const clear = targets({ ...night, wind: 0.4 }, relax);
     const snow = targets({ ...night, wind: 0.4, snow: 1 }, relax);
     expect(snow.wind).toBeLessThan(clear.wind / 2);
     expect(snow.hushHz).toBeLessThan(3000);
     expect(clear.hushHz).toBeGreaterThanOrEqual(8000);
+    expect(snow.breath).toBe(clear.breath);
+    expect(snow.crackle).toBe(clear.crackle);
   });
   test('every level eased over dt: sixty frames of a sixtieth come to the same place as one second, and thirty of a thirtieth', () => {
     let a = 0, b = 0;
@@ -272,10 +288,6 @@ describe('thunder: one strike, one roll, three to eight seconds after', () => {
 
 describe('six states, mixed and measured (the plan\'s lines)', () => {
   const rendered = renderAll(SR);
-  const both = (L: Buf, R: Buf): number => {
-    const a = loudnessOf(L, SR), b = loudnessOf(R, SR);
-    return 10 * Math.log10(10 ** (a / 10) + 10 ** (b / 10));
-  };
   const results = new Map<string, number>();
   for (const m of MEASURED) {
     test(m.id, () => {
@@ -283,8 +295,10 @@ describe('six states, mixed and measured (the plan\'s lines)', () => {
       const sky = { ...WEATHER_SKY[m.weather], dark: m.dark, flash: 0 };
       const mix = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, m.strike ? (t) => strikeFlash(t - 0.5) : () => 0);
       const peak = gainToDb(Math.max(peakOf(mix.L), peakOf(mix.R)));
-      const loud = both(mix.L, mix.R);
+      const loud = loudness2(mix.L, mix.R, SR);
       results.set(m.id, loud);
+      // a laptop plays almost nothing under 200 Hz: what it can play is within 4 dB of the whole
+      expect(loud - loudnessSmall(mix.L, mix.R, SR), 'full band less high-passed (dB)').toBeLessThanOrEqual(4);
       expect(peak, 'peak dBFS').toBeLessThan(-12);
       expect(loud, 'loudness (loudest 100 ms)').toBeLessThanOrEqual(REF_LOUDNESS - 6);
       expect(Math.abs(dcOf(mix.L)) + Math.abs(dcOf(mix.R))).toBeLessThan(1e-3);
@@ -293,6 +307,22 @@ describe('six states, mixed and measured (the plan\'s lines)', () => {
       if (m.weather === 'clear') expect(loud, 'a clear night is nearly silent').toBeLessThan(-58);
     });
   }
+  test('by the hearth in a night storm the fire is the nearest thing: its crackle 6 dB or more above the rain between 1.5 and 5 kHz', () => {
+    const m = MEASURED.find((x) => x.id === 'storm-night-relax')!;
+    const p = PLACES[m.place];
+    const sky = { ...WEATHER_SKY[m.weather], dark: m.dark, flash: 0 };
+    const crackle = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['crackle'] });
+    const rain = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['glass', 'wall', 'drop'] });
+    expect(loudnessBand(crackle.L, crackle.R, SR, 1500, 5000) - loudnessBand(rain.L, rain.R, SR, 1500, 5000)).toBeGreaterThanOrEqual(6);
+  });
+  test('under the skylight in rain the glass\'s wash carries the loudness, the drops on it quieter', () => {
+    const m = MEASURED.find((x) => x.id === 'rain-night-loft')!;
+    const p = PLACES[m.place];
+    const sky = { ...WEATHER_SKY[m.weather], dark: m.dark, flash: 0 };
+    const wash = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['glass'] });
+    const drops = mixdown(rendered, SR, scene, sky, p.pos, facingOf(p), 10, () => 0, { solo: ['drop'] });
+    expect(loudness2(wash.L, wash.R, SR)).toBeGreaterThan(loudness2(drops.L, drops.R, SR));
+  });
   test('the storm by the hearth is the loudest; the clear night the quietest', () => {
     const v = [...results.values()];
     expect(results.get('storm-night-relax')).toBe(Math.max(...v));

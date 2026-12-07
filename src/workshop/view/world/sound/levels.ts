@@ -10,11 +10,15 @@ import { clamp01, dbToGain } from './dsp.ts';
 
 export const TUNING = {
   /** each source's gain at full strength, dB, on a bed rendered at -20 dBFS RMS or a grain at -3 dBFS peak (render.ts) */
-  db: { glass: -25, wall: -28, wind: -20, breath: -28, crackle: -23, drop: -17, drip: -31, thunder: -25 },
+  db: { glass: -29, wall: -31, wind: -20, breath: -24, crackle: -20, drop: -30, drip: -31, thunder: -27 },
+  /** the wind's low breath under its moving band, as a share of the band's level (for headphones) */
+  windLow: 0.35,
   /** the glass: half as loud at this distance (m) */
   glassHalf: 2.5,
   /** the broad wall: this much of the sphere round the listener in glass is a full wall (the bay is about this) */
   wallFull: 0.14,
+  /** under the skylight the wash on its glass is heard as well as the nearest wall's, and carries the rain there */
+  overheadWash: 1.6,
   /** the skylight overhead: half as loud at this distance (m) */
   overheadHalf: 4,
   /** the fire: full within this distance (m), falling as the square beyond, gone under `fireGate` */
@@ -23,8 +27,9 @@ export const TUNING = {
   /** the fire burns whatever the hour, more as it darkens (as the house lights it: house/light.ts 0.45 + 0.55 × level) */
   fireBase: 0.45,
   /** streams, events a second at full strength */
-  rate: { crackle: 5, drop: 24, drip: 3 },
-  /** the snow's hush: the whole mix's low-pass, clear and in deep snow (Hz), and how much quieter everything is */
+  rate: { crackle: 5, drop: 38, drip: 1.2 },
+  /** the snow's hush: the low-pass on everything outside the glass, clear and in deep snow (Hz), and how much quieter
+   *  the outside is (the fire is in the room, and the snow does not hush it) */
   hushHz: [9000, 2400] as const,
   hushDb: -8,
   /** a pan is never harder than this */
@@ -147,7 +152,7 @@ export interface Targets {
   thunder: number;
   rate: { crackle: number; drop: number; drip: number };
   pan: { glass: number; overhead: number; fire: number };
-  /** the whole mix's low-pass (Hz) */
+  /** the low-pass on what is outside the glass (Hz) */
   hushHz: number;
 }
 
@@ -165,7 +170,7 @@ export function targets(sky: SkyHeard, h: Heard): Targets {
   // drips are the after-rain: the glass wet and the rain stopped (in rain they are lost in it anyway)
   const after = wet * (1 - rain) ** 2;
   return {
-    glass: g('glass') * Math.pow(rain, 1.2) * (0.25 + 0.75 * h.glass.near) * hush,
+    glass: g('glass') * Math.pow(rain, 1.2) * (0.25 + 0.75 * h.glass.near + TUNING.overheadWash * h.overhead.near) * hush,
     wall: g('wall') * Math.pow(rain, 1.4) * Math.pow(h.wall, 3) * hush,
     wind: g('wind') * Math.pow(wind, 1.3) * (0.55 + 0.45 * Math.max(h.glass.near, h.wall)) * hush,
     breath: g('breath') * fire * h.fire.near,

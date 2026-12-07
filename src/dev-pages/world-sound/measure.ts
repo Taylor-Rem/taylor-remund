@@ -95,7 +95,7 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
   for (const m of MEASURED) {
     status.textContent = `rendering ${m.id}…`;
     const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: SR * SECONDS, sampleRate: SR });
-    const engine = new Engine(ctx, rendered, scene, ctx.destination, 1);
+    const engine = new Engine(ctx, rendered, scene, { seed: 1 });
     const p = PLACES[m.place];
     const facing = facingOf(p);
     const base = { ...WEATHER_SKY[m.weather], dark: m.dark };
