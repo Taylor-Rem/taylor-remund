@@ -24,7 +24,8 @@ import { HeadTurn, TURN_KEYS } from '../../workshop/view/world/house/turn.ts';
 import { coveredControls, watchControls } from './controls.ts';
 import { smoother, travel, type Travel } from '../../workshop/view/world/house/travel.ts';
 import { standInSky } from '../../workshop/view/world/house/stand-in.ts';
-import { SERVICE } from '../../workshop/view/world/house/layout.ts';
+import { SERVICE, clear } from '../../workshop/view/world/house/layout.ts';
+import { FREE, FREE_CODES, benchHeardAt, decode, encode, fromPose, inputOf, lensBy, look as freeLook, nearestPlace, step as freeStep, toPose, wheelSpeed, type FreePose, type FreeState } from './free.ts';
 import { createWorldSound } from '../../workshop/view/world/sound/index.ts';
 import { discover } from './discover.ts';
 import { mountSoundSwitch } from './sound-switch.ts';
@@ -221,8 +222,18 @@ export async function bootWorld(): Promise<void> {
   const head = new HeadTurn(turnLimits);
   let drag: { id: number; x: number; y: number } | null = null;
   const arrows = new Set<string>();
+  // free roam (free.ts): the camera flown by the keys, anywhere in a box round the house; null when in a view
+  let free: FreeState | null = null;
+  const held = new Set<string>();
+  const mods = { shift: false, alt: false };
+  // which view's lights (and look) free roam uses: the nearest place's, cross-faded over FADE seconds as it changes
+  let place: { a: ViewId; b: ViewId; k: number } = { a: 'room', b: 'room', k: 0 };
+  const FADE = 1.2;
+  // entering from a long lens (the bench's is 20 degrees), the lens opens to a flier's over a moment; any lens key
+  // or pinch takes it over
+  let lensGoal: number | null = null;
   const cursor = (): void => {
-    veil.style.cursor = head.active ? (drag ? 'grabbing' : 'grab') : '';
+    veil.style.cursor = head.active || free ? (drag ? 'grabbing' : 'grab') : '';
   };
   const aspect = (): number => canvas.clientWidth / Math.max(1, canvas.clientHeight);
   /** The bench's own camera at home, as a pose (asked of the rig). */
@@ -281,7 +292,8 @@ export async function bootWorld(): Promise<void> {
     cam.lookAt(pose.pos[0] + tmpDir.x * dist, pose.pos[1] + tmpDir.y * dist, pose.pos[2] + tmpDir.z * dist);
     cam.fov = pose.fov;
     cam.aspect = aspect();
-    cam.near = 0.5;
+    // (free roam may put the lens a hand's width from a thing)
+    cam.near = free ? FREE.near : 0.5;
     cam.far = 3000;
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld(true);
@@ -309,7 +321,30 @@ export async function bootWorld(): Promise<void> {
     tSky += dt;
     // the travel
     let lookA: ViewId = view, lookB: ViewId = view, lookK = 0;
-    if (trip) {
+    if (free) {
+      const input = inputOf(held, mods);
+      if (input.lens) lensGoal = null;
+      free = freeStep(free, input, dt);
+      if (lensGoal !== null) {
+        free = { ...free, fov: free.fov + (lensGoal - free.fov) * (1 - Math.exp(-4 * dt)) };
+        if (Math.abs(lensGoal - free.fov) < 0.05) lensGoal = null;
+      }
+      pose = toPose(free);
+      // the lights and the look: the nearest place's, cross-faded as travel does when it changes (the count of lights
+      // never changes; a place nearer by less than a margin does not take over, so a boundary does not flicker)
+      const want = nearestPlace(free.pos, place.k === 0 ? place.a : place.b);
+      if (place.k === 0 && want !== place.a) place.b = want;
+      if (place.a !== place.b) {
+        // toward b, or back toward a if it is a again that is wanted; on arrival the fade is over
+        place.k = Math.min(1, Math.max(0, place.k + (want === place.a ? -dt : dt) / FADE));
+        if (place.k >= 1) place = { a: place.b, b: place.b, k: 0 };
+        else if (place.k <= 0) place = { a: place.a, b: place.a, k: 0 };
+      }
+      lookA = place.a;
+      lookB = place.b;
+      lookK = smoother(place.k);
+      freeAddress(nowWall);
+    } else if (trip) {
       trip.t += dt;
       const k = Math.min(1, trip.t / trip.tr.duration);
       pose = trip.tr.at(k);
@@ -320,7 +355,7 @@ export async function bootWorld(): Promise<void> {
     } else if (view !== 'bench') pose = peek ?? poseFor(view, aspect());
     // the lean, eased; none under reduced motion, none in the bench's view
     const ease = 1 - Math.exp(-3.5 * Math.min(0.1, dt));
-    const on = !reducedMotion && view !== 'bench' && !trip && !drag;
+    const on = !reducedMotion && view !== 'bench' && !trip && !drag && !free;
     lean.x += ((on ? lean.gx : 0) - lean.x) * ease;
     lean.y += ((on ? lean.gy : 0) - lean.y) * ease;
     // the head: the arrow keys held turn it; it eases to where the drag or the keys left it
@@ -341,12 +376,14 @@ export async function bootWorld(): Promise<void> {
     sound.update(dt, skyNow, [cam.position.x, cam.position.y, cam.position.z], [facing.x, facing.y, facing.z]);
     // the bench's own sounds follow where one stands (full at the bench, faint from the rail, none beyond), eased
     // along the travel; the bench's mixer glides to each new level
-    const heard = benchHeard(lookA, lookB, lookK);
+    // (in free roam by how far one is from the bench and from where its view stands: full there, faint from the rail,
+    // nothing from the far rooms)
+    const heard = free ? benchHeardAt([cam.position.x, cam.position.y, cam.position.z]) : benchHeard(lookA, lookB, lookK);
     if (Math.abs(heard - benchLevel) > 1e-3 || (heard === 0 && benchLevel !== 0)) Mixer.setHeard((benchLevel = heard));
     const amb = H.lights.ambient(skyNow, hemiSky, hemiGround);
     look.apply(lookA, lookB, lookK, w, amb);
     // the post chain's room fall-off and its teal shadows belong to the bench alone (off wherever the house shows)
-    const benchOnly = view === 'bench' && !trip;
+    const benchOnly = view === 'bench' && !trip && !free;
     stage.passes.fog = benchOnly && q.get('fog') === '1';
     stage.passes.shadowTint = benchOnly && q.get('tint') !== '0';
   }
@@ -370,19 +407,28 @@ export async function bootWorld(): Promise<void> {
     for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset['view'] === to));
     const u = new URL(location.href);
     u.searchParams.set('view', to);
+    u.searchParams.delete('free');
     history.replaceState(null, '', u);
     say();
   }
 
   function go(to: ViewId, how: How = reducedMotion ? 'dissolve' : 'travel'): void {
     peek = null;
-    if (to === view && !trip) return;
+    if (to === view && !trip && !free) return;
     // whatever the bench holds is let go before the camera leaves it (the canvas has the pointer captured)
-    if (!trip) releaseOnLeave(view, to, ws!.gestures, ws!.input, performance.now());
-    // from mid-flight: from whichever end of the flight the camera is nearer
-    const fromId: ViewId = trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
+    if (!trip && !free) releaseOnLeave(view, to, ws!.gestures, ws!.input, performance.now());
+    // from mid-flight: from whichever end of the flight the camera is nearer; from free roam, from the place it is in
+    const fromId: ViewId = free ? (place.k < 0.5 ? place.a : place.b) : trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
     // from where the camera is really looking (the head turned, the lean), which then let go: no jump
     const from = looking();
+    if (free) {
+      leaveFree();
+      // a travel from wherever free roam left the camera, unless its path would go through the house: then a dissolve
+      if (how === 'travel') {
+        const dest = to === 'bench' ? benchHome() : poseFor(to, aspect());
+        if (!travel(from, fromId, dest, to).samples(240).every((p) => clear(p, 0.3))) how = 'dissolve';
+      }
+    }
     head.leave();
     lean.x = lean.y = 0;
     drag = null;
@@ -394,8 +440,8 @@ export async function bootWorld(): Promise<void> {
       if (document.activeElement === canvas) canvas.blur();
     }
     if (how === 'travel') {
-      const toPose = to === 'bench' ? benchHome() : poseFor(to, aspect());
-      trip = { tr: travel(from, fromId, toPose, to), t: 0, from: fromId, to };
+      const dest = to === 'bench' ? benchHome() : poseFor(to, aspect());
+      trip = { tr: travel(from, fromId, dest, to), t: 0, from: fromId, to };
       // while travelling the pointer touches nothing
       veil.style.display = 'block';
       return;
@@ -423,14 +469,60 @@ export async function bootWorld(): Promise<void> {
     cursor();
   }
 
+  // ---- free roam: from wherever the camera is now, in any view (or from a pose the address carries)
+  const freeButton = nav.querySelector<HTMLButtonElement>('button[data-free]');
+  let freeWritten = '', freeWrittenAt = 0;
+  function enterFree(at: FreePose | null = null): void {
+    if (free && !at) return;
+    peek = null;
+    // the place whose lights are on now (mid-flight: the nearer end)
+    const placeNow: ViewId = free ? place.a : trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
+    // the bench lets go of what it holds as the camera leaves it (as any view does)
+    if (!free && !trip) releaseOnLeave(view, 'free', ws!.gestures, ws!.input, performance.now());
+    const start = at ? { ...at, vel: [0, 0, 0] as [number, number, number], speed: free?.speed ?? FREE.speed.start } : fromPose(looking());
+    trip = null;
+    head.leave();
+    lean.x = lean.y = 0;
+    drag = null;
+    arrows.clear();
+    held.clear();
+    canvas.tabIndex = -1;
+    if (document.activeElement === canvas) canvas.blur();
+    free = start;
+    lensGoal = at ? null : Math.max(start.fov, 50);
+    place = { a: placeNow, b: placeNow, k: 0 };
+    pose = toPose(free);
+    veil.style.display = 'block';
+    for (const b of nav.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b === freeButton));
+    cursor();
+    freeAddress(performance.now(), true);
+    say();
+  }
+  function leaveFree(): void {
+    free = null;
+    held.clear();
+    freeButton?.setAttribute('aria-pressed', 'false');
+    cursor();
+  }
+  /** The address carries the pose (a reload comes back to it): written when it has changed, a few times a second. */
+  function freeAddress(now: number, force = false): void {
+    if (!free || (!force && now - freeWrittenAt < 400)) return;
+    const text = encode(free);
+    if (text === freeWritten && !force) return;
+    freeWritten = text;
+    freeWrittenAt = now;
+    // (its commas kept plain, so the address reads as the pose)
+    const q2 = new URLSearchParams(location.search);
+    q2.delete('free');
+    const rest = q2.toString();
+    history.replaceState(null, '', `${location.pathname}?${rest ? `${rest}&` : ''}free=${text}${location.hash}`);
+  }
+
   // ---- input: keys 1 to 5, the buttons, the pointer's lean; the bench's keys held back outside its view
   const BENCH_KEYS = new Set(['Tab', 'Enter', ' ', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', 'u', 'U']);
   /** Would the bench take this key (input/dom.ts: its target the canvas or the page itself; Tab only on the canvas)? */
-  const benchTakes = (e: KeyboardEvent): boolean => {
-    const t = e.target;
-    const onStage = !t || t === canvas || t === document.body || t === document.documentElement;
-    return onStage && (e.key !== 'Tab' || t === canvas) && BENCH_KEYS.has(e.key);
-  };
+  const onStage = (t: EventTarget | null): boolean => !t || t === canvas || t === document.body || t === document.documentElement;
+  const benchTakes = (e: KeyboardEvent): boolean => onStage(e.target) && (e.key !== 'Tab' || e.target === canvas) && BENCH_KEYS.has(e.key);
   addEventListener(
     'keydown',
     (e) => {
@@ -442,8 +534,26 @@ export async function bootWorld(): Promise<void> {
         go(VIEWS[i - 1]!);
         return;
       }
+      // 6: free roam, or back to the view it was entered from
+      if (e.key === '6' && pageKey(e)) {
+        e.preventDefault();
+        if (free) go(view);
+        else enterFree();
+        return;
+      }
+      // free roam's keys, held while down: from the page itself, and from a focused button those it has no use for (the
+      // letters, - and =; never Space, Enter or the arrows); a field, the slider and the select keep all theirs. The
+      // page's own W (weather) and S (sound) are among them, so those do not fire here (their buttons still do)
+      const buttonKey = e.target instanceof HTMLButtonElement && FREE_CODES.has(e.code) && !/^(Space|Arrow)/.test(e.code);
+      if (free && (onStage(e.target) || buttonKey) && !e.ctrlKey && !e.metaKey && FREE_CODES.has(e.code)) {
+        held.add(e.code);
+        mods.shift = e.shiftKey;
+        mods.alt = e.altKey;
+        e.preventDefault();
+        return;
+      }
       // outside the bench's view its keys are held back where it would take them; a focused control keeps its own
-      if ((view !== 'bench' || trip) && benchTakes(e)) {
+      if ((view !== 'bench' || trip || free) && benchTakes(e)) {
         // the arrows turn the head in a view of the house (held: they turn it on)
         if (head.active && e.key.startsWith('Arrow') && pageKey(e)) arrows.add(e.key);
         e.preventDefault();
@@ -451,8 +561,17 @@ export async function bootWorld(): Promise<void> {
     },
     { capture: true },
   );
-  addEventListener('keyup', (e) => arrows.delete(e.key));
-  addEventListener('blur', () => arrows.clear());
+  addEventListener('keyup', (e) => {
+    arrows.delete(e.key);
+    held.delete(e.code);
+    mods.shift = e.shiftKey;
+    mods.alt = e.altKey;
+  });
+  addEventListener('blur', () => {
+    arrows.clear();
+    held.clear();
+    mods.shift = mods.alt = false;
+  });
   for (const b of nav.querySelectorAll('button'))
     b.addEventListener('click', (e) => {
       if (!isView(b.dataset['view'] ?? null)) return;
@@ -460,6 +579,11 @@ export async function bootWorld(): Promise<void> {
       // pressed by a pointer, the button gives the keys back to the page (the arrows look round); by a key, it keeps them
       if (e.detail > 0) b.blur();
     });
+  freeButton?.addEventListener('click', (e) => {
+    if (free) go(view);
+    else enterFree();
+    if (e.detail > 0) freeButton.blur();
+  });
   addEventListener('pointermove', (e) => {
     // a mouse that moves with its button up has let go, wherever the up went (another window, a lost capture)
     if (drag && e.pointerId === drag.id && e.pointerType === 'mouse' && (e.buttons & 1) === 0) stopDrag();
@@ -471,7 +595,7 @@ export async function bootWorld(): Promise<void> {
   // the drag: on the veil only (so one that starts on a control never turns the head); the picture follows the
   // pointer, about a degree of the lens for each degree of the screen; one pointer at a time
   veil.addEventListener('pointerdown', (e) => {
-    if (!head.active || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if ((!head.active && !free) || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
     veil.setPointerCapture(e.pointerId);
     cursor();
@@ -481,7 +605,8 @@ export async function bootWorld(): Promise<void> {
     // the button is up (its up went elsewhere): the drag is over, and this move turns nothing
     if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) return stopDrag();
     const k = cam.fov / Math.max(1, innerHeight);
-    head.by((e.clientX - drag.x) * k, (e.clientY - drag.y) * k);
+    if (free) free = freeLook(free, (e.clientX - drag.x) * k, (e.clientY - drag.y) * k);
+    else head.by((e.clientX - drag.x) * k, (e.clientY - drag.y) * k);
     drag.x = e.clientX;
     drag.y = e.clientY;
   });
@@ -493,7 +618,18 @@ export async function bootWorld(): Promise<void> {
   veil.addEventListener('pointercancel', endDrag);
   veil.addEventListener('lostpointercapture', endDrag);
   addEventListener('blur', () => drag && stopDrag());
-  veil.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
+  veil.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (!free) return;
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+      // a trackpad's pinch (the wheel with ctrl) the lens; the wheel or two fingers the speed
+      if (e.ctrlKey) lensGoal = null;
+      free = e.ctrlKey ? lensBy(free, Math.exp(-dy * 0.01)) : wheelSpeed(free, dy);
+    },
+    { passive: false },
+  );
 
   // ---- frame times (rAF intervals; with ?gpusync=1 and an unthrottled browser they are the frame's cost)
   const times: number[] = [];
@@ -511,11 +647,16 @@ export async function bootWorld(): Promise<void> {
     const s = stage.stats();
     const recent = times.slice(-120).sort((a, b) => a - b);
     const med = recent[Math.floor(recent.length / 2)] ?? 0;
+    const f = free;
     hud.textContent =
-      `${view}${trip ? ` → ${trip.to}` : ''} · ${presentation.hour.toFixed(2)}h ${presentation.weather} · dark ${skyNow.dark.toFixed(2)}\n` +
+      (f
+        ? `free · ${f.pos.map((v) => v.toFixed(1)).join(', ')} · yaw ${f.yaw.toFixed(0)} pitch ${f.pitch.toFixed(0)} · lens ${f.fov.toFixed(0)} · ${f.speed.toFixed(1)}/s · lights ${place.a}${place.a !== place.b ? ` → ${place.b}` : ''} · ${presentation.hour.toFixed(2)}h ${presentation.weather} · dark ${skyNow.dark.toFixed(2)}\n`
+        : `${view}${trip ? ` → ${trip.to}` : ''} · ${presentation.hour.toFixed(2)}h ${presentation.weather} · dark ${skyNow.dark.toFixed(2)}\n`) +
       `sky: ${found.sky} · things: ${found.things}${found.missing.length && found.things === 'mixed' ? ` (${found.missing.length} stand-ins)` : ''}\n` +
       `${s.scene.calls} draws · ${(s.scene.triangles / 1e6).toFixed(2)} M tris · ${med.toFixed(1)} ms/frame · house ${Math.round(tBuild)} ms\n` +
-      `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · drag or arrows: look round · [ ] hour · W weather · S sound`;
+      (f
+        ? `W A S D move · Q E down, up · Shift faster · Alt slower · drag or arrows: look · wheel: speed · - = lens · [ ] hour · 1 to 5 a view · 6 back`
+        : `1 room · 2 bench · 3 vibe · 4 relax · 5 loft · 6 free · drag or arrows: look round · [ ] hour · W weather · S sound`);
   }
   setInterval(say, 500);
 
@@ -524,6 +665,9 @@ export async function bootWorld(): Promise<void> {
   openBench();
   if (first !== 'bench') arrive(first);
   else arrive('bench');
+  // (?free=x,y,z,yaw,pitch,fov: free roam at that pose, as its address was copied)
+  const freeAt = decode(q.get('free'));
+  if (freeAt) enterFree(freeAt);
   await stage.compileObject(stage.scene);
   // the picture, once its first frame at the view is drawn: it fades in, and the controls with it
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('up')));
@@ -554,6 +698,8 @@ export async function bootWorld(): Promise<void> {
     frames: (n = 300) => times.slice(-n),
     camera: () => ({ pos: cam.position.toArray(), fov: cam.fov }),
     head: () => ({ yaw: head.yaw, pitch: head.pitch, active: head.active }),
+    free: () => (free ? { pos: [...free.pos], yaw: free.yaw, pitch: free.pitch, fov: free.fov, speed: free.speed, place: { ...place } } : null),
+    enterFree: (p?: FreePose) => enterFree(p ?? null),
     turn: (yaw: number, pitch: number) => head.by(yaw, pitch),
     peek: (p: Pose | null) => {
       peek = p;

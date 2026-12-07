@@ -9,8 +9,9 @@
 //   ?motion=reduced|full    force reduced motion (a dissolve, no lean) or not
 //   ?work=1   the workstation (as on /dev/bench/)   ?fog=1 the bench's room fall-off in its own view   ?tint=0
 //   ?hud=0 (&nav=0)   ?preserve=1 ?timer=1 ?gpusync=1 (measurement)   ?manual=1 ?seed=N
-// Keys: 1 room · 2 bench · 3 vibe · 4 relax · 5 loft; [ and ] the hour, W the weather (when the sky's own control is
-// not there to take them).
+//   ?free=x,y,z,yaw,pitch,fov   free roam at that pose (the address follows it while flying: copy it to show a place)
+// Keys: 1 room · 2 bench · 3 vibe · 4 relax · 5 loft · 6 free roam (free.ts: W A S D, Q E, Shift, Alt, the arrows,
+// - and =, the wheel); [ and ] the hour, W the weather (when the sky's own control is not there to take them).
 // Hooks: window.__world = { go(view, how), view(), travelling(), set({hour, weather}), sky(), found(), stats(),
 //   frames(n), camera() }; window.__ready.
 ---
@@ -46,6 +47,10 @@
       /* a finger's size on a touch screen */
       @media (pointer: coarse) { #views button { min-height: 40px; min-width: 40px; padding: 0 9px; } }
       @media (max-width: 699px) { #views { top: 52px; } #views button { padding: 0 8px; } }
+      /* free roam is flown by the keys: no button for it on a phone or a screen without a pointer that hovers (the
+         address's ?free= still opens on its pose there) */
+      #views button[data-free] { margin-left: 6px; }
+      @media (max-width: 699px), (hover: none) { #views button[data-free] { display: none; } }
       /* every control's focus, reached by Tab, plain on the dark picture */
       :is(#views, #controls, .skyc) :is(button, input, select):focus-visible { outline: 2px solid #f2c46b; outline-offset: 2px; }
       /* the sound's switch beside the sky's control, top right */
@@ -68,6 +73,7 @@
       <button data-view="vibe" aria-pressed="false">3 vibe</button>
       <button data-view="relax" aria-pressed="false">4 relax</button>
       <button data-view="loft" aria-pressed="false">5 loft</button>
+      <button data-free aria-pressed="false">6 free</button>
     </nav>
     <div id="controls"><div id="sound"></div><div id="sky"></div></div>
     <div id="hud"></div>
