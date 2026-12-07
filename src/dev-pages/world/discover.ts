@@ -32,7 +32,9 @@ export interface Found {
   /** the ids the real things' code could not give (drawn as stand-ins) */
   missing: ThingId[];
   /** builder-12's development control for the hour and the weather, if it is there */
-  mountSkyControl: ((host: HTMLElement, outside: Outside, initial: Presentation) => unknown) | null;
+  mountSkyControl: ((host: HTMLElement, outside: Pick<Outside, 'set'>, initial: Presentation) => unknown) | null;
+  /** and how it reads ?hour= and &weather= */
+  presentationFromUrl: ((search: string, fallback?: Presentation) => Presentation) | null;
 }
 
 export async function discover(q: URLSearchParams): Promise<Found> {
@@ -69,5 +71,6 @@ export async function discover(q: URLSearchParams): Promise<Found> {
     thingMaterials: real ? mats : null,
     missing,
     mountSkyControl: mount,
+    presentationFromUrl: control && typeof control['presentationFromUrl'] === 'function' ? (control['presentationFromUrl'] as Found['presentationFromUrl']) : null,
   };
 }

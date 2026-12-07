@@ -40,6 +40,8 @@ export async function bootWorld(): Promise<void> {
   const hudOn = q.get('hud') !== '0';
   if (!hudOn) {
     hud.style.display = 'none';
+    // the stills: no control over the picture
+    document.getElementById('sky')!.style.display = 'none';
     if (q.get('nav') === '0') nav.style.display = 'none';
   }
   const t0 = performance.now();
@@ -101,31 +103,48 @@ export async function bootWorld(): Promise<void> {
   const cam: PerspectiveCamera = rig.camera;
   const look = createLook(stage);
 
-  // ---- the sky beyond the glass
-  let presentation: Presentation = { ...DEFAULT_PRESENTATION };
-  const hq = q.get('hour'), wq = q.get('weather');
-  if (hq !== null && Number.isFinite(Number(hq))) presentation.hour = ((Number(hq) % 24) + 24) % 24;
-  if (wq && (WEATHERS as readonly string[]).includes(wq)) presentation.weather = wq as Weather;
+  // ---- the sky beyond the glass. The real sky paints its land in a worker for some seconds after load: until then its
+  // dome shows the sky alone and the land fades in when painted (sky/index.ts); nothing waits for it but `__ready`,
+  // which the stills wait on
+  let presentation: Presentation = found.presentationFromUrl ? found.presentationFromUrl(location.search, DEFAULT_PRESENTATION) : { ...DEFAULT_PRESENTATION };
+  if (!found.presentationFromUrl) {
+    const hq = q.get('hour'), wq = q.get('weather');
+    if (hq !== null && Number.isFinite(Number(hq))) presentation.hour = ((Number(hq) % 24) + 24) % 24;
+    if (wq && (WEATHERS as readonly string[]).includes(wq)) presentation.weather = wq as Weather;
+  }
   let outside: Outside | null = null;
   try {
     outside = found.createOutside({ renderer: stage.renderer, panes: H.panes, eye: H.eye, reducedMotion });
   } catch (e) {
     console.error('world: the sky failed; the stand-in instead', e);
   }
+  let landReady = !outside;
   if (outside) {
     stage.scene.add(outside.object);
     H.setGlass(outside);
     outside.set(presentation);
-    await outside.ready.catch((e) => console.error('world: the sky did not get ready', e));
+    void outside.ready
+      .catch((e) => console.error('world: the sky did not get ready', e))
+      .finally(() => {
+        landReady = true;
+      });
   }
+  let control: { readonly presentation: Presentation; set(p: Partial<Presentation>): void } | null = null;
   const setPresentation = (p: Presentation): void => {
     presentation = { ...p };
-    outside?.set(presentation);
+    if (control) control.set(presentation);
+    else outside?.set(presentation);
     say();
   };
   if (found.mountSkyControl && outside) {
     try {
-      found.mountSkyControl(document.getElementById('sky')!, outside, presentation);
+      // the sky's own control (its keys: [ ] the hour, W the weather); it sets the outside itself
+      const o = outside;
+      const c = found.mountSkyControl(document.getElementById('sky')!, { set: (p: Presentation) => {
+        presentation = { ...p };
+        o.set(p);
+      } }, presentation) as typeof control;
+      control = c;
     } catch (e) {
       console.error('world: the sky control failed', e);
     }
@@ -350,8 +369,15 @@ export async function bootWorld(): Promise<void> {
     frames: (n = 300) => times.slice(-n),
     camera: () => ({ pos: cam.position.toArray(), fov: cam.fov }),
   };
-  // a few frames so the first picture is the settled one
-  setTimeout(() => {
-    w.__ready = true;
-  }, 600);
+  // a few frames so the first picture is the settled one, and the land painted (or failed)
+  const t1 = performance.now();
+  const readyWhen = (): void => {
+    if (landReady && performance.now() - t1 > 600) {
+      // the land's fade-in (0.6 s) and a few frames more
+      setTimeout(() => (w.__ready = true), outside ? 900 : 0);
+      return;
+    }
+    setTimeout(readyWhen, 100);
+  };
+  readyWhen();
 }
