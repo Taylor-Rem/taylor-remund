@@ -39,6 +39,8 @@ export interface OutsideStats {
   firstMs: number | null;
   firstBake: { map: number; survey: number; layIn: number; marks: number } | null;
   fullMs: number | null;
+  /** the full bake's own share by stage (ms) */
+  fullBake?: { map: number; survey: number; layIn: number; marks: number };
 }
 
 export interface OutsideDev extends Outside {
@@ -212,11 +214,12 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     u.uLake!.value = b.lakeLevel;
     placeThings(b);
     const at = performance.now() - born;
-    if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at };
+    if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at, fullBake: b.ms };
     if (stats.firstMs === null) stats = { ...stats, firstMs: at, firstBake: full ? null : b.ms };
     stage = full ? 'full' : 'coarse';
-    // (for the development pages' scripts: which picture is up)
+    // (for the development pages' scripts: which picture is up, and how the land's picture was made)
     dome.userData.stage = stage;
+    dome.userData.stats = stats;
     settle();
   }
 
