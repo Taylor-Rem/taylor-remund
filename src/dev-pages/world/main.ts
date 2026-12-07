@@ -384,6 +384,17 @@ export async function bootWorld(): Promise<void> {
   if (first !== 'bench') arrive(first);
   else arrive('bench');
   await stage.compileObject(stage.scene);
+  // measurement probes (what the rest of a frame costs): ?probe=nohouse hides the house (its lights stay, at the
+  // same count), ?probe=nosky the outside and the glass
+  const probe = q.get('probe');
+  if (probe === 'nohouse') for (const c of H.object.children) if (c !== H.lights.root) c.visible = false;
+  if (probe === 'nosky' && outside) {
+    outside.object.visible = false;
+    // (the glass: what setGlass gave the sky's material, drawn second)
+    H.object.traverse((x) => {
+      if ((x as { isMesh?: boolean }).isMesh && x.renderOrder === 2) x.visible = false;
+    });
+  }
 
   const w = window as unknown as { __world: unknown; __ready: boolean };
   w.__world = {
