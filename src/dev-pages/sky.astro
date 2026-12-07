@@ -1,0 +1,25 @@
+---
+// The sky: the hour and the weather (plan WD2). The canyon through a plain frame of three openings, with the
+// development-only control. Dev-only; never shipped. See sky/main.ts for the keys and the address.
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>The sky</title>
+    <style is:global>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1d26; }
+      canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+      #hud { position: fixed; left: 8px; top: 6px; font: 11px/1.4 ui-monospace, monospace; color: #e8e2d4; opacity: 0.85; white-space: pre; pointer-events: none; text-shadow: 0 0 3px #000; }
+    </style>
+  </head>
+  <body>
+    <canvas id="c"></canvas>
+    <div id="hud"></div>
+    <script>
+      import './sky/main.ts';
+    </script>
+  </body>
+</html>
