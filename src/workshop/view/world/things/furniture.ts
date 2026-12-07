@@ -51,6 +51,45 @@ export function rug(seed = 1): Piece {
   return stand(b);
 }
 
+/**
+ * The doormat: plain coir for inside a door, its edge bound in dark cloth, the pile rough and worn down and darker
+ * along the middle where feet land. No pattern at all (nothing that could read as a word or a picture).
+ */
+export function doormat(seed = 1): Piece {
+  const R = rng(seed);
+  const b = begin('doormat', seed, 0.05);
+  const W = 0.75, D = 0.45, T = 0.016, bind = 0.025;
+  const NU = 16, NV = 10;
+  const coir = rgbOf('coir'), trodden = mixRgb(rgbOf('coir'), rgbOf('soil'), 0.4);
+  // the middle, where feet land: an oval across the mat a little off centre (seeded)
+  const mx = R.spread(0.06), mz = R.spread(0.03);
+  const worn = (x: number, z: number): number => Math.max(0, 1 - Math.hypot((x - mx) / 0.26, (z - mz) / 0.15));
+  const p1 = R.range(0, 6.3), p2 = R.range(0, 6.3);
+  const pile = woven({
+    w: m(W - bind * 2), d: m(D - bind * 2), t: m(T), nu: NU, nv: NV,
+    cell: () => coir,
+    // the pile rough (seeded bristle-height noise), pressed down where it is trodden
+    lift: (x, z) => {
+      const xm = x * 0.3, zm = z * 0.3;
+      return m(0.0025 * Math.sin(xm * 97 + zm * 31 + p1) * Math.sin(zm * 83 - xm * 19 + p2) - 0.005 * worn(xm, zm));
+    },
+  });
+  // the colour smooth across the corners (not cell by cell): a slow mottle in the fibre, darker where it is trodden
+  colourBy(pile, (x, _y, z) => {
+    const xm = x * 0.3, zm = z * 0.3;
+    const k = 1 + 0.045 * Math.sin(xm * 23 + zm * 7 + p1) * Math.sin(zm * 29 - xm * 5 + p2);
+    const c = mixRgb(coir, trodden, Math.min(1, worn(xm, zm) * 1.2));
+    return [c[0] * k, c[1] * k, c[2] * k];
+  });
+  b.add(tp('cloth', transform(pile, Tm(0, 0.002, 0))));
+  // the binding round the edge: a band of dark cloth folded over the cut pile
+  for (const s of [-1, 1]) {
+    b.add(tp('cloth', box(0, 0, s * (D / 2 - bind / 2), W, T + 0.004, bind, 0.004), 'leather-dark', { seed: seed + 1 + s, shade: 1.1 }));
+    b.add(tp('cloth', box(s * (W / 2 - bind / 2), 0, 0, bind, T + 0.004, D - bind * 2 + 0.002, 0.004), 'leather-dark', { seed: seed + 3 + s, shade: 1.1 }));
+  }
+  return stand(b);
+}
+
 /** A round side table: a walnut top on a turned pedestal with three splayed feet. */
 export function sideTable(seed = 1): Piece {
   const R = rng(seed);

@@ -19,7 +19,7 @@ import { bass } from './bass.ts';
 import { pickleball, golfBag, skis, boxingGloves } from './sport.ts';
 import { books, camera, mug, gameController, television, laptop, tripod } from './small.ts';
 import { sofa, armchair, daybed, rockingChair, hammock } from './seating.ts';
-import { rug, sideTable, bookshelf, stool, looseCushion, blanket } from './furniture.ts';
+import { rug, sideTable, bookshelf, stool, looseCushion, blanket, doormat } from './furniture.ts';
 import { floorLamp, tableLamp, pendantGlobe, lantern, GLOW_AT } from './lamps.ts';
 import { plantTall, plantBroad, plantTrailing } from './plants.ts';
 import { firewood, fireTools } from './hearth.ts';
@@ -47,11 +47,11 @@ const TABLE: Record<ThingId, Entry> = {
   bass: { size: [1.439, 4.480, 1.368], build: bass, source: NAMED_1119 },
   pickleball: { size: [1.189, 0.282, 0.797], build: pickleball, source: NAMED_1119 },
   golfBag: { size: [1.127, 4.028, 1.529], build: golfBag, source: NAMED_1119 },
-  skis: { size: [0.598, 5.592, 0.906], build: skis, source: NAMED_1119 },
+  skis: { size: [0.603, 5.592, 0.912], build: skis, source: NAMED_1119 },
   boxingGloves: { size: [1.153, 1.445, 0.586], build: boxingGloves, source: NAMED_1119 },
   books: { size: [2.697, 0.692, 0.511], build: books, source: BOOKS },
   camera: { size: [0.742, 0.301, 0.485], build: camera, source: NAMED_1125 },
-  mug: { size: [0.428, 0.315, 0.296], build: mug, source: MUG },
+  mug: { size: [0.428, 0.313, 0.296], build: mug, source: MUG },
   hammock: { size: [10.140, 4.015, 3.400], build: hammock, source: PERHAPS('hammock') },
   rockingChair: { size: [2.033, 3.687, 2.882], build: rockingChair, source: PERHAPS('rockingChair') },
   sofa: { size: [7.050, 2.800, 3.067], build: sofa, source: PERHAPS('sofa') },
@@ -77,6 +77,8 @@ const TABLE: Record<ThingId, Entry> = {
   firewood: { size: [1.651, 1.400, 1.253], build: firewood },
   fireTools: { size: [0.850, 2.783, 0.850], build: fireTools },
   cushion: { size: [1.440, 0.447, 1.440], build: looseCushion },
+  // nobody's in particular: a plain coir mat for inside a door (the lead, 2026-12-07)
+  doormat: { size: [2.500, 0.068, 1.500], build: doormat },
   tripod: { size: [2.257, 4.973, 1.835], build: tripod, source: `${NAMED_1125} (tripod: part of his camera gear; REWRITE.md § G says nothing more of it)` },
 };
 

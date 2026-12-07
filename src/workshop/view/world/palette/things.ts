@@ -24,6 +24,7 @@ export const thingPalette = {
   ticking: '#9a8a70', // the daybed's mattress: a woven ticking, a step under linen so it does not blow out in a sun patch
   canvas: '#9c8862', // the hammock, the golf bag
   'canvas-green': '#4f5a3c', // the golf bag's body
+  coir: '#8c6b40', // the doormat's pile
   // leather
   leather: '#6e3f24', // the armchair, a strap
   'leather-dark': '#3b2519', // the boxing gloves' trim, the bass strap, the camera's grip

@@ -17,7 +17,7 @@ import { HOUSE, LIGHT_MODES, houseLight, type LightMode } from './house-light.ts
 const ROWS: ReadonlyArray<readonly ThingId[]> = [
   ['piano', 'bass', 'golfBag', 'skis', 'boxingGloves', 'pickleball', 'books', 'camera', 'mug'],
   ['hammock', 'daybed', 'tripod'],
-  ['sofa', 'armchair', 'rockingChair', 'blanket', 'cushion'],
+  ['sofa', 'armchair', 'rockingChair', 'blanket', 'cushion', 'doormat'],
   ['television', 'laptop', 'gameController', 'bookshelf', 'rug'],
   ['floorLamp', 'tableLamp', 'pendantGlobe', 'lantern', 'sideTable', 'stool', 'fireTools', 'firewood'],
   ['plantTall', 'plantBroad', 'plantTrailing'],

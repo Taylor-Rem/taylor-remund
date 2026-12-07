@@ -155,7 +155,7 @@ export const THINGS = [
   'hammock', 'rockingChair', 'sofa', 'daybed', 'blanket', 'gameController', 'television', 'laptop',
   // furniture
   'armchair', 'rug', 'sideTable', 'bookshelf', 'stool', 'floorLamp', 'tableLamp', 'pendantGlobe', 'lantern',
-  'plantTall', 'plantBroad', 'plantTrailing', 'firewood', 'fireTools', 'cushion', 'tripod',
+  'plantTall', 'plantBroad', 'plantTrailing', 'firewood', 'fireTools', 'cushion', 'tripod', 'doormat',
 ] as const;
 export type ThingId = (typeof THINGS)[number];
 
