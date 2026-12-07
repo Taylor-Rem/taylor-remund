@@ -95,7 +95,11 @@ export function mug(seed = 1): Piece {
   const s = body.getAttribute('surf');
   const pos = body.getAttribute('position');
   for (let i = 0; i < s.count; i++) s.setZ(i, pos.getY(i) > foot ? 1 : 0);
-  colourBy(body, (_x, y) => (y > foot ? rgbOf('glaze-cream') : mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.55)));
+  // the glaze breaks over the lip: the clay's brown shows through it there, matte
+  const lip = m(h - 0.0015);
+  const thin = mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.3);
+  for (let i = 0; i < s.count; i++) if (pos.getY(i) > lip) s.setZ(i, 0.3);
+  colourBy(body, (_x, y) => (y > foot ? (y > lip ? thin : rgbOf('glaze-cream')) : mixRgb(rgbOf('terracotta'), rgbOf('glaze-cream'), 0.55)));
   b.add(tp('clay', body));
   // the handle
   b.add(tp('clay', finishAll(curveTube([[r - 0.002, 0.075, 0], [r + 0.03, 0.074, 0], [r + 0.034, 0.045, 0], [r + 0.02, 0.025, 0], [r - 0.002, 0.024, 0]], 0.0065, { segs: 8, n: 20 }), 1), 'glaze-cream', { seed: seed + 1 }));
@@ -137,6 +141,8 @@ export function television(seed = 1): Piece {
   b.add(tp('lacquer', finishAll(rbox(0, foot + 0.08, -0.065, W * 0.7, H * 0.55, 0.07, 0.03), 0.2), 'piano-black', { seed: seed + 2, shade: 1.4 }));
   // the screen: dark glass, nothing on it
   b.add(tp('glass', cbox(-W / 2 + 0.012, foot + 0.014, 0.0, W / 2 - 0.012, foot + H - 0.012, 0.002, 0.001), 'screen-dark', { seed: seed + 3 }));
+  // the bezel's chin under the glass: a matte strip a little proud of the gloss
+  b.small(tp('rubber', cbox(-W / 2 + 0.02, foot + 0.003, 0.0, W / 2 - 0.02, foot + 0.011, 0.0025, 0.001), 'ink', { seed: seed + 10, shade: 1.25 }));
   // two feet, splayed
   for (const s of [-1, 1]) {
     // a foot near each end: a splayed upright into the panel's bottom edge, on a flat bar
@@ -147,6 +153,8 @@ export function television(seed = 1): Piece {
   }
   // the power cable from the back down to the floor
   b.add(tp('rubber', curveTube([[0.25, foot + 0.12, -0.1], [0.27, 0.06, -0.12], [0.3, 0.008, -0.2], [0.45, 0.006, -0.28]], 0.004, { segs: 6 }), 'ink', { seed: seed + 9 }));
+  // its plug's strain relief where it leaves the back
+  b.small(tp('rubber', transform(turned([[0, 0], [0.008, 0, { fillet: 0.002 }], [0.006, 0.025], [0, 0.026]], { segs: 8 }), chain(Tm(0.25, foot + 0.122, -0.1), new Matrix4().makeRotationX(Math.PI * 0.55))), 'ink', { seed: seed + 11, shade: 1.2 }));
   return stand(b);
 }
 
@@ -168,7 +176,12 @@ export function laptop(seed = 1): Piece {
   const lid = [
     tp('metal', rbox(0, 0, -0.004, W, D, 0.008, 0.004, { rPlan: 0.012 }), 'steel', { seed: seed + 5, shade: 0.75 }),
     tp('glass', cbox(-W / 2 + 0.012, 0.012, 0.0, W / 2 - 0.012, D - 0.02, 0.0012, 0.0005), 'screen-dark', { seed: seed + 6 }),
+    // the bezel: a black rubber frame round the glass, a hair proud of it; the camera's dark dot at its top
+    tp('rubber', cbox(-W / 2 + 0.006, 0.006, -0.0002, W / 2 - 0.006, D - 0.007, 0.001, 0.0004), 'ink', { seed: seed + 7, shade: 1.1 }),
+    tp('glass', transform(turned([[0, 0], [0.0018, 0, { sharp: true }], [0.0018, 0.0006], [0, 0.0006]], { segs: 8 }), chain(Tm(0, D - 0.0135, 0.0008), new Matrix4().makeRotationX(Math.PI / 2))), 'screen-dark', { seed: seed + 8 }),
   ];
+  // the hinge's barrel along the back edge, between the base and the lid
+  b.add(tp('metal', tube([[-W / 2 + 0.04, t * 0.65, -D / 2 + 0.006], [W / 2 - 0.04, t * 0.65, -D / 2 + 0.006]], 0.0055, { segs: 8, ends: 'round' }), 'steel', { seed: seed + 9, shade: 0.6 }));
   const open = chain(Tm(0, t, -D / 2 + 0.004), new Matrix4().makeRotationX(-20 * DEG));
   for (const q of lid) b.add({ ...q, geometry: transform(q.geometry, open) });
   return stand(b);
@@ -182,6 +195,8 @@ export function tripod(seed = 1): Piece {
   b.add(tp('metal', transform(turned([[0, 0], [0.04, 0, { fillet: 0.01 }], [0.035, 0.05, { fillet: 0.01 }], [0, 0.05]], { segs: 16 }), Tm(0, top - 0.04, 0)), 'ink', { seed: seed + 1, shade: 1.4 }));
   // the column and the head
   b.add(tp('metal', tube([[0, top - 0.2, 0], [0, top + 0.12, 0]], 0.012), 'steel', { seed: seed + 2, shade: 0.8 }));
+  // the hook under the column, for a bag of weight on a windy day
+  b.small(tp('metal', curveTube([[0, top - 0.2, 0], [0, top - 0.235, 0], [0.012, top - 0.25, 0], [0.022, top - 0.237, 0]], 0.0028, { segs: 5, n: 10, ends: 'round' }), 'steel', { seed: seed + 28, shade: 0.8 }));
   b.add(tp('metal', rbox(0, top + 0.12, 0, 0.07, 0.04, 0.07, 0.01), 'ink', { seed: seed + 3, shade: 1.4 }));
   b.add(tp('metal', rbox(0, top + 0.16, 0, 0.06, 0.012, 0.06, 0.004), 'steel', { seed: seed + 4 }));
   b.add(tp('rubber', tube([[0.035, top + 0.14, 0], [0.2, top + 0.11, 0.05]], 0.006, { ends: 'round' }), 'ink', { seed: seed + 5 }));
@@ -194,6 +209,11 @@ export function tripod(seed = 1): Piece {
     b.add(tp('metal', tube([[hx, top - 0.02, hz], [mx, my, mz]], 0.012), 'ink', { seed: seed + 10 + k, shade: 1.3 }));
     b.add(tp('metal', tube([[mx, my, mz], [fx, 0.02, fz]], 0.0085), 'steel', { seed: seed + 13 + k, shade: 0.85 }));
     b.add(tp('rubber', transform(rbox(0, 0, 0, 0.03, 0.025, 0.03, 0.008), Tm(mx, my - 0.02, mz)), 'ink', { seed: seed + 16 + k }));
+    // the lock's lever, flipped shut against the leg (outside)
+    b.small(tp('metal', transform(rbox(0, 0, 0, 0.016, 0.034, 0.006, 0.002), chain(Tm(mx + Math.cos(a) * 0.017, my - 0.022, mz + Math.sin(a) * 0.017), new Matrix4().makeRotationY(Math.PI / 2 - a))), 'steel', { seed: seed + 22 + k, shade: 0.7 }));
+    // a foam wrap round the upper section, where a hand carries it
+    const w0 = 0.18, w1 = 0.4;
+    b.small(tp('rubber', tube([[hx + (mx - hx) * w0, top - 0.02 + (my - top + 0.02) * w0, hz + (mz - hz) * w0], [hx + (mx - hx) * w1, top - 0.02 + (my - top + 0.02) * w1, hz + (mz - hz) * w1]], 0.017, { segs: 8, ends: 'round' }), 'ink', { seed: seed + 25 + k, shade: 1.6 }));
     b.add(tp('rubber', transform(turned([[0, 0], [0.016, 0, { fillet: 0.004 }], [0.012, 0.03], [0, 0.03]], { segs: 10 }), Tm(fx, 0, fz)), 'ink', { seed: seed + 19 + k }));
   }
   return stand(b);

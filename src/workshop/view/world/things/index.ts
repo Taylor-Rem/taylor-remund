@@ -19,7 +19,7 @@ import { bass } from './bass.ts';
 import { pickleball, golfBag, skis, boxingGloves } from './sport.ts';
 import { books, camera, mug, gameController, television, laptop, tripod } from './small.ts';
 import { sofa, armchair, daybed, rockingChair, hammock } from './seating.ts';
-import { rug, sideTable, bookshelf, stool, looseCushion, blanket } from './furniture.ts';
+import { rug, sideTable, bookshelf, stool, looseCushion, blanket, doormat } from './furniture.ts';
 import { floorLamp, tableLamp, pendantGlobe, lantern, GLOW_AT } from './lamps.ts';
 import { plantTall, plantBroad, plantTrailing } from './plants.ts';
 import { firewood, fireTools } from './hearth.ts';
@@ -45,9 +45,9 @@ interface Entry {
 const TABLE: Record<ThingId, Entry> = {
   piano: { size: [m(1.5), m(1.225), m(0.6)], build: piano, source: NAMED_1119 },
   bass: { size: [1.439, 4.480, 1.368], build: bass, source: NAMED_1119 },
-  pickleball: { size: [1.162, 0.273, 0.797], build: pickleball, source: NAMED_1119 },
+  pickleball: { size: [1.189, 0.282, 0.797], build: pickleball, source: NAMED_1119 },
   golfBag: { size: [1.127, 4.028, 1.529], build: golfBag, source: NAMED_1119 },
-  skis: { size: [0.598, 5.592, 0.906], build: skis, source: NAMED_1119 },
+  skis: { size: [0.603, 5.592, 0.912], build: skis, source: NAMED_1119 },
   boxingGloves: { size: [1.153, 1.445, 0.586], build: boxingGloves, source: NAMED_1119 },
   books: { size: [2.697, 0.692, 0.511], build: books, source: BOOKS },
   camera: { size: [0.742, 0.301, 0.485], build: camera, source: NAMED_1125 },
@@ -55,7 +55,7 @@ const TABLE: Record<ThingId, Entry> = {
   hammock: { size: [10.140, 4.015, 3.400], build: hammock, source: PERHAPS('hammock') },
   rockingChair: { size: [2.033, 3.687, 2.882], build: rockingChair, source: PERHAPS('rockingChair') },
   sofa: { size: [7.050, 2.800, 3.067], build: sofa, source: PERHAPS('sofa') },
-  daybed: { size: [6.607, 3.235, 3.113], build: daybed, source: PERHAPS('daybed') },
+  daybed: { size: [6.607, 3.241, 3.113], build: daybed, source: PERHAPS('daybed') },
   blanket: { size: [1.990, 0.279, 1.504], build: blanket, source: PERHAPS('blanket') },
   gameController: { size: [0.599, 0.210, 0.364], build: gameController, source: PERHAPS('gameController') },
   television: { size: [4.100, 2.642, 1.275], build: television, source: PERHAPS('television') },
@@ -65,8 +65,8 @@ const TABLE: Record<ThingId, Entry> = {
   sideTable: { size: [1.667, 1.880, 1.725], build: sideTable },
   bookshelf: { size: [3.067, 6.000, 1.133], build: bookshelf },
   stool: { size: [1.287, 2.033, 1.281], build: stool },
-  floorLamp: { size: [1.543, 5.373, 1.543], build: floorLamp, glow: glowOf(metres(GLOW_AT.floorLamp), 'bulb-warm', 5.0) },
-  tableLamp: { size: [1.160, 1.735, 1.160], build: tableLamp, glow: glowOf(metres(GLOW_AT.tableLamp), 'bulb-warm', 3.5) },
+  floorLamp: { size: [1.543, 5.440, 1.549], build: floorLamp, glow: glowOf(metres(GLOW_AT.floorLamp), 'bulb-warm', 5.0) },
+  tableLamp: { size: [1.160, 1.813, 1.160], build: tableLamp, glow: glowOf(metres(GLOW_AT.tableLamp), 'bulb-warm', 3.5) },
   // The pendant hangs: its origin is on the floor under the globe and its top (the ceiling cup) is at size[1], so
   // whoever hangs it places its origin at the ceiling height minus size[1] (the cup then meets the ceiling).
   pendantGlobe: { size: [1.086, 3.633, 1.086], build: pendantGlobe, glow: glowOf(metres(GLOW_AT.pendantGlobe), 'bulb-warm', 5.0) },
@@ -77,6 +77,8 @@ const TABLE: Record<ThingId, Entry> = {
   firewood: { size: [1.651, 1.400, 1.253], build: firewood },
   fireTools: { size: [0.850, 2.783, 0.850], build: fireTools },
   cushion: { size: [1.440, 0.447, 1.440], build: looseCushion },
+  // nobody's in particular: a plain coir mat for inside a door (the lead, 2026-12-07)
+  doormat: { size: [2.500, 0.068, 1.500], build: doormat },
   tripod: { size: [2.257, 4.973, 1.835], build: tripod, source: `${NAMED_1125} (tripod: part of his camera gear; REWRITE.md § G says nothing more of it)` },
 };
 
