@@ -46,6 +46,8 @@
       /* a finger's size on a touch screen */
       @media (pointer: coarse) { #views button { min-height: 40px; min-width: 40px; padding: 0 9px; } }
       @media (max-width: 699px) { #views { top: 52px; } #views button { padding: 0 8px; } }
+      /* every control's focus, reached by Tab, plain on the dark picture */
+      :is(#views, #controls, .skyc) :is(button, input, select):focus-visible { outline: 2px solid #f2c46b; outline-offset: 2px; }
       /* the sound's switch beside the sky's control, top right */
       #controls { position: fixed; right: 8px; top: 8px; z-index: 5; display: flex; gap: 6px; align-items: flex-start; }
       /* the numbers, under the buttons' row */

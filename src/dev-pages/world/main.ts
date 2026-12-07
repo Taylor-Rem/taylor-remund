@@ -34,6 +34,10 @@ import { BENCH_POSTERS } from '../../workshop/shell/bench-pictures.ts';
 import { bandFor } from '../../workshop/shell/poster.ts';
 
 type How = 'travel' | 'cut' | 'dissolve';
+/** Somewhere a visitor types (the repository's rule, as sky-control.ts, ui/controls/list.ts and shell/boot.ts have it). */
+const editable = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+/** A key the page's own keys may take: none typed into a field, none another handler took, no held key's repeats. */
+const pageKey = (e: KeyboardEvent): boolean => !e.defaultPrevented && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !editable(e.target);
 const isView = (v: string | null): v is ViewId => v !== null && (VIEWS as readonly string[]).includes(v);
 
 export async function bootWorld(): Promise<void> {
@@ -113,6 +117,8 @@ export async function bootWorld(): Promise<void> {
   if (!ws || !house) throw new Error('world: the stage did not start');
   const H: MountedHouse = house;
   const stage = ws.stage;
+  // the stage is a Tab stop in the bench's view only (elsewhere Tab goes round the page's own controls)
+  const stageTab = canvas.tabIndex;
   const rig = stage.camera;
   const cam: PerspectiveCamera = rig.camera;
   const look = createLook(stage);
@@ -145,9 +151,14 @@ export async function bootWorld(): Promise<void> {
   let landReady = !outside;
   if (outside) {
     stage.scene.add(outside.object);
-    // its worker and its pictures go with the page
+    // its worker and its pictures go with the page (not when the page is only put away, to come back as it was)
     const o = outside;
-    addEventListener('pagehide', () => o.dispose(), { once: true });
+    const gone = (e: PageTransitionEvent): void => {
+      if (e.persisted) return;
+      removeEventListener('pagehide', gone);
+      o.dispose();
+    };
+    addEventListener('pagehide', gone);
     H.setGlass(outside);
     outside.set(presentation);
     void outside.ready
@@ -178,6 +189,7 @@ export async function bootWorld(): Promise<void> {
   } else {
     // the stand-in's control: [ and ] an hour earlier or later, W the next weather
     addEventListener('keydown', (e) => {
+      if (!pageKey(e)) return;
       if (e.key === '[' || e.key === ']') setPresentation({ ...presentation, hour: (presentation.hour + (e.key === ']' ? 0.5 : -0.5) + 24) % 24 });
       else if (e.key === 'w' || e.key === 'W') setPresentation({ ...presentation, weather: WEATHERS[(WEATHERS.indexOf(presentation.weather) + 1) % WEATHERS.length]! });
     });
@@ -187,14 +199,13 @@ export async function bootWorld(): Promise<void> {
   // keeps the bench's mute (M) by reading it. Its own audio context; gone with the page, as the sky's worker is
   const sound = createWorldSound(H.sound);
   const soundSwitch = hudOn ? mountSoundSwitch(document.getElementById('sound')!, sound, { key: 's', fixed: false }) : null;
-  addEventListener(
-    'pagehide',
-    () => {
-      soundSwitch?.destroy();
-      sound.dispose();
-    },
-    { once: true },
-  );
+  const soundGone = (e: PageTransitionEvent): void => {
+    if (e.persisted) return;
+    removeEventListener('pagehide', soundGone);
+    soundSwitch?.destroy();
+    sound.dispose();
+  };
+  addEventListener('pagehide', soundGone);
 
   // ---- the camera: the rig's in the bench's view, the house's elsewhere
   const rigUpdate = rig.update.bind(rig);
@@ -283,6 +294,11 @@ export async function bootWorld(): Promise<void> {
   const hemiSky = new Color(), hemiGround = new Color();
   const facing = new Vector3();
   let benchLevel = -1;
+  // come back from the back-forward cache (the sky and the sound kept): the bench heard as the view shown says, again,
+  // on the next frame, whatever a mixer rebuilt meanwhile was told
+  addEventListener('pageshow', (e) => {
+    if (e.persisted) benchLevel = -1;
+  });
   // the presentation runs on the wall clock, not on the simulation's clamped steps (a travel takes the seconds it
   // says); capped, so a tab come back from the background does not jump
   let lastWall = -1;
@@ -342,6 +358,7 @@ export async function bootWorld(): Promise<void> {
     head.enter(to);
     drag = null;
     cursor();
+    canvas.tabIndex = to === 'bench' ? stageTab : -1;
     if (to === 'bench') {
       pose = null;
       cam.fov = rigFov;
@@ -361,7 +378,7 @@ export async function bootWorld(): Promise<void> {
     peek = null;
     if (to === view && !trip) return;
     // whatever the bench holds is let go before the camera leaves it (the canvas has the pointer captured)
-    if (!trip) releaseOnLeave(view, to, ws!.gestures, performance.now());
+    if (!trip) releaseOnLeave(view, to, ws!.gestures, ws!.input, performance.now());
     // from mid-flight: from whichever end of the flight the camera is nearer
     const fromId: ViewId = trip ? (trip.t / trip.tr.duration < 0.5 ? trip.from : trip.to) : view;
     // from where the camera is really looking (the head turned, the lean), which then let go: no jump
@@ -371,6 +388,11 @@ export async function bootWorld(): Promise<void> {
     drag = null;
     arrows.clear();
     cursor();
+    if (to !== 'bench') {
+      // the keys go back to the page as the bench is left (its focus on the stage goes with them)
+      canvas.tabIndex = -1;
+      if (document.activeElement === canvas) canvas.blur();
+    }
     if (how === 'travel') {
       const toPose = to === 'bench' ? benchHome() : poseFor(to, aspect());
       trip = { tr: travel(from, fromId, toPose, to), t: 0, from: fromId, to };
@@ -396,27 +418,51 @@ export async function bootWorld(): Promise<void> {
     arrive(to);
   }
 
+  function stopDrag(): void {
+    drag = null;
+    cursor();
+  }
+
   // ---- input: keys 1 to 5, the buttons, the pointer's lean; the bench's keys held back outside its view
   const BENCH_KEYS = new Set(['Tab', 'Enter', ' ', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', '+', '=', '-', '_', 'u', 'U']);
+  /** Would the bench take this key (input/dom.ts: its target the canvas or the page itself; Tab only on the canvas)? */
+  const benchTakes = (e: KeyboardEvent): boolean => {
+    const t = e.target;
+    const onStage = !t || t === canvas || t === document.body || t === document.documentElement;
+    return onStage && (e.key !== 'Tab' || t === canvas) && BENCH_KEYS.has(e.key);
+  };
   addEventListener(
     'keydown',
     (e) => {
+      // a key typed into a field, or one something else took, is never the page's (nor the bench's to be held back)
+      if (e.defaultPrevented || editable(e.target)) return;
       const i = Number(e.key);
-      if (Number.isInteger(i) && i >= 1 && i <= VIEWS.length && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (Number.isInteger(i) && i >= 1 && i <= VIEWS.length && pageKey(e)) {
         e.preventDefault();
         go(VIEWS[i - 1]!);
         return;
       }
-      // the arrows turn the head in a view of the house (held: they turn it on)
-      if (head.active && e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey && !e.altKey) arrows.add(e.key);
-      if ((view !== 'bench' || trip) && BENCH_KEYS.has(e.key)) e.preventDefault();
+      // outside the bench's view its keys are held back where it would take them; a focused control keeps its own
+      if ((view !== 'bench' || trip) && benchTakes(e)) {
+        // the arrows turn the head in a view of the house (held: they turn it on)
+        if (head.active && e.key.startsWith('Arrow') && pageKey(e)) arrows.add(e.key);
+        e.preventDefault();
+      }
     },
     { capture: true },
   );
   addEventListener('keyup', (e) => arrows.delete(e.key));
   addEventListener('blur', () => arrows.clear());
-  for (const b of nav.querySelectorAll('button')) b.addEventListener('click', () => isView(b.dataset['view'] ?? null) && go(b.dataset['view'] as ViewId));
+  for (const b of nav.querySelectorAll('button'))
+    b.addEventListener('click', (e) => {
+      if (!isView(b.dataset['view'] ?? null)) return;
+      go(b.dataset['view'] as ViewId);
+      // pressed by a pointer, the button gives the keys back to the page (the arrows look round); by a key, it keeps them
+      if (e.detail > 0) b.blur();
+    });
   addEventListener('pointermove', (e) => {
+    // a mouse that moves with its button up has let go, wherever the up went (another window, a lost capture)
+    if (drag && e.pointerId === drag.id && e.pointerType === 'mouse' && (e.buttons & 1) === 0) stopDrag();
     // (the lean follows a mouse, never a finger)
     if (e.pointerType === 'touch') return;
     lean.gx = Math.max(-1, Math.min(1, (e.clientX / Math.max(1, innerWidth)) * 2 - 1));
@@ -432,6 +478,8 @@ export async function bootWorld(): Promise<void> {
   });
   veil.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    // the button is up (its up went elsewhere): the drag is over, and this move turns nothing
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) return stopDrag();
     const k = cam.fov / Math.max(1, innerHeight);
     head.by((e.clientX - drag.x) * k, (e.clientY - drag.y) * k);
     drag.x = e.clientX;
@@ -439,11 +487,12 @@ export async function bootWorld(): Promise<void> {
   });
   const endDrag = (e: PointerEvent): void => {
     if (!drag || e.pointerId !== drag.id) return;
-    drag = null;
-    cursor();
+    stopDrag();
   };
   veil.addEventListener('pointerup', endDrag);
   veil.addEventListener('pointercancel', endDrag);
+  veil.addEventListener('lostpointercapture', endDrag);
+  addEventListener('blur', () => drag && stopDrag());
   veil.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
 
   // ---- frame times (rAF intervals; with ?gpusync=1 and an unthrottled browser they are the frame's cost)
