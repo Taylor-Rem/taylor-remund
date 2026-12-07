@@ -9,7 +9,7 @@
  * the skis, the boxing gloves, the books, the camera, the mug); the rest is the furniture any such house has.
  */
 import type { ThingId, V3, ViewId } from '../contract.ts';
-import { BAY, F, FB, HALL, HEARTH, LOFT, ROCK_Z } from './layout.ts';
+import { BAY, DOOR, F, FB, HALL, HEARTH, LOFT, ROCK_Z } from './layout.ts';
 
 export interface Placement {
   id: ThingId;
@@ -73,6 +73,8 @@ export const PLACEMENTS: readonly Placement[] = [
   P('armchair', 'hall', [-21.5, F, 9.6], 160),
   P('sideTable', 'hall', [-17.8, F, 9.8], 0, { key: 'hall-tv-table', seed: 11 }),
   P('gameController', 'hall', [-17.8, 0, 9.8], 170, { on: 'hall-tv-table' }),
+  // inside the west door, its long side along the wall
+  P('doormat', 'hall', [HALL.x0 + 1.15, F, (DOOR.a0 + DOOR.a1) / 2], 90, { seed: 2 }),
 
   // ---- the Vibe Corner: the loft's south-west end, under the dormer and its round window (the stair's head, east of
   // x -16 from z 37, kept clear)

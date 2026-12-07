@@ -186,6 +186,7 @@ export const STAND_IN_SIZES: Readonly<Record<ThingId, { size: V3; glow?: V3 }>> 
   firewood: { size: [2.05, 1.42, 1.39] },
   fireTools: { size: [0.86, 2.78, 0.86] },
   cushion: { size: [1.44, 0.44, 1.44] },
+  doormat: { size: [2.5, 0.07, 1.5] },
   tripod: { size: [2.26, 4.97, 1.84] },
 };
 
