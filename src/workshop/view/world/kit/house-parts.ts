@@ -368,3 +368,26 @@ export function dormerRoofPiece(o: { xc: number; half: number; eave: number; rid
   b.add(part('wood', wood(frame)));
   return b.build();
 }
+
+// ---------------------------------------------------------------- the pendants' drops
+
+/**
+ * The drops the hall's pendants hang by: for each, a dark flex from a small rose on the roof's boarding down to the
+ * pendant's own cup (`y0` the cup's top, `y1` the boarding's underside), with a hair of slack in it (seeded).
+ */
+export function dropCordPiece(drops: ReadonlyArray<{ x: number; z: number; y0: number; y1: number }>, seed = 871): Piece {
+  const R = rng(seed);
+  const b = piece('house-drops', { ao: false });
+  const g: BufferGeometry[] = [];
+  for (const d of drops) {
+    // the flex in two runs, never quite plumb
+    const sx = R.spread(0.05), sz = R.spread(0.05);
+    const ym = d.y0 + (d.y1 - d.y0) * 0.5;
+    g.push(member([d.x, d.y0, d.z], [d.x + sx, ym, d.z + sz], 0.055, 0.055, 0, 0.02));
+    g.push(member([d.x + sx, ym, d.z + sz], [d.x, d.y1 - 0.16, d.z], 0.055, 0.055, 0, 0.02));
+    // the rose on the boarding
+    g.push(box([d.x - 0.26, d.y1 - 0.18, d.z - 0.26], [d.x + 0.26, d.y1 + 0.05, d.z + 0.26], { c: 0.08 }));
+  }
+  b.add(noShadow(part('metal', coat(mergeGeometries(g), 'iron-bar', R, 0.9, 0.04))));
+  return b.build();
+}

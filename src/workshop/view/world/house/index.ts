@@ -8,7 +8,7 @@ import { Color, Group, type Material, type Mesh, type Object3D } from 'three';
 import type { House, Outside, PaneSpec, Pose, SkyState, SoundScene, Thing, ThingOf, V3, ViewId } from '../contract.ts';
 import type { Piece } from '../../kit/types.ts';
 import { floorsPiece, framePiece, gableRoofPiece, leanToPiece, wallsPiece, type BoardWallOptions, type FrameOptions } from '../kit/house.ts';
-import { doorPiece, dormerRoofPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
+import { doorPiece, dormerRoofPiece, dropCordPiece, gableFramePiece, gableGlassPiece, glassPiece, railPiece, roundSurroundPiece, shelvesPiece, skylightFramePiece, stairPiece, stepsPiece, windowFramesPiece, type FrameSpec } from '../kit/house-parts.ts';
 import { GRATE_Y, firePiece, fireplace, flameMesh, hearthPiece, rockFacePiece, type HearthOptions } from '../kit/house-hearth.ts';
 import { lightPoolMesh } from '../kit/house-light.ts';
 import { flameMaterial, lightPoolMaterial } from '../materials/house.ts';
@@ -231,6 +231,10 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
       lamps.push({ id: lampId(pl), at: lat, intensity: spec.intensity, distance: Math.max(spec.distance, thing.glow.reach), colour: 'lamp-warm', light: thing.glow.colour, day: pl.area === 'vibe' ? 0.25 : 0, pool });
     }
   }
+
+  // the long drops the hall's globes hang by, from their cups up to the roof's boarding
+  const drops = things.flatMap((t) => (t.placement.hang !== undefined && t.placement.drop !== undefined ? [{ x: t.placement.at[0], z: t.placement.at[2], y0: t.placement.hang, y1: t.placement.drop }] : []));
+  if (drops.length) architecture.push(dropCordPiece(drops));
 
   const triangles = [...architecture, ...glass.map((g) => g.piece), fire.logs, ...things.map((t) => t.piece)].reduce((n, p) => n + p.triangles, 0);
   return { architecture, glass, fire, things, lamps, panes: ps, triangles };

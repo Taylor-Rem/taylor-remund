@@ -9,7 +9,7 @@
  * the skis, the boxing gloves, the books, the camera, the mug); the rest is the furniture any such house has.
  */
 import type { ThingId, V3, ViewId } from '../contract.ts';
-import { BAY, DOOR, F, FB, HALL, HEARTH, LOFT, ROCK_Z } from './layout.ts';
+import { BAY, DOOR, F, FB, HALL, HEARTH, LOFT, ROCK_Z, roofY } from './layout.ts';
 
 export interface Placement {
   id: ThingId;
@@ -20,6 +20,8 @@ export interface Placement {
   seed?: number;
   /** hung from a ceiling at this height: the thing (cord and cup included) reaches up to it, its origin below */
   hang?: number;
+  /** with `hang`: hung on a long drop from higher up (the roof's boarding over the hall): a flex from `hang` up to it */
+  drop?: number;
   /** a name another placement can stand `on` */
   key?: string;
   /** its back against this line (x or z: whichever axis its back faces along) */
@@ -40,10 +42,17 @@ export const shelfTop = (j: number): number => SHELVES.y0 + 0.3 + ((SHELVES.y1 -
 const bayCeiling = (x: number): number => BAY.roofIn + ((BAY.roofOut - BAY.roofIn) * (x - BAY.x0)) / (BAY.x1 - BAY.x0) - 0.81;
 const BAY_RAFTER = (k: number): number => BAY.z0 + 0.3 + 3.1 * k;
 
+/**
+ * The island in the hall's middle (the rug's middle), between the bench and the bay and in the morning's bars of sun;
+ * its globes' cups at `hang`, on drops from the roof. In the room's picture it sits between the bench on the left and
+ * the bay's fire on the right, so the eye goes bench, island, hearth, canyon.
+ */
+const ISLAND = { x: 10, z: 15, hang: 5.8 } as const;
+
 /*
  * Each view's things, chosen for it (house/views.ts has the paintings):
- *  room  near: the loft rail; middle: the bench, then the gear by the north wall and the reading chair on its rug
- *        facing the fire across the hall; far: the bay (its globes, the sofa, the hearth).
+ *  room  near: the loft rail; middle: the bench, then the gear by the north wall and the island in the hall's middle
+ *        (the rug, the sofa and two chairs turned to the fire, the globes over it); far: the bay and its hearth.
  *  vibe  near: the armchair's back, the lamp and the laptop on the side table; middle: the piano along the right-hand
  *        wall, its lamp, the camera on its tripod against the round window; far: the town through the glass.
  *  relax near: the sofa's arm with the blanket; middle: the rug, the rocking chair turned to the fire; far: the land.
@@ -58,12 +67,20 @@ export const PLACEMENTS: readonly Placement[] = [
   P('stool', 'hall', [20.8, F, -3.6], 8, { key: 'hall-stool' }),
   P('boxingGloves', 'hall', [20.6, 0, -3.95], -20, { on: 'hall-stool' }),
   P('pickleball', 'hall', [21.0, 0, -3.2], 15, { on: 'hall-stool' }),
-  // the reading chair on its rug, turned to the fire across the hall; its lamp and table
-  P('rug', 'hall', [20.6, F, 24.2], 90, { seed: 2 }),
-  P('armchair', 'hall', [19.8, F, 24.4], 120, { seed: 5 }),
-  P('sideTable', 'hall', [22.2, F, 26.9], 0, { key: 'hall-side' }),
-  P('mug', 'hall', [22.0, 0, 26.8], 30, { on: 'hall-side' }),
-  P('floorLamp', 'hall', [17.4, F, 26.4], 0),
+  // the island in the hall's middle: the big rug running east from the sofa toward the fire; the sofa at its west end
+  // turned to the fire across the hall (its back to the room's camera), a blanket over its arm; an armchair either
+  // side, turned in and toward the fire; the table between them with a mug; the lamp behind the sofa's south end;
+  // two globes low over the table on long drops from the roof
+  P('rug', 'hall', [ISLAND.x + 1.4, F, ISLAND.z], 0, { seed: 2 }),
+  P('sofa', 'hall', [ISLAND.x - 2.3, F, ISLAND.z], 98, { key: 'hall-sofa', seed: 4 }),
+  P('blanket', 'hall', [ISLAND.x - 2.1, 0, ISLAND.z + 1.9], 104, { on: 'hall-sofa', level: 0.42, seed: 5 }),
+  P('armchair', 'hall', [ISLAND.x + 3.1, F, ISLAND.z - 3.1], 24, { seed: 5 }),
+  P('armchair', 'hall', [ISLAND.x + 3.1, F, ISLAND.z + 3.1], 156, { seed: 9 }),
+  P('sideTable', 'hall', [ISLAND.x + 1.6, F, ISLAND.z], 0, { key: 'hall-side' }),
+  P('mug', 'hall', [ISLAND.x + 1.4, 0, ISLAND.z - 0.2], 30, { on: 'hall-side' }),
+  P('floorLamp', 'hall', [ISLAND.x - 2.5, F, ISLAND.z + 4.4], 0),
+  P('pendantGlobe', 'hall', [ISLAND.x + 1.6, 0, ISLAND.z - 2.0], 0, { hang: ISLAND.hang, drop: roofY(ISLAND.z - 2.0), key: 'globe-island-n' }),
+  P('pendantGlobe', 'hall', [ISLAND.x + 1.6, 0, ISLAND.z + 2.0], 0, { hang: ISLAND.hang, drop: roofY(ISLAND.z + 2.0), seed: 3, key: 'globe-island-s' }),
   P('plantTall', 'hall', [HALL.x1 - 2.2, F, HALL.z1 - 2.2], 0),
   P('plantBroad', 'hall', [HALL.x1 - 2.6, F, 2.2], 0),
   // under the loft by the west door: the den (the television, a chair, the shelves with books)
@@ -134,7 +151,8 @@ export const lampId = (p: Placement): string => p.key ?? `${p.id}@${p.area}`;
  * than the house's real lights (light.ts SLOTS). The rest read as lit by their glowing shades and painted pools.
  */
 export const VIEW_LIGHTS: Readonly<Record<ViewId, readonly string[]>> = {
-  room: ['floorLamp@hall', 'fire', 'globe-rug', 'globe-sofa'],
+  // (the bay's globes far off read by their glowing globes and pools)
+  room: ['globe-island-n', 'globe-island-s', 'fire', 'floorLamp@hall'],
   // the bench has its own lamp; the house's share there is nothing
   bench: [],
   // (the round window's cool light against the lamps' amber; the skylight's fill on the daybed: index.ts SKIES)
@@ -190,7 +208,7 @@ export function hangingBoxes(sizeOf: (p: Placement) => V3, placements: readonly 
     if (p.hang === undefined) return;
     const s = sizeOf(p), c = at[i]!;
     const r = Math.max(s[0], s[2]) / 2;
-    out.push({ min: [c[0] - r, c[1], c[2] - r], max: [c[0] + r, p.hang, c[2] + r] });
+    out.push({ min: [c[0] - r, c[1], c[2] - r], max: [c[0] + r, p.drop ?? p.hang, c[2] + r] });
   });
   return out;
 }
