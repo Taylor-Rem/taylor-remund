@@ -18,12 +18,19 @@ export const TUNING = {
   /** the broad wall: this much of the sphere round the listener in glass is a full wall (the bay is about this) */
   wallFull: 0.14,
   /** under the skylight the wash on its glass is heard as well as the nearest wall's, and carries the rain there */
-  overheadWash: 1.6,
-  /** the skylight overhead: half as loud at this distance (m) */
-  overheadHalf: 4,
+  overheadWash: 2.2,
+  /** the skylight overhead: heard by being under it. Full anywhere inside its footprint (the glass straight above),
+   *  falling off outside it: half as loud this far outside, as a share of its half-width or half-height */
+  overheadOutside: 0.3,
+  /** and, more gently, by how high above it is: half as loud at this distance straight up (m) */
+  overheadHalf: 8,
+  /** a window one stands in front of is heard more than one seen edge-on: the share of a wall pane's nearness that
+   *  depends on being in front of it (its footprint along its normal), and how gently it falls off outside */
+  frontShare: 0.3,
+  frontOutside: 0.6,
   /** the fire: full within this distance (m), falling as the square beyond, gone under `fireGate` */
-  fireNear: 5,
-  fireGate: 0.02,
+  fireNear: 6,
+  fireGate: 0.07,
   /** the fire burns whatever the hour, more as it darkens (as the house lights it: house/light.ts 0.45 + 0.55 × level) */
   fireBase: 0.45,
   /** streams, events a second at full strength */
@@ -87,6 +94,7 @@ export function panOf(listener: V3, facing: V3, at: V3): number {
   return Math.max(-1, Math.min(1, s)) * TUNING.panMax;
 }
 
+const UP: V3 = [0, 1, 0];
 const half = (dMetres: number, halfAt: number): number => 1 / (1 + (dMetres / halfAt) ** 2);
 
 /**
@@ -108,6 +116,25 @@ export function solidAngle(pane: PaneSpec, p: V3): number {
   return Math.abs(F(x2, y2) - F(x1, y2) - F(x2, y1) + F(x1, y1));
 }
 
+/**
+ * How far inside a pane's footprint a point is, seen along `dir` (the glass straight up from a listener under a
+ * skylight; straight out in front, for a window): 1 anywhere the line through the point meets the glass, falling
+ * smoothly outside it (half at `outside` of the half-width or half-height beyond the edge), 0 when the line runs
+ * along the glass. Also how far along `dir` the glass is (units).
+ */
+export function footprint(pane: PaneSpec, p: V3, dir: V3, outside: number): { inside: number; dist: number } {
+  const facing = dot(dir, pane.normal);
+  if (Math.abs(facing) < 1e-3) return { inside: 0, dist: Infinity };
+  const t = dot(sub(pane.centre, p), pane.normal) / facing;
+  const hit: V3 = [p[0] + dir[0] * t, p[1] + dir[1] * t, p[2] + dir[2] * t];
+  const up = cross(pane.normal, pane.along);
+  const d = sub(hit, pane.centre);
+  const a = dot(d, pane.along), b = dot(d, up);
+  const u = pane.kind === 'round' ? Math.hypot(a, b) / (pane.width / 2) : Math.max(Math.abs(a) / (pane.width / 2), Math.abs(b) / (pane.height / 2));
+  const beyond = Math.max(0, u - 1) / outside;
+  return { inside: 1 / (1 + beyond * beyond), dist: Math.abs(t) };
+}
+
 /** Is the listener on the inside of this pane (its glass is the listener's room's, not glass the listener is outside of)? */
 const inside = (pane: PaneSpec, p: V3): boolean => dot(sub(p, pane.centre), pane.normal) < 0;
 
@@ -122,14 +149,16 @@ export function hear(scene: SoundScene, listener: V3, facing: V3): Heard {
     const d = sub(q, listener);
     const dm = len(d) * UNIT_M;
     if (pane.kind === 'skylight') {
-      // overhead: only glass above the listener, and the more nearly overhead the louder
-      const above = dm > 0 ? Math.max(0, d[1]) / len(d) : 1;
-      const near = half(dm, TUNING.overheadHalf) * (0.35 + 0.65 * above) * (d[1] > 0 ? 1 : 0);
+      // rain on a roof window is heard by being under it: how far inside its footprint straight up, then how high
+      const f = footprint(pane, listener, UP, TUNING.overheadOutside);
+      const near = d[1] > 0 ? f.inside * half(f.dist * UNIT_M, TUNING.overheadHalf) : 0;
       if (near > overhead.near) overhead = { near, pan: panOf(listener, facing, q) };
     } else {
       // the share of the sphere round the listener that is this glass
       cover += solidAngle(pane, listener) / (4 * Math.PI);
-      const near = half(dm, TUNING.glassHalf);
+      // nearness, and a little more for a window one is in front of than for one seen edge-on
+      const front = footprint(pane, listener, pane.normal, TUNING.frontOutside).inside;
+      const near = half(dm, TUNING.glassHalf) * (1 - TUNING.frontShare + TUNING.frontShare * front);
       if (near > glass.near) glass = { near, pan: panOf(listener, facing, q) };
     }
   }
