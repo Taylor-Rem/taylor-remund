@@ -1,11 +1,11 @@
 // The house as the sound's page needs it: the glass, the hearth and the five views' places. Copied, not imported: the
-// house is another builder's (builder-11), on branch worktree-agent-aa438e1de749c8f63 at commit 57df066b, and is not
+// house is another builder's (builder-11), on branch worktree-agent-aa438e1de749c8f63 at commit 5b96ba76, and is not
 // in this tree. Where each number came from:
 //
-//   PANES     src/workshop/view/world/house/layout.ts `panes()`, evaluated at 57df066b (rounded to 0.001)
+//   PANES     src/workshop/view/world/house/layout.ts `panes()`, evaluated at 5b96ba76 (rounded to 0.001)
 //   HEARTH    layout.ts `HEARTH.x` (41), `FB` (-5, the bay's floor) + 1 for the fire's height, `ROCK_Z` (9) + 0.6
 //             for the firebox's middle, set into the rock
-//   PLACES    src/workshop/view/world/house/views.ts `POSES` at 57df066b: each view's camera `pos`, and `target`
+//   PLACES    src/workshop/view/world/house/views.ts `POSES` at 5b96ba76: each view's camera `pos`, and `target`
 //             for which way it faces (the bench's is its own camera's nominal home at 1440x900)
 //   OUTLINE   layout.ts `HALL`, `BAY`, `LOFT_X`, `EAST_OPENING` (the plan's walls, for drawing only)
 //
@@ -25,8 +25,8 @@ export const PANES: readonly PaneSpec[] = [
   { id: 'bay-east', centre: [48.45, 0.525, 21.5], normal: [1, 0, 0], along: [0, 0, -1], width: 24, height: 10.35, kind: 'wall' },
   { id: 'bay-south', centre: [39.05, 0.525, 34.45], normal: [0, 0, 1], along: [1, 0, 0], width: 16.9, height: 10.35, kind: 'wall' },
   { id: 'east-gable', centre: [30.45, 22.027, 18.5], normal: [1, 0, 0], along: [0, 0, -1], width: 47, height: 24.855, kind: 'wall' },
-  { id: 'round', centre: [-26.45, 19, 19.5], normal: [-1, 0, 0], along: [0, 0, 1], width: 6.2, height: 6.2, kind: 'round' },
-  { id: 'skylight', centre: [-19.5, 22.731, 35.6], normal: [0, 0.819, 0.574], along: [1, 0, 0], width: 8, height: 9.766, kind: 'skylight' },
+  { id: 'round', centre: [-19.5, 16.6, 42.45], normal: [0, 0, 1], along: [1, 0, 0], width: 4.8, height: 4.8, kind: 'round' },
+  { id: 'skylight', centre: [-19.7, 30.854, 24], normal: [0, 0.819, 0.574], along: [1, 0, 0], width: 8.2, height: 9.766, kind: 'skylight' },
 ];
 
 export const HEARTH: V3 = [41, -4, 9.6];
@@ -39,9 +39,10 @@ export interface Place {
 export const PLACES: Readonly<Record<ViewId, Place>> = {
   room: { pos: [-14.2, 17.2, 30], target: [16, -1.3, 6.5] },
   bench: { pos: [0, 21.8, 30.4], target: [0, 0.6, 1.2] },
-  vibe: { pos: [-16.2, 16.6, 11.5], target: [-26, 18, 20.5] },
-  relax: { pos: [31.4, -1.1, 22.2], target: [62, -3.6, 14.5] },
-  loft: { pos: [-16.4, 16.6, 24.6], target: [-20, 17, 37.5] },
+  vibe: { pos: [-17.6, 17, 26], target: [-20, 16.2, 42] },
+  relax: { pos: [29.5, 1.2, 25], target: [48, -1.5, 17.5] },
+  // lying on the daybed under the skylight, looking up at it
+  loft: { pos: [-19.7, 14.2, 21.4], target: [-19.7, 30.8, 25] },
 };
 
 export const facingOf = (p: Place): V3 => {
