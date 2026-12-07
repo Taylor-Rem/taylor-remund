@@ -121,7 +121,8 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   const all = new Box3();
   for (const p of placed) all.union(new Box3().setFromCenterAndSize(p.home.clone().setY(p.size[1] / 2), new Vector3(...p.size)));
   if (all.isEmpty()) all.set(new Vector3(-2, 0, -2), new Vector3(2, 2, 2));
-  postObj.position.set(all.min.x - 1.2, 0, one ? 0 : all.max.z - 1);
+  const things = all.clone();
+  postObj.position.set(all.min.x - (one ? 0.6 : 1.2), 0, one ? all.min.z : all.max.z - 1);
   world.add(postObj);
   all.expandByObject(postObj);
 
@@ -134,7 +135,9 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   const dist = new Vector3(...bulb).distanceTo(new Vector3(...aim));
   RIG.key.intensity = 230 * Math.pow(dist / 5.6, 2) * 0.35;
   RIG.key.angle = Math.min(1.35, Math.atan((Math.hypot(size.x, size.z) * 0.55) / dist) + 0.3);
-  RIG.bounce.intensity = 10 * Math.pow(dist / 5.6, 2) * 0.4;
+  // the bounce (a point light over the pool) goes above the tallest thing, or it makes a hot spot on whatever is near it
+  RIG.bounce.height = size.y + 3;
+  RIG.bounce.intensity = 10 * Math.pow(RIG.bounce.height / 3, 2) * 0.4;
   RIG.wash.night = 0;
   RIG.key.penumbra = 0.55;
   RIG.wash.intensity = 0;
@@ -147,7 +150,7 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   for (const p of placed) {
     const g = p.def.glow;
     if (!g) continue;
-    const light = new PointLight(new Color().fromArray(g.colour as number[]), 0, g.reach, 2);
+    const light = new PointLight(new Color(g.colour[0], g.colour[1], g.colour[2]), 0, g.reach, 2);
     light.position.set(...g.at);
     p.obj.add(light);
     glows.push({ light, strength: 6 * g.reach });
@@ -165,13 +168,17 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   // the stage's camera frames its subject whole at zoom 0: the subject is what is shown (the catalogue's own `look`
   // keeps the bench's box as its subject, which cannot go wider than the bench)
   const frame = (): void => {
-    const subject = all.clone();
+    const subject = one ? things.clone() : all.clone();
     const cam = show.stage.camera;
-    cam.setSubject(subject.clone().expandByScalar(4), { bounds: subject.clone().expandByScalar(40) });
+    // a thing alone may be looked at as close as its own size (a station is the bench's closest; a mug is far smaller)
+    const s = subject.getSize(new Vector3());
+    cam.stationSize = Math.min(3.6, Math.max(s.x, s.y, s.z) * 0.6);
+    cam.lookSize = cam.stationSize;
+    cam.setSubject(subject.clone().expandByScalar(one ? 0.5 : 4), { bounds: subject.clone().expandByScalar(40) });
     const c = subject.getCenter(new Vector3());
-    c.y *= 0.5;
+    if (!one) c.y *= 0.5;
     const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
-    const d = fitDistance(subject, c, cam.fov, aspect, cam.pitch, 0.04);
+    const d = fitDistance(subject, c, cam.fov, aspect, cam.pitch, one ? 0.12 : 0.04);
     cam.cutTo({ focus: [c.x, c.y, c.z], zoom: cam.zoomForDistance(d) });
     cam.focusOn(c);
   };

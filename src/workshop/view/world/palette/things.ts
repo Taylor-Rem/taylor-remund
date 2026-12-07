@@ -15,7 +15,7 @@ export const thingPalette = {
   birch: '#cdb48c', // split firewood's faces, raw ends
   bark: '#4a3a2c', // firewood's bark
   // cloth
-  wool: '#a48e6c', // the oatmeal of a sofa and a cushion
+  wool: '#97815f', // the oatmeal of a sofa and a cushion
   'wool-rust': '#9a5236', // a blanket, the rug's ground
   'wool-moss': '#5e6b45', // a cushion, the rug's border
   'wool-cream': '#d6c6a4', // a blanket's stripe, the rug's field

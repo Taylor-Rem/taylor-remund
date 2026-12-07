@@ -35,11 +35,11 @@ function piping(cx: number, y: number, cz: number, w: number, d: number, rr: num
 }
 
 /** A seat cushion with its piping round the top and bottom seams, at (cx, y0, cz). */
-function seatCushion(b: PieceBuilder, cls: ThingClass | MaterialClass, colour: Colour, cx: number, y0: number, cz: number, w: number, h: number, d: number, seed: number, sat: number, rot?: Matrix4): void {
+function seatCushion(b: PieceBuilder, cls: ThingClass | MaterialClass, colour: Colour, cx: number, y0: number, cz: number, w: number, h: number, d: number, seed: number, sat: number, rot?: Matrix4, pipe = true): void {
   const R = rng(seed);
   const g = transform(pillow({ w, h, d, box: 0.22, sat, satAt: [R.spread(0.3), 0.2 + R.spread(0.2)], waist: 0.05, seed }), Tm(cx, y0, cz));
   const parts: KitPart[] = [tp(cls, g, colour, { seed, jitter: 0.03 })];
-  if (b.detail === 'high') {
+  if (b.detail === 'high' && pipe) {
     for (const yy of [y0 + h * 0.08, y0 + h * 0.92]) parts.push(tp(cls, piping(cx, yy, cz, w * 0.985, d * 0.985, Math.min(w, d) * 0.12, 0.0045), colour, { seed: seed + 1, shade: 0.92 }));
   }
   for (const q of parts) b.add(rot ? { ...q, geometry: transform(q.geometry, rot) } : q);
@@ -94,7 +94,7 @@ export function armchair(seed = 1): Piece {
     b.add(tp('wood', transform(turned([[0, 0], [0.028, 0, { fillet: 0.01 }], [0.036, 0.04, { fillet: 0.015 }], [0.03, legH, { sharp: true }], [0, legH]], { segs: 12 }), Tm(x, 0, z)), 'walnut', { seed: seed + 1 }));
   b.add(tp('leather', rbox(0, legH, 0.0, W - 0.02, seatTop - legH - 0.12, D - 0.02, 0.05), 'leather', lea(2, 0.92)));
   // the back: curved a little round the sitter, built as a cushion stood up
-  const back = pillow({ w: W - 0.04, h: 0.22, d: backH - legH, box: 0.35, waist: 0.04, seed: seed + 3 });
+  const back = pillow({ w: W - 0.04, h: 0.22, d: backH - legH, box: 0.62, segs: 48, waist: 0.04, seed: seed + 3 });
   b.add(tp('leather', transform(back, chain(Tm(0, legH, -D / 2 + 0.11), new Matrix4().makeRotationX(-Math.PI / 2 + 0.08), Tm(0, -0.11, (backH - legH) / 2))), 'leather', lea(3)));
   // arms: a padded side and a rolled top that overhangs outward; brass nails down the front
   for (const s of [-1, 1]) {
@@ -154,7 +154,7 @@ export function daybed(seed = 1): Piece {
     b.add(tp('wood', transform(turned([[0, 0], [0.011, 0, { sharp: true }], [0.009, 0.06], [0.013, (backH - deck) * 0.5, { fillet: 0.01 }], [0.009, backH - deck - 0.13], [0.011, backH - deck - 0.07, { sharp: true }], [0, backH - deck - 0.07]], { segs: 8 }), Tm(x, deck, -D / 2 + post / 2)), 'oak', oak(21 + k, 0.97)));
   }
   // the mattress, tufted, its piping round both seams
-  seatCushion(b, 'cloth', 'linen', 0, deck - 0.03, 0.01, W - post * 2 - 0.01, matH, D - post * 2 - 0.01, seed + 40, 0.12);
+  seatCushion(b, 'cloth', 'linen', 0, deck - 0.03, 0.01, W - post * 2 - 0.01, matH, D - post * 2 - 0.01, seed + 40, 0.12, undefined, false);
   if (b.detail === 'high')
     for (let i = 0; i < 6; i++)
       for (let j = 0; j < 2; j++)
@@ -180,7 +180,7 @@ export function daybed(seed = 1): Piece {
   }
   // two cushions leaned against the back
   for (const [k, x, c] of [[0, -0.45, 'wool-moss'], [1, 0.05, 'wool-cream']] as const) {
-    const cu = pillow({ w: 0.48, h: 0.16, d: 0.48, box: 0.45, waist: 0.07, seed: seed + 60 + k, sat: 0.1 });
+    const cu = pillow({ w: 0.48, h: 0.16, d: 0.48, box: 1.0, waist: 0.03, seed: seed + 60 + k, sat: 0.1 });
     b.add(tp('cloth', transform(cu, chain(Tm(x + R.spread(0.03), deck - 0.03 + matH + 0.24, -D / 2 + post + 0.14), new Matrix4().makeRotationX(-Math.PI / 2 + 0.3), new Matrix4().makeRotationY(R.spread(0.15)), Tm(0, -0.08, 0))), c, { seed: seed + 61 + k }));
   }
   return stand(b);

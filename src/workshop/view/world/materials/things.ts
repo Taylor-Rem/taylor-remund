@@ -62,8 +62,8 @@ const DEFS: Record<ThingClass, ThingClassDef> = {
   // cloth's own colour, a little lighter where it has been sat on and rubbed (wear), darker in the folds (cavity).
   cloth: {
     kind: 'physical',
-    props: { roughness: 0.93, metalness: 0, envMapIntensity: 0.3, sheen: 1, sheenRoughness: 0.6, specularIntensity: 0.15 },
-    params: { weave: 95, weaveContrast: 0.16, weaveBump: 0.0009, slub: 0.14, slubScale: 7, cavDark: 0.5, rubbed: 0.16, sheen: 0.7, fuzz: 0.4 },
+    props: { roughness: 0.93, metalness: 0, envMapIntensity: 0.3, sheen: 1, sheenRoughness: 0.85, specularIntensity: 0.1 },
+    params: { weave: 95, weaveContrast: 0.16, weaveBump: 0.0009, slub: 0.14, slubScale: 7, cavDark: 0.5, rubbed: 0.16, sheen: 0.3, fuzz: 0.22 },
     glsl: /* glsl */ `
 float wAA = pAA(u_weave, pFw);
 vec2 th = abs(fract(pP.xy * u_weave) - 0.5) * 2.0;
@@ -78,7 +78,7 @@ float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
 float rim = pow(1.0 - pFacing, 2.0);
 pAlbedo = col * (1.0 + rim * u_fuzz * smoothstep(0.02, 0.3, lum));
 pSheen = min(col * 1.3, vec3(0.9)) * u_sheen;
-pSpec = 0.6;
+pSpec = 0.3;
 pRough = 0.93;
 #ifndef TIER_LOW
 pH = thread * u_weaveBump * wAA + sl.g * u_weaveBump * 1.5;
@@ -89,7 +89,7 @@ pH = thread * u_weaveBump * wAA + sl.g * u_weaveBump * 1.5;
   leather: {
     kind: 'standard',
     props: { roughness: 0.55, metalness: 0, envMapIntensity: 0.55 },
-    params: { pebble: 140, pebbleBump: 0.0007, mottle: 0.18, cavDark: 0.6, burnish: 0.35, rough: 0.58, burnishRough: 0.3 },
+    params: { pebble: 140, pebbleBump: 0.0007, mottle: 0.18, cavDark: 0.6, burnish: 0.3, rough: 0.66, burnishRough: 0.44 },
     glsl: /* glsl */ `
 vec4 n1 = pNoise4(pP * u_pebble);
 vec4 n2 = pFbm4(pP * 3.0);
@@ -100,7 +100,7 @@ col *= 1.0 - pCav * u_cavDark;
 col = mix(col, col * 1.45 + vec3(0.012, 0.006, 0.0), burn);
 pAlbedo = col;
 pRough = mix(u_rough + (n2.g - 0.5) * 0.12, u_burnishRough, burn) + (n1.r - 0.5) * 0.1 * pAAp;
-pSpec = 0.8;
+pSpec = 0.6;
 #ifndef TIER_LOW
 pH = (1.0 - abs(n1.r * 2.0 - 1.0)) * u_pebbleBump * pAAp;
 #endif

@@ -22,9 +22,9 @@ function bodyOutline(R: ReturnType<typeof rng>): Array<[number, number]> {
   // an offset double cutaway: the upper horn longer, the waist pinched, the lower bout wide
   const pts: Array<[number, number]> = [];
   const ctrl: Array<[number, number]> = [
-    [0.04, 0.0], [0.09, 0.07], [0.13, 0.12], [0.155, 0.09], [0.15, 0.02], [0.135, -0.06], [0.12, -0.13], [0.15, -0.22], [0.18, -0.32],
-    [0.17, -0.42], [0.12, -0.49], [0.0, -0.515], [-0.12, -0.49], [-0.17, -0.42], [-0.18, -0.31], [-0.155, -0.22], [-0.13, -0.15],
-    [-0.14, -0.07], [-0.15, 0.0], [-0.13, 0.04], [-0.09, 0.03], [-0.04, 0.0],
+    [0.045, -0.01], [0.075, 0.06], [0.105, 0.122], [0.135, 0.128], [0.155, 0.08], [0.155, 0.0], [0.14, -0.08], [0.13, -0.15],
+    [0.15, -0.23], [0.175, -0.32], [0.17, -0.42], [0.12, -0.49], [0.0, -0.515], [-0.12, -0.49], [-0.17, -0.42], [-0.18, -0.32],
+    [-0.16, -0.23], [-0.135, -0.15], [-0.14, -0.07], [-0.15, 0.0], [-0.14, 0.05], [-0.11, 0.062], [-0.075, 0.032], [-0.045, -0.01],
   ];
   // smooth it: a closed Catmull-Rom through the control points
   const n = ctrl.length;
@@ -51,7 +51,7 @@ export function bass(seed = 1): Piece {
   const inst: KitPart[] = [];
   {
     const outline = bodyOutline(R).map(([x, y]) => [x, y + bodyH] as [number, number]);
-    const body = extrudeM(outline, T0, { radius: 0.004, bevel: 0.012, bevelBase: 0.01, segs: 4 });
+    const body = extrudeM(outline, T0, { radius: 0.004, bevel: 0.008, bevelBase: 0.006, segs: 4 });
     // sunburst: dark at the rim, honey in the middle (the finish worn pale near the edge where the arm rests)
     const dark = rgbOf('bass-sunburst'), mid = mixRgb(rgbOf('ash'), rgbOf('amber'), 0.35);
     colourBy(body, (x, y) => {
@@ -62,8 +62,8 @@ export function bass(seed = 1): Piece {
     });
     inst.push(tp('lacquer', finishAll(body, 0.9)));
     // the pickguard: a thin plate following the upper body
-    const pg: Array<[number, number]> = [[-0.12, 0.47], [-0.06, 0.53], [0.03, 0.515], [0.11, 0.6], [0.135, 0.56], [0.12, 0.42], [0.08, 0.32], [0.09, 0.2], [0.03, 0.14], [-0.06, 0.2], [-0.1, 0.32]];
-    inst.push(tp('lacquer', finishAll(transform(extrudeM(pg, 0.003, { radius: 0.02, bevel: 0.0012 }), Tm(0, 0, T0)), 0.7), 'piano-black', { seed: seed + 2, shade: 1.4 }));
+    const pg: Array<[number, number]> = [[-0.1, 0.3], [-0.09, 0.44], [-0.05, 0.5], [0.045, 0.5], [0.09, 0.565], [0.118, 0.56], [0.118, 0.47], [0.1, 0.36], [0.07, 0.27], [0.03, 0.238], [-0.06, 0.25]];
+    inst.push(tp('lacquer', finishAll(transform(extrudeM(pg, 0.003, { radius: 0.02, bevel: 0.0012 }), Tm(0, 0, T0)), 0.7), 'ivory', { seed: seed + 2, shade: 0.92 }));
     // pickups: two dark bars with pole pieces
     for (const [y, w] of [[0.34, 0.075], [0.2, 0.085]] as const) {
       inst.push(tp('rubber', transform(rbox(0, 0, 0, w, 0.02, 0.014, 0.004, { segs: 2 }), chain(Tm(0, y, T0 - 0.004), new Matrix4().makeRotationX(Math.PI / 2))), 'ink', { seed: seed + 3 }));
@@ -89,7 +89,7 @@ export function bass(seed = 1): Piece {
     inst.push(tp('metal', transform(sb, chain(Tm(0, 0, T0 / 2), new Matrix4().makeRotationZ(Math.PI))), 'steel', { seed: seed + 21 }));
   }
   // the neck: from the body's top (y = 0.5) to the headstock (y = 1.12), tapering, a fingerboard on its face
-  const n0 = bodyH - 0.06, n1 = 1.12;
+  const n0 = bodyH - 0.06, n1 = 1.01;
   {
     const neck = transform(rbox(0, 0, 0, 0.055, n1 - n0, 0.024, 0.01, { segs: 3 }), Tm(0, n0, 0.037));
     // taper it: wider at the body
@@ -110,7 +110,7 @@ export function bass(seed = 1): Piece {
     inst.push(tp('wood', fb, 'walnut', { seed: seed + 31, shade: 0.55 }));
     // frets: 20, closer together toward the body; and dots
     if (hi) {
-      const scale = 0.86; // nut to bridge
+      const scale = 0.86; // nut to bridge (a 34-inch scale)
       for (let k = 1; k <= 20; k++) {
         const d = scale - scale / Math.pow(2, k / 12);
         const y = n1 - 0.02 - d;

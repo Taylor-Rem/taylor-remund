@@ -17,7 +17,7 @@ export function rug(seed = 1): Piece {
   const W = 2.4, D = 1.6;
   const ground = rgbOf('wool-rust'), field = rgbOf('wool-cream'), fig = rgbOf('wool-blue'), border = rgbOf('wool-moss');
   const g = clothSheet({
-    nu: 96, nv: 64, t: m(0.012),
+    nu: 72, nv: 48, t: m(0.012),
     at: (u, v) => {
       // lying flat, one corner turned up a little and a soft ruck across it
       const x = (u - 0.5) * W, z = (v - 0.5) * D;
@@ -118,7 +118,7 @@ export function looseCushion(seed = 1): Piece {
   const R = rng(seed);
   const b = begin('cushion', seed, 0.1);
   const w = 0.45, h = 0.14, d = 0.45;
-  b.add(tp('cloth', pillow({ w, h, d, box: 0.5, waist: 0.12, sat: 0.18, seed: seed + 1 }), 'wool-moss', { seed: seed + 2 }));
+  b.add(tp('cloth', pillow({ w, h, d, box: 1.0, waist: 0.04, sat: 0.18, seed: seed + 1 }), 'wool-moss', { seed: seed + 2 }));
   // a button in the middle, pulled in
   b.add(tp('cloth', transform(turned([[0, 0], [0.014, 0, { fillet: 0.004 }], [0.013, 0.008, { fillet: 0.004 }], [0, 0.009]], { segs: 10 }), Tm(R.spread(0.01), h * 0.72, 0)), 'wool-cream', { seed: seed + 3 }));
   return stand(b);
