@@ -68,6 +68,29 @@ export function colourBy(g: BufferGeometry, f: (x: number, y: number, z: number,
   return g;
 }
 
+/**
+ * Wear: mix the colour already on a geometry toward `c` by `f(x, y, z)` (0 none .. 1 all, clamped), in the
+ * geometry's own space: the pale front of a handled arm, a scuffed toe, a rubbed corner. Returns it.
+ */
+export function wear(g: BufferGeometry, c: Colour, f: (x: number, y: number, z: number) => number): BufferGeometry {
+  const col = g.getAttribute(ATTR.color);
+  const pos = g.getAttribute('position');
+  const [r, gg, b] = rgbOf(c);
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.max(0, f(pos.getX(i), pos.getY(i), pos.getZ(i))));
+    if (t === 0) continue;
+    col.setXYZ(i, col.getX(i) + (r - col.getX(i)) * t, col.getY(i) + (gg - col.getY(i)) * t, col.getZ(i) + (b - col.getZ(i)) * t);
+  }
+  col.needsUpdate = true;
+  return g;
+}
+
+/** 0 below `a`, 1 above `b`, smooth between. */
+export function ramp(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
 /** Mix two linear colours. */
 export function mixRgb(a: readonly number[], b: readonly number[], t: number): [number, number, number] {
   return [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t];

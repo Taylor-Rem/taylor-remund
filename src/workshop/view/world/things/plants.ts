@@ -8,21 +8,42 @@ import { rng, type Rng } from '../../kit/rng.ts';
 import { transform } from '../../kit/deform.ts';
 import { chain } from '../../kit/compose.ts';
 import type { PieceBuilder } from '../../kit/compose.ts';
-import { tp, leafBlade, colourBy, rgbOf, mixRgb } from '../kit/things.ts';
+import { tp, leafBlade, colourBy, rgbOf, mixRgb, tintThing, wear, ramp } from '../kit/things.ts';
+import { ellipsoid } from '../../kit/solids.ts';
 import { begin, stand, turned, tube, curveTube, Tm, m } from './shared.ts';
 
 /** A clay pot with a rolled rim, its soil, on a saucer. Glazed or bare terracotta. */
 function pot(b: PieceBuilder, r: number, h: number, seed: number, glazed: boolean): void {
-  const body = turned([[0, 0], [r * 0.72, 0, { fillet: 0.01 }], [r, h - 0.04], [r + 0.012, h - 0.035, { fillet: 0.006 }], [r + 0.014, h, { fillet: 0.008 }], [r - 0.012, h, { fillet: 0.004 }], [r - 0.014, h - 0.03], [0, h - 0.03]], { segs: 24 });
+  const R = rng(seed + 900);
+  const ph = R.range(0, 6.3);
+  // the wall's radius at a height, and rings up it where the glaze's dipped line falls (so the line lands on vertices
+  // rather than spreading into a gradient down the whole wall)
+  const wall = (y: number): number => r * 0.72 + (r - r * 0.72) * (y / (h - 0.04));
+  const rings: Array<[number, number]> = glazed ? [0.024, 0.03, 0.036, 0.042, 0.05, 0.06].map((y) => [wall(y), y]) : [];
+  const body = turned([[0, 0], [r * 0.72, 0, { fillet: 0.01 }], ...rings, [r, h - 0.04], [r + 0.012, h - 0.035, { fillet: 0.006 }], [r + 0.014, h, { fillet: 0.008 }], [r - 0.012, h, { fillet: 0.004 }], [r - 0.014, h - 0.03], [0, h - 0.03]], { segs: 24 });
   if (glazed) {
+    // dipped: the glaze stops short of the foot in a line that wavers a little, darker just above it where it ran
+    const edge = (x: number, z: number): number => m(0.033 + 0.004 * Math.sin(Math.atan2(z, x) * 3 + ph) + 0.002 * Math.sin(Math.atan2(z, x) * 7 + ph * 2));
     const s = body.getAttribute('surf');
     const pos = body.getAttribute('position');
-    for (let i = 0; i < s.count; i++) s.setZ(i, pos.getY(i) > m(0.03) ? 1 : 0);
-    colourBy(body, (_x, y) => (y > m(0.03) ? rgbOf('glaze-teal') : rgbOf('terracotta')));
+    for (let i = 0; i < s.count; i++) s.setZ(i, pos.getY(i) > edge(pos.getX(i), pos.getZ(i)) ? 1 : 0);
+    const deep = mixRgb(rgbOf('glaze-teal'), rgbOf('ink'), 0.25);
+    colourBy(body, (x, y, z) => (y > edge(x, z) ? (y < edge(x, z) + m(0.012) ? deep : rgbOf('glaze-teal')) : rgbOf('terracotta')));
     b.add(tp('clay', body));
-  } else b.add(tp('clay', body, 'terracotta', { seed, jitter: 0.05 }));
+  } else {
+    // bare terracotta, darker at the foot where the saucer's water sits
+    tintThing(body, 'terracotta', { seed, jitter: 0.05 });
+    wear(body, 'soil', (_x, y) => 0.25 * (1 - ramp(m(0.0), m(0.04), y)));
+    b.add(tp('clay', body));
+  }
   b.add(tp('clay', turned([[0, 0], [r * 0.85, 0, { fillet: 0.004 }], [r * 0.92, 0.022, { fillet: 0.004 }], [r * 0.86, 0.022], [0, 0.012]], { segs: 24 }), 'terracotta', { seed: seed + 1, shade: 0.9 }));
   b.add(tp('clay', transform(turned([[0, 0], [r - 0.015, 0, { sharp: true }], [r - 0.015, 0.01], [0, 0.016]], { segs: 24, band: 0 }), Tm(0, h - 0.05, 0)), 'soil', { seed: seed + 2 }));
+  // on the soil: a few bits of bark mulch and a pebble
+  for (let k = 0; k < 5; k++) {
+    const a = R.range(0, 6.3), d = R.range(0.02, r - 0.03);
+    const big = k === 0;
+    b.small(tp(big ? 'clay' : 'wood', transform(ellipsoid({ rx: m(big ? 0.012 : 0.01), ry: m(big ? 0.007 : 0.003), rz: m(big ? 0.01 : 0.006), segs: 6 }), chain(Tm(Math.cos(a) * d, h - 0.037, Math.sin(a) * d), new Matrix4().makeRotationY(R.range(0, 3)))), big ? 'ash' : 'bark', { seed: seed + 3 + k, shade: big ? 0.8 : 1.3 }));
+  }
 }
 
 /** One leaf on its stalk, from `at` toward `dir`, tinted between two greens by its age. */
@@ -42,7 +63,7 @@ export function plantTall(seed = 1): Piece {
   pot(b, potR, potH, seed, false);
   const H = 1.5;
   const trunk: Array<[number, number, number]> = [[0, potH - 0.05, 0], [R.spread(0.03), 0.7, R.spread(0.03)], [R.spread(0.06), 1.1, R.spread(0.06)], [R.spread(0.08), H - 0.15, R.spread(0.08)]];
-  b.add(tp('wood', curveTube(trunk, 0.014, { segs: 6, taper: (t) => 1 - t * 0.5 }), 'bark', { seed: seed + 1 }));
+  b.add(tp('wood', curveTube(trunk, 0.014, { segs: 6, n: 16, step: m(0.08), taper: (t) => 1 - t * 0.5 }), 'bark', { seed: seed + 1 }));
   // leaves along the upper stem and two branches, each fanned round
   const along = (t: number): Vector3 => {
     const k = Math.min(trunk.length - 2, Math.floor(t * (trunk.length - 1)));
@@ -76,7 +97,7 @@ export function plantBroad(seed = 1): Piece {
     const base = new Vector3(c * 0.03, potH - 0.04, -s * 0.03);
     const tip = new Vector3(c * out, potH + rise, -s * out);
     const mid = base.clone().lerp(tip, 0.5).add(new Vector3(0, 0.12, 0));
-    b.add(tp('leaf', curveTube([[base.x, base.y, base.z], [mid.x, mid.y, mid.z], [tip.x, tip.y, tip.z]], 0.006, { segs: 5, taper: (t) => 1 - t * 0.4 }), 'leaf', { seed: seed + i }));
+    b.add(tp('leaf', curveTube([[base.x, base.y, base.z], [mid.x, mid.y, mid.z], [tip.x, tip.y, tip.z]], 0.006, { segs: 5, n: 10, step: m(0.05), taper: (t) => 1 - t * 0.4 }), 'leaf', { seed: seed + i }));
     const len = R.range(0.32, 0.45);
     leaf(b, R, tip, yaw, 0.3 + R.spread(0.3), len, len * 0.85, 'heart', 0.9 + R.range(0, 0.4), 0, [6, 3]);
   }
@@ -117,7 +138,7 @@ export function plantTrailing(seed = 1): Piece {
       const y = top + 0.01 - (t < 0.15 ? -t * 0.1 : (t - 0.15) * len);
       pts.push([c * out, Math.max(0.015, y), s * out]);
     }
-    b.add(tp('leaf', curveTube(pts, 0.0028, { segs: 4 }), 'leaf-dark', { seed: seed + 10 + v }));
+    b.add(tp('leaf', curveTube(pts, 0.0028, { segs: 4, n: 12 }), 'leaf-dark', { seed: seed + 10 + v }));
     for (let k = 1; k < 8; k++) {
       const p = pts[k]!;
       leaf(b, R, new Vector3(p[0], p[1], p[2]), yaw + R.spread(1.2), R.range(-0.6, 0.4), 0.06 + R.range(0, 0.02), 0.05, 'heart', 0.4, 0, [5, 2]);

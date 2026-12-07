@@ -50,14 +50,22 @@ export function floorLamp(seed = 1): Piece {
   b.add(tp('brass', tube([[0, 0.83, 0], [0, 1.3, 0]], 0.009), 'brass', { seed: seed + 4 }));
   b.add(tp('brass', transform(turned([[0, 0], [0.02, 0, { fillet: 0.004 }], [0.022, 0.06, { fillet: 0.004 }], [0.012, 0.07], [0, 0.07]], { segs: 12 }), Tm(0, 1.28, 0)), 'brass', { seed: seed + 5 }));
   // the harp that holds the shade
-  b.add(tp('brass', curveTube([[-0.12, 1.32, 0], [-0.1, 1.42, 0], [0, 1.55, 0], [0.1, 1.42, 0], [0.12, 1.32, 0]], 0.003, { segs: 5 }), 'brass', { seed: seed + 6 }));
+  b.add(tp('brass', curveTube([[-0.12, 1.32, 0], [-0.1, 1.44, 0], [0, 1.6, 0], [0.1, 1.44, 0], [0.12, 1.32, 0]], 0.003, { segs: 5 }), 'brass', { seed: seed + 6 }));
+  // the finial that holds the shade down on the harp, just above the shade's top
+  b.small(tp('brass', transform(turned([[0, 0], [0.008, 0, { sharp: true }], [0.011, 0.012, { fillet: 0.004 }], [0.006, 0.024, { fillet: 0.003 }], [0.004, 0.03, { fillet: 0.002 }], [0, 0.034]], { segs: 10 }), Tm(0, 1.598, 0)), 'brass', { seed: seed + 10, shade: 0.95 }));
+  // the height joint's thumbscrew, its knurled head turned out to one side
+  b.small(tp('brass', transform(turned([[0, 0], [0.003, 0, { sharp: true }], [0.003, 0.012], [0.009, 0.013, { fillet: 0.002 }], [0.009, 0.022, { fillet: 0.002 }], [0, 0.023]], { segs: 10 }), chain(Tm(0.016, 0.815, 0), new Matrix4().makeRotationZ(-Math.PI / 2))), 'brass', { seed: seed + 11, shade: 0.85 }));
   b.add(noShadow(tp('glow', bulb(1.34, 0.032), 'bulb-warm')));
   // the shade
   b.add(tp('shade', drumShade(0.17, 0.23, 0.32, H - 0.33), 'linen', { seed: seed + 7 }));
   for (const [r, y] of [[0.17, H - 0.01], [0.23, H - 0.33]] as const)
     b.add(tp('brass', transform(turned([[r, 0], [r + 0.004, 0.002, { fillet: 0.002 }], [r, 0.004]], { segs: 40, caps: false }), Tm(0, y - 0.002, 0)), 'brass', { seed: seed + 8 }));
   // the pull chain
-  b.small(tp('brass', tube([[0.02, 1.3, 0], [0.025, 1.18 + R.spread(0.01), 0.005]], 0.0015, { segs: 3 }), 'brass', { seed: seed + 9 }));
+  const pull = 1.18 + R.spread(0.01);
+  b.small(tp('brass', tube([[0.02, 1.3, 0], [0.025, pull, 0.005]], 0.0015, { segs: 3 }), 'brass', { seed: seed + 9 }));
+  b.small(tp('brass', transform(turned([[0, 0], [0.004, 0.002, { fillet: 0.003 }], [0.0045, 0.012, { fillet: 0.003 }], [0, 0.015]], { segs: 8 }), Tm(0.025, pull - 0.014, 0.005)), 'brass', { seed: seed + 12 }));
+  // the shade's seam at its back: the cloth's two ends lapped and glued
+  b.small(tp('shade', transform(rbox(0, 0, 0, 0.012, 0.318, 0.003, 0.001), chain(Tm(0, H - 0.33, -0.232), new Matrix4().makeRotationX(Math.atan((0.23 - 0.17) / 0.32)))), 'linen', { seed: seed + 13, shade: 0.92 }));
   // (no cord across the floor: the house runs no cords, and the lamp stands centred on its light)
   return stand(b);
 }
@@ -73,6 +81,12 @@ export function tableLamp(seed = 1): Piece {
   b.add(tp('clay', body, 'glaze-teal', { seed: seed + 1 }));
   b.add(tp('brass', transform(turned([[0, 0], [0.022, 0, { fillet: 0.004 }], [0.012, 0.02], [0.01, 0.07], [0.016, 0.08, { fillet: 0.003 }], [0, 0.085]], { segs: 12 }), Tm(0, 0.25, 0)), 'brass', { seed: seed + 2 }));
   b.add(noShadow(tp('glow', bulb(0.33, 0.024), 'bulb-warm')));
+  // the socket's turn key, under the shade's edge where a hand finds it
+  b.small(tp('brass', transform(turned([[0, 0], [0.0025, 0, { sharp: true }], [0.0025, 0.014], [0.006, 0.015, { fillet: 0.002 }], [0.006, 0.02, { fillet: 0.002 }], [0, 0.021]], { segs: 8 }), chain(Tm(0.012, 0.318, 0), new Matrix4().makeRotationZ(-Math.PI / 2))), 'brass', { seed: seed + 4 }));
+  b.small(tp('brass', transform(rbox(0, 0, 0, 0.003, 0.012, 0.009, 0.001), Tm(0.034, 0.312, 0)), 'brass', { seed: seed + 5 }));
+  // the harp's finial on the shade's top
+  b.small(tp('brass', transform(turned([[0, 0], [0.007, 0, { sharp: true }], [0.009, 0.01, { fillet: 0.004 }], [0.004, 0.02, { fillet: 0.002 }], [0, 0.024]], { segs: 10 }), Tm(0, 0.52, 0)), 'brass', { seed: seed + 6 }));
+  b.small(tp('brass', tube([[0, 0.36, 0], [0, 0.52, 0]], 0.0025, { segs: 4 }), 'brass', { seed: seed + 7 }));
   const shade = drumShade(0.1, 0.17, 0.22, 0.3);
   // soft pleats round the shade
   deform(shade, (x, y, z) => {
@@ -93,6 +107,12 @@ export function pendantGlobe(seed = 1): Piece {
   b.add(tp('brass', transform(turned([[0, 0], [0.06, 0, { fillet: 0.004 }], [0.065, 0.025, { fillet: 0.006 }], [0.03, 0.05, { fillet: 0.01 }], [0.012, 0.06], [0, 0.06]], { segs: 20 }), Tm(0, D - 0.01, 0)), 'brass', { seed: seed + 2 }));
   b.add(noShadow(tp('glow', bulb(D * 0.35, 0.03), 'bulb-warm')));
   b.add(tp('cloth', tube([[0, D + 0.05, 0], [0, D + drop - 0.03, 0]], 0.0045, { segs: 6 }), 'ink', { seed: seed + 3, shade: 1.4 }));
+  // the cord's grip where it enters the gallery, and the gallery's three thumbscrews holding the glass
+  b.small(tp('brass', transform(turned([[0, 0], [0.008, 0, { fillet: 0.002 }], [0.007, 0.025, { fillet: 0.002 }], [0, 0.028]], { segs: 10 }), Tm(0, D + 0.045, 0)), 'brass', { seed: seed + 5, shade: 0.9 }));
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + 0.4;
+    b.small(tp('brass', transform(turned([[0, 0], [0.0025, 0, { sharp: true }], [0.0025, 0.008], [0.006, 0.009, { fillet: 0.002 }], [0.006, 0.014, { fillet: 0.002 }], [0, 0.015]], { segs: 8 }), chain(Tm(Math.cos(a) * 0.058, D + 0.004, Math.sin(a) * 0.058), new Matrix4().makeRotationY(-a), new Matrix4().makeRotationZ(-Math.PI / 2))), 'brass', { seed: seed + 6 + k }));
+  }
   b.add(tp('brass', transform(turned([[0, 0], [0.012, 0, { sharp: true }], [0.05, 0.03, { fillet: 0.006 }], [0.05, 0.04, { sharp: true }], [0, 0.04]], { segs: 20 }), Tm(0, D + drop - 0.04, 0)), 'brass', { seed: seed + 4 }));
   return stand(b);
 }

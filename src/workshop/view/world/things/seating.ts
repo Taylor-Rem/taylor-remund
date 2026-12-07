@@ -9,10 +9,10 @@ import { rng, type Rng } from '../../kit/rng.ts';
 import { transform } from '../../kit/deform.ts';
 import { chain } from '../../kit/compose.ts';
 import { sections } from '../../kit/sweep.ts';
-import { tp, clothSheet, colourBy, rgbOf, mixRgb, type Colour } from '../kit/things.ts';
+import { tp, clothSheet, colourBy, rgbOf, mixRgb, tintThing, wear, ramp, type Colour } from '../kit/things.ts';
 import type { ThingClass } from '../materials/things.ts';
 import type { MaterialClass } from '../../kit/types.ts';
-import { begin, stand, cbox, rbox, turned, tube, curveTube, Tm, m, DEG, pillow } from './shared.ts';
+import { begin, stand, cbox, rbox, turned, tube, curveTube, loopPts, Tm, m, DEG, pillow } from './shared.ts';
 import type { PieceBuilder } from '../../kit/compose.ts';
 
 /** A turned, tapered leg with a collar, from the floor up to `h` metres. */
@@ -154,11 +154,11 @@ export function daybed(seed = 1): Piece {
     b.add(tp('wood', transform(turned([[0, 0], [0.011, 0, { sharp: true }], [0.009, 0.06], [0.013, (backH - deck) * 0.5], [0.009, backH - deck - 0.13], [0.011, backH - deck - 0.07, { sharp: true }], [0, backH - deck - 0.07]], { segs: 6, caps: false }), Tm(x, deck, -D / 2 + post / 2)), 'oak', oak(21 + k, 0.97)));
   }
   // the mattress, tufted, its piping round both seams
-  seatCushion(b, 'cloth', 'linen', 0, deck - 0.03, 0.01, W - post * 2 - 0.01, matH, D - post * 2 - 0.01, seed + 40, 0.12, undefined, false);
+  seatCushion(b, 'cloth', 'ticking', 0, deck - 0.03, 0.01, W - post * 2 - 0.01, matH, D - post * 2 - 0.01, seed + 40, 0.12, undefined, false);
   if (b.detail === 'high')
     for (let i = 0; i < 6; i++)
       for (let j = 0; j < 2; j++)
-        b.small(tp('cloth', transform(turned([[0, 0], [0.01, 0, { fillet: 0.003 }], [0.009, 0.006, { fillet: 0.003 }], [0, 0.007]], { segs: 8 }), Tm(-W / 2 + 0.25 + i * ((W - 0.5) / 5), deck - 0.03 + matH - 0.012, -0.18 + j * 0.36)), 'linen', { seed: seed + 41, shade: 0.85 }));
+        b.small(tp('cloth', transform(turned([[0, 0], [0.01, 0, { fillet: 0.003 }], [0.009, 0.006, { fillet: 0.003 }], [0, 0.007]], { segs: 8 }), Tm(-W / 2 + 0.25 + i * ((W - 0.5) / 5), deck - 0.03 + matH - 0.012, -0.18 + j * 0.36)), 'ticking', { seed: seed + 41, shade: 0.85 }));
   // a cover thrown over the foot of the mattress
   const cover = clothSheet({
     nu: 22, nv: 20, t: m(0.008),
@@ -191,7 +191,7 @@ export function daybed(seed = 1): Piece {
   }
   // two cushions leaned against the back
   for (const [k, x, c] of [[0, -0.45, 'wool-moss'], [1, 0.05, 'wool-cream']] as const) {
-    const cu = pillow({ w: 0.48, h: 0.16, d: 0.48, box: 1.0, waist: 0.03, seed: seed + 60 + k, sat: 0.1 });
+    const cu = pillow({ w: 0.48, h: 0.16, d: 0.48, box: 1.0, waist: 0.03, seed: seed + 60 + k, sat: 0.1, segs: 16 });
     b.add(tp('cloth', transform(cu, chain(Tm(x + R.spread(0.03), deck - 0.03 + matH + 0.24, -D / 2 + post + 0.14), new Matrix4().makeRotationX(-Math.PI / 2 + 0.3), new Matrix4().makeRotationY(R.spread(0.15)), Tm(0, -0.08, 0))), c, { seed: seed + 61 + k }));
   }
   return stand(b);
@@ -221,9 +221,23 @@ export function rockingChair(seed = 1): Piece {
     b.add(tp('wood', tube([[x, 0.03, -0.18], [x, seatY, -0.2], [x * 0.95, 1.06, -0.37]], 0.017, { bendR: 0.3 }), 'walnut', wal(6 + s)));
     // stretchers
     b.add(tp('wood', tube([[x, 0.18, 0.2], [x, 0.18, -0.18]], 0.009), 'walnut', wal(8 + s, 0.95)));
-    // the arm: from the back post forward over the front leg, a little wider at the hand
-    b.add(tp('wood', rbox(0, 0, 0, 0.06, 0.022, 0.46, 0.009), 'walnut', wal(10 + s)));
-    b.parts[b.parts.length - 1]!.geometry = transform(b.parts[b.parts.length - 1]!.geometry, chain(Tm(x + s * 0.015, seatY + 0.2, 0.0), new Matrix4().makeRotationX(0.06)));
+    // the arm: from the back post forward over the front leg, a little wider at the hand; its front third worn
+    // paler and smoother where hands rest on it
+    const arm = wear(tintThing(rbox(0, 0, 0, 0.06, 0.022, 0.46, 0.009), 'walnut', wal(10 + s)), 'oak', (_x, y, z) => 0.45 * ramp(m(0.06), m(0.2), z) * ramp(m(0.008), m(0.02), y));
+    b.add(tp('wood', transform(arm, chain(Tm(x + s * 0.015, seatY + 0.2, 0.0), new Matrix4().makeRotationX(0.06)))));
+    // the front leg's tenon through the arm, wedged: a disc of end grain, a hair proud
+    b.small(tp('wood', transform(turned([[0, 0], [0.0075, 0, { sharp: true }], [0.0075, 0.004, { fillet: 0.0015 }], [0, 0.0045]], { segs: 10 }), Tm(x, seatY + 0.208, 0.2)), 'oak', { seed: seed + 70 + s, shade: 0.85 }));
+    // the cushion's tie round the back leg: a wrap, a knot, two tails
+    const tx = x, ty = seatY + 0.035, tz = -0.195;
+    const wrap: Array<[number, number, number]> = [];
+    for (let k = 0; k <= 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      wrap.push([tx + Math.cos(a) * 0.021, ty + 0.003 * Math.sin(a * 2), tz + Math.sin(a) * 0.021]);
+    }
+    b.small(tp('cloth', curveTube(wrap, 0.004, { segs: 5, n: 20 }), 'wool-rust', { seed: seed + 72 + s, shade: 0.9 }));
+    b.small(tp('cloth', transform(turned([[0, 0], [0.008, 0.002, { fillet: 0.004 }], [0, 0.012]], { segs: 8 }), Tm(tx - s * 0.02, ty - 0.006, tz + 0.012)), 'wool-rust', { seed: seed + 74 + s, shade: 0.9 }));
+    for (const k of [0, 1])
+      b.small(tp('cloth', curveTube([[tx - s * 0.02, ty, tz + 0.015], [tx - s * (0.024 + k * 0.012), ty - 0.04, tz + 0.03 + k * 0.006], [tx - s * (0.02 + k * 0.016), ty - 0.08 - k * 0.012, tz + 0.034]], 0.0035, { segs: 4, n: 8, ends: 'flat' }), 'wool-rust', { seed: seed + 76 + s + k, shade: 0.95 }));
   }
   b.add(tp('wood', tube([[-W / 2 + 0.03, 0.2, 0.0], [W / 2 - 0.03, 0.2, 0.0]], 0.009), 'walnut', wal(12, 0.95)));
   // the seat: a dished board
@@ -243,6 +257,8 @@ export function rockingChair(seed = 1): Piece {
   }
   // a cushion tied on the seat
   b.add(tp('cloth', transform(pillow({ w: W - 0.06, h: 0.05, d: seatD - 0.06, box: 0.35, sat: 0.3, waist: 0.04, seed: seed + 30 }), Tm(0, seatY - 0.01, 0.01)), 'wool-rust', { seed: seed + 31 }));
+  // its welt: a cord sewn round the seam, a shade darker
+  b.small(tp('cloth', curveTube(loopPts(0, seatY + 0.013, 0.01, W - 0.07, seatD - 0.07, 0.05, 3), 0.0045, { segs: 4, n: 32 }), 'wool-rust', { seed: seed + 32, shade: 0.8 }));
   return stand(b);
 }
 
@@ -289,7 +305,7 @@ export function hammock(seed = 1): Piece {
     },
   });
   // stripes across its width: canvas, cream and rust
-  const cA = rgbOf('canvas'), cB = mixRgb(rgbOf('canvas'), rgbOf('linen'), 0.5), cC = rgbOf('wool-rust');
+  const cA = rgbOf('canvas'), cB = mixRgb(rgbOf('canvas'), rgbOf('wool-rust'), 0.2), cC = rgbOf('wool-rust');
   colourBy(bed, (_x, _y, z) => {
     const v = (z / m(bedW) + 0.5) * 9;
     const band = Math.floor(v + 0.5);
