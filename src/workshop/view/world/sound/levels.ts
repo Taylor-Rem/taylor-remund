@@ -80,6 +80,30 @@ export const TUNING = {
     gap: { crack: 1.5, roll: 0.6, grumble: 0.25 },
     demoteDb: 2,
   },
+  /**
+   * The wind's gusts from the sky (`SkyState.gust`, Taylor, 2026-12-07: the gust on the glass is "awesome"), so what is
+   * heard and what is seen are one gust. Between gusts the wind keeps a quieter floor that moves slowly (`floor` and
+   * `floorDepth`, on the gust scale 0..1 the graph's band and level follow). Each gust swells it toward 1 by its
+   * strength (raised to `curve`): a rise over the half second in which the front crosses the pane, a hold, a fall over a few seconds. The
+   * newest takes over the swell from where it is (never a sum). The water thrown at the glass swells the rain on the
+   * panes too, faster and briefer: `glassDb` on the glass bed and the drops at its top, and the drops `patter` times
+   * denser. A gust first seen `over` seconds or more after it began is over.
+   */
+  gust: {
+    floor: 0.2,
+    floorDepth: 0.12,
+    /** the swell's height is the strength raised to this: a light gust is still heard as one */
+    curve: 0.8,
+    rise: 0.5,
+    hold: 0.6,
+    fall: 3,
+    glassRise: 0.12,
+    glassHold: 0.35,
+    glassFall: 1.1,
+    glassDb: 4,
+    patter: 2,
+    over: 8,
+  },
   /** a pan is never harder than this */
   panMax: 0.75,
   /** how quickly the levels follow the sky and the listener (s, time constant) */

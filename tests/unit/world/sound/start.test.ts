@@ -311,6 +311,26 @@ describe('the graph as built', () => {
     for (let i = 0; i < 60; i++) e.step(1 / 60, { ...sky, strike: { ...strike, age: t } }, relax.pos, facingOf(relax), t + 5 + i / 60);
     expect(e.meter().thunders).toBe(0);
   });
+  test('a gust from the sky is taken once, shown on the meter, and swells the wind and the rain on the glass', () => {
+    const c = new FakeContext();
+    const e = new Engine(c as unknown as BaseAudioContext, tiny(), scene);
+    e.setAudible(true, 0);
+    const storm = { ...sky, rain: 1, wind: 0.85, wet: 1 };
+    let t = 0;
+    const tops = { gust: 0, thrown: 0 };
+    for (let i = 0; i < 240; i++) {
+      e.step(1 / 60, { ...storm, gust: t < 1 ? null : { seq: 1, strength: 1, age: t - 1 } }, relax.pos, facingOf(relax), t);
+      const m = e.meter();
+      if (t < 1) expect(m.gust).toBeLessThan(0.5);
+      tops.gust = Math.max(tops.gust, m.gust);
+      tops.thrown = Math.max(tops.thrown, m.thrown);
+      t += 1 / 60;
+    }
+    expect(e.meter().gusts).toBe(1);
+    expect(e.meter().gustLog[0]!.seq).toBe(1);
+    expect(tops.gust).toBeCloseTo(1, 3);
+    expect(tops.thrown).toBeCloseTo(1, 3);
+  });
   test('a roll waiting from a strike before a silence is let go when the sound comes back', () => {
     const run = (silence: boolean): number => {
       const c = new FakeContext();

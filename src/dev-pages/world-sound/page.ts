@@ -4,7 +4,7 @@ import { WEATHERS, VIEWS, type SkyState, type V3, type ViewId, type Weather } fr
 import { createWorldSound } from '../../workshop/view/world/sound/index.ts';
 import { mountSoundSwitch } from '../world/sound-switch.ts';
 import { HEARTH, OUTLINE, PANES, PLACES, facingOf } from './house.ts';
-import { STRIKE_SIZES, WEATHER_SKY, stormStrikes, strikeAt, strikeFlash, type SoundSky, type StrikeAt, type StrikeSize } from './presets.ts';
+import { STRIKE_SIZES, WEATHER_SKY, gustAt, skyGusts, stormStrikes, strikeAt, strikeFlash, type GustAt, type SoundSky, type StrikeAt, type StrikeSize } from './presets.ts';
 import { seedOf, seeded } from '../../workshop/view/world/sound/dsp.ts';
 import { measureAll } from './measure.ts';
 
@@ -83,6 +83,9 @@ function live(main: HTMLElement): void {
   let facing: V3 = facingOf(PLACES.relax);
   /** the strikes so far, in the page's time (the sky's real strikes are not on this page) */
   const strikes: StrikeAt[] = [];
+  const gusts: GustAt[] = [];
+  /** send no gust at all, as a sky older than the gust did (the wind then gusts on its own, as before) */
+  let olderSky = false;
   const sides = seeded(seedOf('page.strike.sides'));
   let storms = 0;
   let t = 0;
@@ -153,8 +156,28 @@ function live(main: HTMLElement): void {
     // a seeded minute of strikes from now, after any already waiting
     const from = Math.max(t, strikes.length ? strikes[strikes.length - 1]!.at : 0);
     strikes.push(...stormStrikes(++storms, 60, from));
+    // and a minute of gusts at the sky's rate in a storm, after any already given
+    const gFrom = Math.max(t, gusts.length ? gusts[gusts.length - 1]!.at : 0);
+    gusts.push(...skyGusts(storms, 60, gFrom));
   });
   strikeRow.append(stormButton, el('span', 'thunder follows by the distance (343 m/s)', 'note'));
+  const gustRow = el('div', undefined, 'row');
+  strikeRow.after(gustRow);
+  gustRow.append(el('span', 'Gust:'));
+  for (const [label, strength] of [['light', 0.4], ['hard', 1]] as const) {
+    const b = el('button', label);
+    b.addEventListener('click', () => {
+      gusts.push({ at: t, strength });
+    });
+    gustRow.append(b);
+  }
+  const older = el('button', 'an older sky (no gust sent)');
+  older.setAttribute('aria-pressed', 'false');
+  older.addEventListener('click', () => {
+    olderSky = !olderSky;
+    older.setAttribute('aria-pressed', String(olderSky));
+  });
+  gustRow.append(older, el('span', 'a storm\'s worth brings gusts too, every 5 to 14 s', 'note'));
   const showButtons = (): void => {
     for (const [w, b] of wButtons) b.setAttribute('aria-pressed', String(w === weather));
     for (const [v, b] of pButtons) b.setAttribute('aria-pressed', String(v === place));
@@ -262,7 +285,9 @@ function live(main: HTMLElement): void {
     for (let i = strikes.length - 1; i >= 0 && t - strikes[i]!.at < 3; i--) if (strikes[i]!.at <= t) flash = Math.max(flash, strikeFlash(t - strikes[i]!.at) * strikes[i]!.power);
     sky.flash = flash;
     const strike = strikeAt(strikes, t);
-    sound.update(dt, { ...skyOf(sky), strike }, pos, facing);
+    const state: SkyState = { ...skyOf(sky), strike };
+    if (!olderSky) state.gust = gustAt(gusts, t);
+    sound.update(dt, state, pos, facing);
     draw();
     const m = sound.meter();
     const f = (v: number): string => (Number.isFinite(v) ? v.toFixed(1).padStart(6) : '  -inf');
@@ -278,6 +303,8 @@ function live(main: HTMLElement): void {
           `\nhush ${Math.round(m.hushHz)} Hz   strikes ${m.strikes}   thunders ${m.rolls}, sounding ${m.thunders}   grains sounding ${m.grains}` +
           `\nthunder as scheduled (newest first): kind, power, distance, delay, level` +
           m.log.map((v) => `\n  ${v.kind.padEnd(8)} ${v.power.toFixed(2)}  ${String(Math.round(v.distance)).padStart(5)} m  ${v.delay.toFixed(1).padStart(4)} s  ${v.db.toFixed(1).padStart(6)} dB`).join('') +
+          `\nwind's gust ${m.gust.toFixed(2)}   rain thrown at the glass ${m.thrown.toFixed(2)}   gusts taken ${m.gusts}${olderSky ? '   (an older sky: the wind gusts on its own)' : ''}` +
+          m.gustLog.map((g) => `\n  gust ${String(g.seq).padStart(3)}  strength ${g.strength.toFixed(2)}  first seen at ${g.age.toFixed(2)} s`).join('') +
           `\nstart: ${sound.startup.gesture.toFixed(1)} ms in the click, samples by the ${sound.startup.rendered} in ${Math.round(sound.startup.render)} ms, graph ${sound.startup.engine.toFixed(1)} ms`
         : '\n(switch it on: nothing is made before)');
     requestAnimationFrame(frame);

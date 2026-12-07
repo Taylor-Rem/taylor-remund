@@ -4,7 +4,7 @@
 // The weathers' values are this page's guess at what the sky sends for each (builder-12's sky decides the real ones;
 // the sound follows whatever it sends). `dark` is the page's own slider and is left alone by a weather.
 
-import type { SkyState, Strike, V3, ViewId, Weather } from '../../workshop/view/world/contract.ts';
+import type { Gust, SkyState, Strike, V3, ViewId, Weather } from '../../workshop/view/world/contract.ts';
 import { seedOf, seeded } from '../../workshop/view/world/sound/dsp.ts';
 
 export type SoundSky = Pick<SkyState, 'rain' | 'snow' | 'wind' | 'wet' | 'dark' | 'flash'>;
@@ -85,4 +85,31 @@ export function strikeAt(list: readonly StrikeAt[], t: number): Strike | null {
   if (i < 0) return null;
   const s = list[i]!;
   return { seq: i + 1, power: s.power, toward: s.toward, distance: s.distance, age: t - s.at };
+}
+
+/** A gust on the page's timeline: when (page seconds) and how hard (0..1). */
+export interface GustAt {
+  at: number;
+  strength: number;
+}
+
+/** How often the sky gusts (s between gusts), in a storm and in rain (the sky's builder, 2026-12-07). */
+export const GUST_EVERY: Readonly<Record<'storm' | 'rain', readonly [number, number]>> = { storm: [5, 14], rain: [14, 40] };
+
+/** A run of gusts at the sky's rate, seeded: `seconds` of them from `from`. */
+export function skyGusts(seed: number, seconds: number, from = 0, every: readonly [number, number] = GUST_EVERY.storm): GustAt[] {
+  const rnd = seeded(seedOf(`sky.gusts.${seed}`));
+  const out: GustAt[] = [];
+  const [a, b] = every;
+  for (let t = from + 1 + (b - a) * 0.5 * rnd(); t < from + seconds; t += a + (b - a) * rnd()) out.push({ at: t, strength: 0.35 + 0.65 * rnd() });
+  return out;
+}
+
+/** The sky's `gust` at time `t` for a timeline: the newest that has begun, its `seq` its place in the list; null when
+ *  there has been none lately (as the sky sends it). */
+export function gustAt(list: readonly GustAt[], t: number): Gust | null {
+  let i = -1;
+  for (let k = 0; k < list.length && list[k]!.at <= t; k++) i = k;
+  if (i < 0 || t - list[i]!.at > 8) return null;
+  return { seq: i + 1, strength: list[i]!.strength, age: t - list[i]!.at };
 }

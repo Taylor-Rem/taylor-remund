@@ -14,7 +14,9 @@
 // or under -6 dBFS, loudest 100 ms about -20, within 4 dB after the high-pass), a middling one about -30, a small far
 // one near the storm's level, a storm's minute of strikes on three seeds (under -6 dBFS, about -20, thunder
 // sounding most of the minute), the big strike hard to one side, a new big strike every frame for four seconds (under
-// -6 and -19.5), and one flash heard through the fallback for a sky that sends no strike.
+// -6 and -19.5), and one flash heard through the fallback for a sky that sends no strike. The wind's gusts from the
+// sky: the storm by the hearth with them on three seeds (the beds' lines), a gust's swell of 4 to 8 dB in the wind's
+// band, light and hard, and the rain thrown at the glass under the skylight.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -50,7 +52,7 @@ try {
   const numbers = measured.states;
   writeFileSync(join(out, 'levels.json'), JSON.stringify(measured, null, 2));
   await page.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
-  for (const id of [...numbers.map((n) => n.id), 'thunder-big', 'thunder-burst', 'thunder-minute']) {
+  for (const id of [...numbers.map((n) => n.id), 'storm-gusts', 'thunder-big', 'thunder-burst', 'thunder-minute']) {
     await page.locator(`.m-cell[data-id="${id}"]`).screenshot({ path: join(out, `${id}.png`) });
   }
   console.log('state                 peak   loud  small  diff   quarters                      DC        >8k%   median');

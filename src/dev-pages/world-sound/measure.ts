@@ -16,7 +16,8 @@ import type { SourceId } from '../../workshop/view/world/sound/engine.ts';
 import { dcOf, loudnessOf, peakOf, spectrogram, spectrum } from '../../workshop/audio/measure.ts';
 import { REF_LOUDNESS } from '../../workshop/audio/render.ts';
 import { PLACES, facingOf } from './house.ts';
-import { MEASURED, STRIKE_SIZES, WEATHER_SKY, stormStrikes, strikeAt, strikeFlash, type Measured, type StrikeAt } from './presets.ts';
+import { MEASURED, STRIKE_SIZES, WEATHER_SKY, gustAt, skyGusts, stormStrikes, strikeAt, strikeFlash, type GustAt, type Measured, type StrikeAt } from './presets.ts';
+import { swellDb } from './swell.ts';
 
 const SR = 48000;
 const SECONDS = 10;
@@ -74,7 +75,7 @@ const STORM_SECONDS = 20;
  * One state through the real graph, offline, stepped as a page steps it: `solo` keeps only those sources; `strikes`
  * is a timeline of the sky's strikes (none given: no strike at all, or the flash's fallback if the state has one).
  */
-async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS, strikes?: readonly StrikeAt[]): Promise<[Float32Array, Float32Array, number]> {
+async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS, strikes?: readonly StrikeAt[], gusts?: readonly GustAt[]): Promise<[Float32Array, Float32Array, number]> {
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: SR * seconds, sampleRate: SR });
   const engine = new Engine(ctx, rendered, scene, solo ? { seed, solo } : { seed });
   const p = PLACES[m.place];
@@ -86,7 +87,7 @@ async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, s
   for (let i = 0; i * dt < seconds; i++) {
     const t = i * dt;
     const strike = strikes ? strikeAt(strikes, t) : m.strike ? undefined : null;
-    engine.step(dt, { ...base, flash: m.strike ? strikeFlash(t - 0.5) : 0, strike }, p.pos, facing, t);
+    engine.step(dt, { ...base, flash: m.strike ? strikeFlash(t - 0.5) : 0, strike, ...(gusts ? { gust: gustAt(gusts, t) } : {}) }, p.pos, facing, t);
   }
   const buf = await ctx.startRendering();
   return [buf.getChannelData(0), buf.getChannelData(1), engine.meter().rolls];
@@ -204,6 +205,31 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
     title.textContent = text;
     grid.append(picture(cell, title, L, R, nums, 0.5));
   };
+  // the wind's gusts from the sky (Taylor, 2026-12-07): the storm by the hearth with the sky's gusts on three seeds, its
+  // beds' lines unchanged; one gust's swell in the wind's band over its floor (the wind alone), light and hard; and the
+  // rain thrown at the glass under the skylight (the glass and the drops alone)
+  for (const seed of STORM_SEEDS) {
+    status.textContent = `measuring the storm with the sky's gusts, seed ${seed}…`;
+    const list = skyGusts(seed, STORM_SECONDS);
+    const [L, R] = await renderState(rendered, scene, storm, undefined, seed, STORM_SECONDS, undefined, list);
+    const pk = db(Math.max(peakOf(L), peakOf(R))), l = both(L, R);
+    lines.push({ id: `storm by the hearth with the sky's gusts (${list.length}), seed ${seed}: loudness`, value: l, atMost: REF_LOUDNESS - 6 });
+    lines.push({ id: `storm by the hearth with the sky's gusts, seed ${seed}: peak dBFS`, value: pk, atMost: -12 });
+    if (seed === 1) thunderCell('storm-gusts', `the storm by the hearth with the sky's gusts (at ${list.map((g) => g.at.toFixed(1)).join(', ')} s), no thunder`, L, R, `peak ${pk.toFixed(1)} dBFS · loudness ${l.toFixed(1)}`);
+  }
+  for (const strength of [0.35, 1]) {
+    status.textContent = `measuring a gust's swell, strength ${strength}…`;
+    const one: GustAt[] = [{ at: 8, strength }];
+    const [L, R] = await renderState(rendered, scene, storm, ['wind'], 1, 14, undefined, one);
+    lines.push({ id: `a gust of strength ${strength}: the wind's swell in its band over its floor (dB)`, value: swellDb(L, R, SR, 8), atLeast: 4 });
+    lines.push({ id: `a gust of strength ${strength}: the wind's swell, at most (dB)`, value: swellDb(L, R, SR, 8), atMost: 8 });
+  }
+  {
+    const loftStorm: Measured = { ...loft, weather: 'storm' };
+    const [L, R] = await renderState(rendered, scene, loftStorm, ['glass', 'drop'], 1, 14, undefined, [{ at: 8, strength: 1 }]);
+    lines.push({ id: 'a hard gust under the skylight: the rain on the glass swells (dB)', value: swellDb(L, R, SR, 8), atLeast: 2 });
+    lines.push({ id: 'a hard gust under the skylight: the rain on the glass swells, at most (dB)', value: swellDb(L, R, SR, 8), atMost: 8 });
+  }
   const east: StrikeAt['toward'] = [1, 0, 0];
   const alone = (size: keyof typeof STRIKE_SIZES): StrikeAt[] => [{ at: 0.2, ...STRIKE_SIZES[size], toward: east }];
   for (const seed of STORM_SEEDS) {

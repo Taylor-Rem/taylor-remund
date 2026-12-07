@@ -3,8 +3,9 @@
  * following the sky's state. Rain on the nearest glass, drops on the skylight overhead, a broad wall of it in the glass
  * bay; the wind; the fire's breath and crackle; thunder for each lightning strike, as far behind it as the strike was
  * distant, from small far grumbles to a near bolt's crack (`SkyState.strike`; under reduced motion the sky still sends
- * strikes, without the flash, and the thunder is heard); drips after rain; the hush of snow. Procedural: nothing is a
- * recording.
+ * strikes, without the flash, and the thunder is heard); the wind swelling with each of the sky's gusts, and the rain
+ * thrown at the glass with it (`SkyState.gust`, sent under reduced motion too); drips after rain; the hush of snow.
+ * Procedural: nothing is a recording.
  *
  *   const sound = createWorldSound({ panes: house.panes, hearth });
  *   button.onclick = () => sound.setOn(!sound.on);          // only ever from a click, a tap or a key

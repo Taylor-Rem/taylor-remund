@@ -2,7 +2,7 @@
  * The world's sound: when the grains fall (plan WD4). Pure and seeded: the same seed and the same steps give the same
  * events, at any frame rate's worth of steps to within the step (a stream's events depend on time, not on frames).
  */
-import type { Strike } from '../contract.ts';
+import type { Gust, Strike } from '../contract.ts';
 import { clamp01, seeded, wobble } from './dsp.ts';
 import { thunderAs, thunderDelay, thunderOf, TUNING, type ThunderOf } from './levels.ts';
 
@@ -304,3 +304,98 @@ export class Thunderer {
 }
 
 const RANK = { grumble: 0, roll: 1, crack: 2 } as const;
+
+/** What the wind and the rain on the glass do in one step: the gust (0..1, the graph's band and level follow it), the
+ *  swell of the rain on the panes (0..1), and the sky's gust if one was taken in this step. */
+export interface Blow {
+  gust: number;
+  glass: number;
+  taken: { seq: number; strength: number; age: number } | null;
+}
+
+/** The rise, hold and fall of a swell, 0..1, `s` seconds after it began. */
+export function swellAt(s: number, rise: number, hold: number, fall: number): number {
+  if (!(s >= 0)) return 0;
+  if (s < rise) {
+    const x = s / rise;
+    return x * x * (3 - 2 * x);
+  }
+  if (s < rise + hold) return 1;
+  if (s < rise + hold + fall) return 0.5 + 0.5 * Math.cos((Math.PI * (s - rise - hold)) / fall);
+  return 0;
+}
+
+/**
+ * The wind's gusts. With `gust` in the sky's state (a value or null) they come from it, one swell for each gust, timed
+ * from its start (its `age` counted, so one first seen late is still in time), over a quieter floor that moves slowly
+ * (`TUNING.gust`). Without it (an older sky), the wind gusts on its own as it always has: the wobble at its full depth.
+ *
+ * Taken carefully, as strikes are: a gust whose seq, strength or age is not a number is ignored, its strength is
+ * clamped to 0..1, a seq other than the last is a new gust (so one that goes backwards starts a new run), and a burst
+ * cannot stack: the newest takes over the swell from where it is, rising from there to its own strength.
+ *
+ * Pure: the engine and the measuring in Node play what it says. The swell's clock is the wall time given (`dt`
+ * uncapped); the floor's wobble moves in the engine's capped time, as it always has.
+ */
+export class Gusts {
+  private readonly wobble: (t: number) => number;
+  private tw = 0;
+  private lastSeq = NaN;
+  /** the swell running: its start (on this clock), its strength, where it rose from */
+  private wind: { t0: number; strength: number; from: number } | null = null;
+  private glass: { t0: number; strength: number; from: number } | null = null;
+  private t = 0;
+  /** gusts taken so far */
+  taken = 0;
+  constructor(wobble: (t: number) => number) {
+    this.wobble = wobble;
+  }
+
+  /** After a silence: no swell carries on; a gust still blowing is taken again, at its age. */
+  forget(): void {
+    this.wind = null;
+    this.glass = null;
+    this.lastSeq = NaN;
+  }
+
+  step(dt: number, gust: Gust | null | undefined): Blow {
+    const dtc = Math.min(Number.isFinite(dt) && dt > 0 ? dt : 0, 0.25);
+    this.tw += dtc;
+    const w = this.wobble(this.tw);
+    // an older sky: the wind's own gusts, as before
+    if (gust === undefined) return { gust: 0.5 + 0.5 * w, glass: 0, taken: null };
+    if (Number.isFinite(dt) && dt > 0) this.t += dt;
+    const G = TUNING.gust;
+    let taken: Blow['taken'] = null;
+    if (gust && Number.isFinite(gust.seq) && Number.isFinite(gust.strength) && Number.isFinite(gust.age) && gust.seq !== this.lastSeq) {
+      this.lastSeq = gust.seq;
+      const age = Math.max(0, gust.age);
+      if (age < G.over) {
+        const strength = clamp01(gust.strength);
+        this.taken++;
+        taken = { seq: gust.seq, strength, age };
+        // the newest takes over from where the swell is now
+        this.wind = { t0: this.t - age, strength, from: this.windNow() };
+        this.glass = { t0: this.t - age, strength, from: this.glassNow() };
+      }
+    }
+    const floor = G.floor + G.floorDepth * w;
+    return { gust: floor + (1 - floor) * Math.pow(this.windNow(), G.curve), glass: this.glassNow(), taken };
+  }
+
+  private windNow(): number {
+    const G = TUNING.gust;
+    return this.now(this.wind, G.rise, G.hold, G.fall);
+  }
+  private glassNow(): number {
+    const G = TUNING.gust;
+    return this.now(this.glass, G.glassRise, G.glassHold, G.glassFall);
+  }
+  private now(sw: { t0: number; strength: number; from: number } | null, rise: number, hold: number, fall: number): number {
+    if (!sw) return 0;
+    const s = this.t - sw.t0;
+    // rising from where the last left it to its own strength, then its own hold and fall
+    if (s < rise) return sw.from + (sw.strength - sw.from) * swellAt(s, rise, hold, fall);
+    return sw.strength * swellAt(s, rise, hold, fall);
+  }
+}
