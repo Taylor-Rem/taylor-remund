@@ -1,0 +1,98 @@
+/**
+ * The five fixed views (WD1; REWRITE.md § G, the direction, parts 3, 6, 9 and 18). Each is a painting first and a
+ * place second: what it is a picture of is written beside its pose, and the architecture was laid out for these
+ * pictures (layout.ts). "Every view should double as a toy and as a painting"; the test is whether a screenshot of
+ * it, without the controls, would make a desirable desktop wallpaper.
+ *
+ * A pose is where the camera rests on a 16:10 screen. On a screen held upright the house widens the lens and may
+ * move the camera (`phone`); in a view the pointer leans the camera a few degrees (`LEAN`). The bench's pose is the
+ * bench's own camera, unchanged: the one here is where it stands at 1440×900, for planning the travel; the page
+ * asks the bench's camera rig where it really is.
+ */
+import type { Pose, V3, ViewId } from '../contract.ts';
+import { F, FB, LOFT } from './layout.ts';
+
+/** What each view is a picture of. Written before the view was built, and kept beside it. */
+export const PAINTINGS: Readonly<Record<ViewId, string>> = {
+  room:
+    'From the loft rail at the west end, standing, looking east down the length of the hall. The rail\'s cap runs ' +
+    'across the bottom of the picture; below it the hall opens: the bench along the left under its clerestory, alive ' +
+    'and lit by its own lamp, the open floor in the middle, the stair climbing the right-hand wall. At the far end the ' +
+    'glazed gable fills the top of the picture with the canyon, the river and the lake; under it, three steps down, the ' +
+    'bay glows with its fire. Timber frames the whole thing: the bents and the collars overhead are the picture\'s ' +
+    'frame, not something in the way. Warm near, cool far; the house in front of the land.',
+  bench:
+    'The bench, exactly as it is: its own camera, its lamp, its crew. The house shows only at the edges and through ' +
+    'its window, the mountain right there beyond the glass.',
+  vibe:
+    'The loft\'s west gable end, from a few steps in, looking south-west at the round window, which holds the town ' +
+    'below across the canyon and the gondola\'s line falling to it. The window is the one cool, bright thing; the rest ' +
+    'is amber pools from the lamps on timber and instruments, and blue shadow in the slope of the roof. Close, ' +
+    'eclectic and a little untidy: someone works here.',
+  relax:
+    'Sitting low in the glass bay, looking out east down the canyon to the lake. Two thirds of the picture is the ' +
+    'land through the glass: the river winding along the floor, the lake, the far ranges. The hearth is set into the ' +
+    'living rock at the left edge, its fire the warmest thing in the picture; the glass\'s frame is thin and dark; a ' +
+    'sofa\'s back and a blanket in the near corner say that this is where one sits. Sheltered, and surrounded by ' +
+    'something enormous.',
+  loft:
+    'Lying on the daybed under the roof, looking up and out through the skylight in the south slope. The rafters ' +
+    'converge on the glass; through it the sky, and the top of the far canyon wall at its foot. By day clouds; on a ' +
+    'clear night the stars; in a storm the rain running down the glass. A small lamp by the bed, a blanket, books: ' +
+    'the quietest picture in the house.',
+};
+
+/** A pose, and how it changes on a screen held upright. */
+export interface ViewPose extends Pose {
+  /** On a tall screen: another place and aim, and a lens (degrees, vertical) for a 390×844 window. */
+  phone?: Partial<Pose>;
+}
+
+const P = (pos: V3, target: V3, fov: number, phone?: Partial<Pose>): ViewPose => ({ pos, target, fov, ...(phone ? { phone } : {}) });
+
+export const POSES: Readonly<Record<ViewId, ViewPose>> = {
+  room: P([-14.2, LOFT + 5.6, 30], [16, F + 2.2, 6.5], 54, { pos: [-14.2, LOFT + 5.6, 24], target: [16, F + 1, 4], fov: 78 }),
+  // nominal: the bench's own camera at home, 1440×900 (the page asks the rig)
+  bench: P([0, 21, 33], [0, 0.6, 1.2], 20),
+  vibe: P([-16.2, LOFT + 5.0, 11.5], [-26, LOFT + 6.4, 20.5], 50, { pos: [-16.8, LOFT + 4.8, 12.5], target: [-26, LOFT + 5.8, 19.8], fov: 74 }),
+  relax: P([32.4, FB + 3.1, 24.5], [62, FB + 1.6, 12.5], 50, { pos: [33, FB + 3.0, 26], target: [60, FB + 1.2, 13.5], fov: 76 }),
+  loft: P([-19.5, LOFT + 2.7, 30.5], [-19.5, LOFT + 17, 46], 56, { pos: [-19.5, LOFT + 2.7, 31], target: [-19.5, LOFT + 18, 45], fov: 80 }),
+};
+
+/** How far the pointer leans the camera from its pose (degrees, each way). */
+export const LEAN = { yaw: 3.5, pitch: 2.2 } as const;
+
+/** The pose for a screen of this aspect (width / height): the phone's on a tall screen, the lens widened between. */
+export function poseFor(id: ViewId, aspect: number): Pose {
+  const v = POSES[id];
+  if (aspect >= 1 || !v.phone) return { pos: v.pos, target: v.target, fov: fovFor(v.fov, aspect) };
+  return { pos: v.phone.pos ?? v.pos, target: v.phone.target ?? v.target, fov: v.phone.fov ?? fovFor(v.fov, aspect) };
+}
+
+/**
+ * The vertical lens for a screen of this aspect: at 16:10 the pose's own; narrower screens widen it so that most of
+ * the picture's width survives (all of it would need a fish-eye on a phone), never past 82 degrees.
+ */
+export function fovFor(fov: number, aspect: number): number {
+  if (aspect >= 1.6) return fov;
+  const half = (fov * Math.PI) / 360;
+  const wide = Math.atan(Math.tan(half) * 1.6); // the horizontal half-angle at 16:10
+  const keep = 0.72 + 0.28 * Math.min(1, aspect / 1.6); // how much of it a narrower screen keeps
+  const v = (2 * Math.atan(Math.tan(wide * keep) / Math.max(0.3, aspect)) * 180) / Math.PI;
+  return Math.min(82, Math.max(fov, v));
+}
+
+/**
+ * Where the travel leaves and joins each view: a point in the open air a little way out from the pose, from which
+ * the pose can be reached in a straight line (over the loft's rail, through the bay's mouth).
+ */
+export const APPROACH: Readonly<Record<ViewId, V3>> = {
+  room: [-9.5, LOFT + 5.8, 27],
+  bench: [0, 19, 28],
+  vibe: [-9.5, LOFT + 5.6, 14],
+  relax: [24, 1.6, 23],
+  loft: [-9.5, LOFT + 5.8, 30],
+};
+
+/** The middle of the hall's air: every travel passes near it. */
+export const HUB: V3 = [6, 9.5, 21];
