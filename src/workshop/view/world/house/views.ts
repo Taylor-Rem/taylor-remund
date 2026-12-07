@@ -47,13 +47,14 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    */
   vibe: P([-17.6, LOFT + 5.4, 26], [-20, LOFT + 4.6, 42], 50, { pos: [-17.8, LOFT + 5.2, 27.5], target: [-19.8, LOFT + 4.8, 42], fov: 74 }),
   /**
-   * The painting: sitting low by the sofa in the glass bay, looking across to the hearth and the north-east corner of
-   * the glass. On the left the fieldstone hearth set into the living rock, its fire burning, the warmest thing in the
-   * picture and the light of the room: on the hearthstone, the rug, the rocking chair turned to it with a blanket on
-   * its seat and a mug on the table at its elbow. On the right the glass, thin dark bars, and the canyon going east
-   * to the lake beyond it; at night the rain on it. Sheltered, and surrounded by something enormous.
+   * The painting: at the top of the steps down into the glass bay, looking east. In the left third the fieldstone
+   * hearth set into the living rock, its fire burning, the warmest thing in the picture and the light of the room: on
+   * the hearthstone, the rug, the rocking chair turned to it with a blanket on its seat and a mug on the table at its
+   * elbow. Across the middle and the right the east glass, thin dark bars, and the canyon going east to the lake and
+   * the far range: the sunset across the canyon, and at night the rain on the glass. (The sofa, turned to the fire,
+   * is behind the right shoulder.) Sheltered, and surrounded by something enormous.
    */
-  relax: P([37.0, FB + 3.7, 27.2], [46.1, FB + 2.0, 12.5], 56, { pos: [35.4, FB + 3.7, 26.2], target: [42.7, FB + 1.6, 11.9], fov: 80 }),
+  relax: P([29.5, FB + 6.2, 25], [48, FB + 3.5, 17.5], 58, { pos: [27, FB + 6.0, 28.5], target: [41.9, FB + 2.8, 15.1], fov: 62 }),
   /**
    * The painting: lying back on the daybed, head on its cushion, looking up through the skylight in the south slope.
    * The ridge beam across the top, the rafters running away down the slope either side of the glass, the boards lit

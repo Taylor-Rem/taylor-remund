@@ -106,25 +106,24 @@ export const PLACEMENTS: readonly Placement[] = [
 
   // ---- the Relaxation Area: the glass bay, three steps down; the hearth in the rock at its north side
   // the rug before the fire; the rocking chair by it, turned to it, a blanket on its seat, the side table at its
-  // elbow with the lantern and a mug; the sofa in the south-west of the bay turned to the fire and the north-east
-  // corner of the glass (the relax view sits on it, its arm in the corner of the picture); the hammock along the east
-  // glass
+  // elbow with the lantern and a mug; the sofa against the south glass, turned to the fire (the relax view stands at
+  // the top of the steps, north-west of it, so it is out of the picture); the hammock along the east glass
   P('rug', 'relax', [HEARTH.x, FB, ROCK_Z + 7.6], 0, { seed: 8 }),
   P('rockingChair', 'relax', [HEARTH.x + 4.0, FB, ROCK_Z + 6.4], -134, { key: 'rocker' }),
   P('blanket', 'relax', [HEARTH.x + 4.1, 0, ROCK_Z + 6.5], -120, { on: 'rocker', level: 0.42, seed: 3 }),
   P('sideTable', 'relax', [BAY.x1 - 1.1, FB, ROCK_Z + 4.4], 0, { key: 'relax-side', seed: 9 }),
   P('lantern', 'relax', [BAY.x1 - 1.3, 0, ROCK_Z + 4.1], 0, { on: 'relax-side' }),
   P('mug', 'relax', [BAY.x1 - 0.8, 0, ROCK_Z + 4.8], 0, { on: 'relax-side', seed: 7 }),
-  P('sofa', 'relax', [36.45, FB, 25.26], 148, { key: 'sofa' }),
-  P('cushion', 'relax', [34.7, 0, 24.0], 60, { on: 'sofa', level: 0.42, seed: 2 }),
+  P('sofa', 'relax', [38.0, FB, 31.2], 182, { key: 'sofa' }),
+  P('cushion', 'relax', [35.9, 0, 31.5], 12, { on: 'sofa', level: 0.42, seed: 2 }),
   P('hammock', 'relax', [0, FB, BAY.z1 - 4.8], -90, { wall: BAY.x1 - 0.4 }),
   P('firewood', 'relax', [HEARTH.x - HEARTH.breast / 2 - 1.9, FB, 0], 0, { wall: ROCK_Z + 1.1 }),
   P('fireTools', 'relax', [HEARTH.x + HEARTH.breast / 2 + 0.9, FB, 0], 0, { wall: ROCK_Z + 1.1 }),
   P('plantBroad', 'relax', [BAY.x1 - 2.2, FB, ROCK_Z + 11.2], 0, { seed: 3 }),
-  P('plantTrailing', 'relax', [BAY.x0 + 3.6, FB, BAY.z1 - 1.6], 0, { seed: 4 }),
+  P('plantTrailing', 'relax', [BAY.x0 + 3.0, FB, 30.4], 0, { seed: 4 }),
   // two globes hung from the lean-to's rafters: over the rug before the fire, and over the sofa
   P('pendantGlobe', 'relax', [39.5, 0, BAY_RAFTER(3)], 0, { hang: bayCeiling(39.5), key: 'globe-rug' }),
-  P('pendantGlobe', 'relax', [37.0, 0, BAY_RAFTER(5)], 0, { hang: bayCeiling(37.0), seed: 2, key: 'globe-sofa' }),
+  P('pendantGlobe', 'relax', [38.5, 0, BAY_RAFTER(7)], 0, { hang: bayCeiling(38.5), seed: 2, key: 'globe-sofa' }),
 ];
 
 /** A lamp's name among the lights: its placement's key, or its id at its area (one of each per area otherwise). */
