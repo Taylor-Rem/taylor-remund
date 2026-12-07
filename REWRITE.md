@@ -3404,6 +3404,28 @@ the sound were in his hands on `/dev/world/` a little after noon.
   hear the workbench at all from the other rooms" (The bench is heard in
   full at the bench, as a hint from the hall's rail, and not at all in the
   other three rooms.)
+- **Later the same afternoon, by the hearth in a night storm.** "I like it.
+  The thunder is great."
+- **Rain on the glass.** "I do think the rain drops on the glass are far
+  too big. I love the idea though. Also I'm not sure what exactly it is but
+  there's like a "blanket" of water that occasionally rolls down the
+  window. What is that? We might be able to improve it." (Drops the size of
+  rain on a window across a room, many and uneven. The "blanket" was a
+  gust's sheet of water; a thing he cannot name is not reading as what it
+  is, so it is made to read as a gust or taken out.)
+- **The deepest hour.** "I also think it would be nice if you could make it
+  pretty dark outside. Maybe only at the absolute pinnacle of night. Like,
+  if it's 2AM let it be really dark outside. To the point where only
+  lightning lights up the valley." (Round two in the morning the land
+  outside is nearly black; the town's lights and the glass are what is
+  left, and lightning shows the canyon. Dusk and the rest of the night stay
+  as readable as they are: part 13's "a little too dark" was said of the
+  default hour and stands.)
+- **A free camera.** "Finally, could you give me a free roam camera? It
+  wouldn't be included in the final build, but I would like to take a look
+  at certain things from certain angles" (On the development page only,
+  with the place he is looking from carried in the address, so that he can
+  show it.)
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
