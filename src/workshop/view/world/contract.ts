@@ -1,12 +1,14 @@
-// The world round the bench: the contract between its three makers (REWRITE.md § G, the direction, part 18).
+// The world round the bench: the contract between its makers (REWRITE.md § G, the direction, part 18).
 //
 //   the house    view/world/house/    the building, its areas, the fixed views and the travel between them, the room's
 //                                     own lights; it mounts the live bench and asks the sky for its glass
 //   the sky      view/world/sky/      the hour and the weather: the canyon outside under any of them, what falls and
 //                                     runs on the glass, and the one value (SkyState) the house lights itself from
 //   the things   view/world/things/   what stands in the rooms: furniture, lamps, plants and Taylor's own things
+//   the sound    view/world/sound/    what the house sounds like from where one stands, following the sky's state
+//                                     (the tree holds the world's whole presentation, so its sound lives here too)
 //
-// Each maker owns its folder and imports the other two only through this file. Types and names only: no code here
+// Each maker owns its folder and imports the others only through this file. Types and names only: no code here
 // decides how anything looks.
 //
 // HOUSE SPACE is the bench stage's own space, unchanged: the bench top at y = 0 where /dev/bench/ has it, +x east,
@@ -203,3 +205,29 @@ export interface ThingMaterials extends Materials {
 
 /** Implemented in view/world/things/index.ts as `thingMaterials`. */
 export type ThingMaterialsOf = (base: Materials, opts: { tier: Tier }) => ThingMaterials;
+
+// ---------------------------------------------------------------- the sound
+
+/** What makes sound near the listener, in house space. */
+export interface SoundScene {
+  /** every glazed opening: rain is heard on glass, nearest loudest, and overhead under a skylight */
+  panes: readonly PaneSpec[];
+  /** the fire's place in the hearth */
+  hearth: V3;
+}
+
+export interface WorldSound {
+  /** Silent until switched on, and only from a click, a tap or a key (a browser allows sound only then). On and off
+   *  fade; nothing cuts or clicks. */
+  setOn(on: boolean): void;
+  readonly on: boolean;
+  /** Once a frame: the sky's state, where the listener stands and which way they face. Presentation only: it follows
+   *  `SkyState` (rain, snow, wind, wet, dark, and thunder some seconds after a rise in `flash`) and decides nothing.
+   *  `dt` is wall time in seconds. */
+  update(dt: number, sky: SkyState, listener: V3, facing: V3): void;
+  /** Stops and frees everything. After it, `setOn` and `update` do nothing. */
+  dispose(): void;
+}
+
+/** Implemented in view/world/sound/index.ts as `createWorldSound`. */
+export type CreateWorldSound = (scene: SoundScene) => WorldSound;
