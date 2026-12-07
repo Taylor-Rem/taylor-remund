@@ -157,7 +157,7 @@ vec3 skyBase(vec3 m) {
   tw = mix(tw, uEarthShadow, shadow * anti * 0.8 * clamp(0.3 - uBodies.y / 5.0, 0.0, 1.0));
   // day: bright round the sun, a pale haze along the horizon
   float dist = acos(clamp(dot(m, uSunMap), -1.0, 1.0)) / DEG;
-  vec3 dy = mix(col, uGlow, clamp(exp(-dist / 14.0) * 1.1, 0.0, 1.0) * smoothstep(-4.0, 2.0, uBodies.y));
+  vec3 dy = mix(col, uGlow, clamp(exp(-dist / 9.0) * 1.1, 0.0, 1.0) * smoothstep(-4.0, 2.0, uBodies.y));
   dy = mix(dy, uHaze, (1.0 - smoothstep(0.0, 7.0, e)) * 0.5);
   col = mix(dy, tw, uTwilight);
   // a brush's horizontal pulls across the sky
@@ -170,14 +170,19 @@ vec3 skyBase(vec3 m) {
 // horizon rather than thinning into dashes
 vec4 clouds(vec3 m) {
   if (m.z < 0.0) return vec4(0.0);
-  float cover = uWeather.x;
-  // the layer's plane, its perspective held back near the horizon so far cloud stays a cloud
-  vec2 p = m.xy / (m.z + 0.18) * 0.9;
+  // fair-weather cloud is the day's: by night in fair weather most of it has gone
+  float fairNight = smoothstep(0.3, 0.9, uDark) * (1.0 - uOvercast);
+  float cover = uWeather.x * mix(1.0, 0.3, fairNight);
+  // the layer's plane, its perspective held back near the horizon so far cloud stays a cloud; overhead, where the
+  // plane's pattern would spread one cloud over the whole of a roof window, a closer pattern
+  // (closer still the fairer the weather: a fair sky overhead is many small clouds, never one that fills the window)
+  vec2 p = m.xy / (m.z + 0.18) * 0.9 * mix(1.0, mix(4.2, 2.4, uWeather.x), smoothstep(0.35, 0.95, m.z));
   p += vec2(1.0, 0.35) * uTime * (0.002 + 0.01 * uWeather2.x) * (uReduced > 0.5 ? 0.0 : 1.0);
   vec2 q = p * 1.75 + vec2(3.1, 7.7);
   float n = fbm4(q);
   float brush = (vnoise(p * vec2(4.0, 11.0)) - 0.5) * 0.05;
-  float th = mix(0.64, 0.2, cover);
+  // (overhead a fair sky is mostly open: one cloud there fills a roof window, so fewer of them)
+  float th = mix(0.64, 0.2, cover) + 0.07 * (1.0 - cover) * smoothstep(0.6, 0.95, m.z);
   float a = smoothstep(th - 0.012, th + 0.012, n + brush);
   if (a < 0.002) return vec4(0.0);
   // the light: is the cloud thinner a little toward the sun (or the moon by night)? then this is its lit side
@@ -198,6 +203,9 @@ vec4 clouds(vec3 m) {
   // moonlight on cloud by night
   float md = acos(clamp(dot(m, uMoonMap), -1.0, 1.0)) / DEG;
   base += uMoonCol * (exp(-md / 25.0) * 0.08 + side * 0.04) * uMoonK;
+  // a fair night's few clouds are shapes darker than the sky, against the stars, their moonward edges faintly lit
+  // (the moonlit edge only a thread, and only toward the moon: the moon's colour is far brighter than the night sky)
+  base = mix(base, skyGrad(elOf(m)) * 0.55 + uMoonCol * pow(side, 3.0) * 0.008 * uMoonK * (0.3 + 0.7 * exp(-md / 40.0)), fairNight);
   // lightning lights the cloud from inside, round where it strikes: thick cloud glows, the gaps stay dark
   if (uFlash > 0.02) {
     float fd = angDiff(azOf(m), uBoltAz);
@@ -207,7 +215,7 @@ vec4 clouds(vec3 m) {
   // toward the horizon a cloud is far: the air takes it
   // (a low deck the more so: it thins into the paler air over the far ranges, never ending in a hard line)
   base = mix(base, skyGrad(elOf(m)), (1.0 - smoothstep(0.02, mix(0.25, 0.4, uOvercast), m.z)) * mix(0.55, 0.9, uOvercast));
-  return vec4(base, a * smoothstep(0.01, 0.1, m.z));
+  return vec4(base, a * smoothstep(0.01, 0.1, m.z) * mix(1.0, 0.65 + 0.25 * thick, fairNight));
 }
 
 // ---- the sun, the moon and the stars
@@ -234,16 +242,35 @@ vec3 bodies(vec3 col, vec3 m) {
     col = mix(col, mc * 1.4, smoothstep(1.0, 0.93, length(q)) * mk);
   }
   col += uMoonCol * exp(-md / (3.0 * DEG)) * 0.07 * mk;
-  // stars
+  // the stars: three sizes of them, each a point a pixel or two across whatever the lens, a little colour each,
+  // twinkling unless motion is reduced; the galaxy's band across them, patchy, with its dark lanes, and more stars in it
   if (uStars > 0.01 && el > 1.0) {
-    vec3 sp = m * 300.0;
-    vec3 cell = floor(sp);
-    float h = hash13(cell);
-    if (h > 0.9962) {
-      vec3 c = cell + 0.5 + (vec3(hash13(cell + 1.0), hash13(cell + 2.0), hash13(cell + 3.0)) - 0.5) * 0.7;
-      float b = (h - 0.9962) / 0.0038;
-      float tw = uReduced > 0.5 ? 1.0 : 0.75 + 0.25 * sin(uTime * (1.0 + h * 3.0) + h * 40.0);
-      col += uStarCol * smoothstep(0.42, 0.08, length(sp - c)) * (0.3 + 1.2 * b * b) * tw * uStars * smoothstep(2.0, 12.0, el);
+    float fade = uStars * smoothstep(1.0, 12.0, el);
+    float pix = max(length(fwidth(m)), 1e-5);
+    // (the band runs north and south, a little off the zenith, so the loft's roof window looks along it)
+    vec3 gN = normalize(vec3(0.97, 0.2, 0.12));
+    float gb = dot(m, gN);
+    float band = exp(-gb * gb / 0.025);
+    float lanes = 1.0 - 0.65 * smoothstep(0.5, 0.7, fbm4(m.yz * 11.0 + m.x * 4.0 + 3.0)) * band;
+    float glow = band * (0.45 + 0.55 * fbm4(m.xy * 7.0 + m.z * 5.0)) * lanes;
+    col += uStarCol * vec3(0.8, 0.88, 1.0) * glow * 0.026 * fade;
+    for (int k = 0; k < 3; k++) {
+      float fk = float(k);
+      float sc = k == 0 ? 70.0 : (k == 1 ? 180.0 : 400.0);
+      float pr = (k == 0 ? 0.04 : (k == 1 ? 0.03 : 0.012)) * (1.0 + 2.0 * band * fk * lanes);
+      vec3 sp = m * sc;
+      vec3 cell = floor(sp);
+      float h = hash13(cell + fk * 17.0);
+      if (h < pr) {
+        vec3 c = cell + 0.5 + (vec3(hash13(cell + 1.0), hash13(cell + 2.0), hash13(cell + 3.0)) - 0.5) * 0.7;
+        float b = hash13(cell + 7.0);
+        float bright = (k == 0 ? 1.2 + 1.6 * b * b : (k == 1 ? 0.55 + 0.6 * b : 0.3 + 0.25 * b));
+        float tw = uReduced > 0.5 ? 1.0 : 0.72 + 0.28 * sin(uTime * (1.5 + h * 60.0) + b * 40.0);
+        float rad = pix * (k == 0 ? 1.1 + 0.9 * b : (k == 1 ? 0.85 : 0.7));
+        float dist = length(sp - c) / sc;
+        vec3 tint = mix(vec3(0.78, 0.86, 1.0), vec3(1.0, 0.86, 0.66), hash13(cell + 11.0));
+        col += uStarCol * tint * exp(-dist * dist / (rad * rad)) * bright * tw * fade;
+      }
     }
   }
   return col;
@@ -308,6 +335,11 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   float lum = dot(col, vec3(0.3, 0.55, 0.15));
   col = mix(col, vec3(lum) * vec3(0.78, 0.9, 1.2), 0.7 * night);
   col *= 1.0 - 0.3 * night;
+  // and the night sky's own light on it, deep blue, the more on what faces up: shapes darker than the sky behind them
+  // (it comes from the open sky over the canyon, to the south and above: faces turned that way take more, so the wall
+  // close by keeps its blocks and ledges at night)
+  float skyward = clamp(dot(n, normalize(vec3(0.0, -0.6, 0.8))) * 0.9 + 0.25, 0.0, 1.0);
+  col += alb * uHaze * 1.5 * night * (0.2 + 0.8 * skyward);
   // water: the sky turned over and darker, and the sun's and the moon's paths on it
   if (water > 0.01) {
     float rough = 0.012 + 0.05 * uWeather2.x + 0.04 * uWeather.y;
@@ -332,7 +364,7 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     wc += uGlowCore * spath * sparkle * uSunK * 0.9;
     col = mix(col, wc, water);
   }
-  col += uFlashCol * uFlash * 0.14 * alb * (0.3 + n.z) * (0.3 + 0.7 * exp(-pow(angDiff(azOf(m), uBoltAz) / 40.0, 2.0)));
+  col += uFlashCol * uFlash * 0.3 * alb * (0.3 + n.z) * (0.35 + 0.65 * exp(-pow(angDiff(azOf(m), uBoltAz) / 45.0, 2.0)));
   // the planes: our near land warm, the far wall cool
   float pale = smoothstep(0.35, 0.7, bright);
   col = mix(col, uNearWarm, 0.15 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
@@ -479,6 +511,10 @@ vec3 spray(vec3 col, vec3 dn, vec3 camHouse, float landD) {
   return col;
 }
 
+// the night is painted a few times lighter than its light would make it: a lit room's picture is graded for the room,
+// and its tone curve sinks a night's true values into black (the ridge, the low sky, the land would all go)
+#define NIGHT_LIFT (1.0 + 2.0 * uDark)
+
 // ---- the whole outside in one direction (house space), seen from a camera (house space)
 vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   vec3 m = toMap(normalize(dHouse));
@@ -486,7 +522,7 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   col = bodies(col, m);
   vec4 cl = clouds(m);
   col = mix(col, cl.rgb, cl.a);
-  col += uOverCloud * 0.35 * uDark * uOvercast * (1.0 - smoothstep(0.0, 30.0, elOf(m)));
+  col += (uOverCloud * 0.55 + uHaze) * uDark * uOvercast * (1.0 - smoothstep(-5.0, 35.0, elOf(m)));
   // lightning: a bolt from the cloud's base to the land, briefly
   if (uFlash > 0.02) {
     float el = elOf(m);
@@ -522,7 +558,7 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on
   col *= 1.0 + (vnoise(panoUV(m, uPano) * vec2(5200.0, 1900.0)) - 0.5) * 0.05;
-  return col;
+  return col * NIGHT_LIFT;
 }
 
 // what a drop on the glass shows: the outside small, turned over and soft, so it needs no parallax, no cloud's
@@ -537,6 +573,6 @@ vec3 outsideSoft(vec3 dHouse) {
     lc = mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)), 1.0 - exp(-d / uFogDist));
     col = mix(col, lc, cov * uLand);
   }
-  return col;
+  return col * NIGHT_LIFT;
 }
 `;
