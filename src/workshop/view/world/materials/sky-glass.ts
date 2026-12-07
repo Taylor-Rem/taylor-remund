@@ -118,7 +118,7 @@ void main() {
     float slip = tt + 0.05 * sin(tt * 9.0 + hc * 20.0);
     float head = half_.y + 0.3 - mod(slip, span);
     float x0 = (ci + 0.5) * colW - uSeed * 17.0 - colW * 0.37 * fk + colW * 0.3 * (hash12(vec2(ci, 1.1 + fk)) - 0.5);
-    float wig = 0.004 * sin(p.y * 31.0 + hc * 40.0) + 0.002 * sin(p.y * 97.0 + hc * 9.0);
+    float wig = 0.016 * (vnoise(vec2(p.y * 6.0, ci * 1.7 + fk * 5.0)) - 0.5) + 0.004 * (vnoise(vec2(p.y * 25.0, ci + 9.0)) - 0.5);
     float dx = p.x - x0 - wig;
     float rh = 0.003 + 0.0025 * hc;
     float rr = max(rh, 0.6 * pa);
@@ -219,6 +219,12 @@ void main() {
   }
   vec3 col = outCol.rgb;
   float a = outCol.a;
+  // seen from outside (free roam): the water is lit by the room behind it, faint, and no outside is seen through it
+  // (the lens looking in through the glass, not out)
+  if (dot(V, uPN) < 0.0) {
+    col = mix(uSheen * 0.35, uRoom * 0.3, uDark) + uFlashCol * uFlash * 0.12;
+    a *= 0.3;
+  }
   // frost and flakes over the water
   vec3 frostCol = uFrost * (0.25 + 0.75 * (1.0 - uDark)) + uRoom * uDark * 0.12;
   float fa = max(frost * 0.75, max(flakes, lying * 0.95));

@@ -3,7 +3,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { WEATHERS, type SkyState } from '../../../../src/workshop/view/world/contract.ts';
-import { CALM, SkyModel, coloursAt, compose, defaultSkyline, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
+import { CALM, deepAt, Gusts, SkyModel, coloursAt, compose, defaultSkyline, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
+import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
+import { DEFAULT_PRESENTATION } from '../../../../src/workshop/view/world/contract.ts';
 import { brighteningCurve, SEEN } from '../../../../src/workshop/view/world/sky/lightning.ts';
 import { bearingOf } from '../../../../src/workshop/view/world/sky/space.ts';
 
@@ -276,5 +278,57 @@ describe('lightning', () => {
       expect(strikes.length).toBe(0);
       expect(Math.max(...frames.map((s) => s.flash))).toBe(0);
     }
+  });
+});
+
+// Taylor, 2026-12-07: at the deepest hour the outside goes nearly black; the rest of the night keeps its lift, and the
+// house's own light (`dark`) is not touched by it.
+describe('the deep of the night', () => {
+  it('comes in after midnight, is whole at two and gone by half past three; the evening and the default dusk keep their lift', () => {
+    expect(deepAt(2)).toBe(1);
+    for (const h of [DEFAULT_PRESENTATION.hour, 20, 22, 23.5, 0, 0.3, 3.6, 4, 5, 12]) expect(deepAt(h)).toBe(0);
+    expect(deepAt(1)).toBeGreaterThan(0.2);
+    expect(deepAt(3)).toBeGreaterThan(0.2);
+    expect(deepAt(26)).toBe(1);
+  });
+  it('leaves what the house is told about its light alone', () => {
+    for (const w of WEATHERS) {
+      const two = new SkyModel({ hour: 2, weather: w }, { reducedMotion: false }).step(0).state;
+      const eleven = new SkyModel({ hour: 23, weather: w }, { reducedMotion: false }).step(0).state;
+      expect(two.dark).toBeCloseTo(eleven.dark, 2);
+    }
+  });
+});
+
+// The gusts that throw water at the glass: seeded, every several seconds in a storm, now and then in rain, never when
+// it is dry; numbered one by one.
+describe('the gusts on the glass', () => {
+  const run = (storm: number, rain: number, seconds: number) => {
+    const g = new Gusts(rng(7));
+    const seen: number[] = [];
+    let last = 0;
+    for (let t = 0; t < seconds; t += 1 / 30) {
+      const now = g.step(1 / 30, storm, rain);
+      expect(now.n - last === 0 || now.n - last === 1).toBe(true);
+      if (now.n > last) seen.push(t);
+      last = now.n;
+      expect(now.k).toBeGreaterThanOrEqual(0);
+      expect(now.k).toBeLessThanOrEqual(1);
+      if (now.n > 0) expect(now.age).toBeGreaterThanOrEqual(0);
+    }
+    return seen;
+  };
+  it('comes every five to fourteen seconds in a storm', () => {
+    const at = run(1, 1, 600);
+    expect(at.length).toBeGreaterThan(35);
+    expect(at.length).toBeLessThan(125);
+    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThan(4.9);
+  });
+  it('comes seldom in rain and never in fair weather', () => {
+    expect(run(0, 1, 600).length).toBeLessThan(45);
+    expect(run(0, 0, 600).length).toBe(0);
+  });
+  it('is the same for the same seed', () => {
+    expect(run(1, 1, 120)).toEqual(run(1, 1, 120));
   });
 });
