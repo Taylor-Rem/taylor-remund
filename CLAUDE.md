@@ -142,7 +142,19 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
   keeps the look's three rules in folders of its own (`kit/`, `materials/`,
   `palette/`). Nothing outside the tree imports it, which a test holds, so
   it is left out of the pictures' and the bake table's hashes
-  (`scripts/lib/world-only.ts`) and no build ships it. Its sound
+  (`scripts/lib/world-only.ts`) and no build ships it. `/dev/world/` is the
+  place whole (`src/dev-pages/world/`): five views to travel between (keys
+  1 to 5; `?view=`, `&hour=`, `&weather=`), looking round by a drag or the
+  arrows, a free-roam camera for inspecting it (6; W A S D; its pose is in
+  the address as `&free=`, so a link shows where one was looking), the
+  hour's slider and the weather, the sound's switch. The bench in it plays
+  as on its own page in the bench's view and takes no input in the others.
+  The page checks for itself that no control is covered
+  (`__world.covered()`, and an error in the console): after moving a copy
+  someone else will open, restart its server and click a view button in a
+  real browser. The bench is heard there by where one stands, through
+  `Mixer.setHeard` (`src/workshop/audio/mixer.ts`): the one thing the world
+  needed outside its own tree, shipped code that nothing shipped calls. Its sound
   (`view/world/sound/`) is made without sample files and nobody building
   it can hear it: after any change to its graph (`engine.ts`) run the
   browser check that file's header names, which measures what really

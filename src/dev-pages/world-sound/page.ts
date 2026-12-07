@@ -4,7 +4,8 @@ import { WEATHERS, VIEWS, type SkyState, type V3, type ViewId, type Weather } fr
 import { createWorldSound } from '../../workshop/view/world/sound/index.ts';
 import { mountSoundSwitch } from '../world/sound-switch.ts';
 import { HEARTH, OUTLINE, PANES, PLACES, facingOf } from './house.ts';
-import { WEATHER_SKY, strikeFlash, type SoundSky } from './presets.ts';
+import { STRIKE_SIZES, WEATHER_SKY, stormStrikes, strikeAt, strikeFlash, type SoundSky, type StrikeAt, type StrikeSize } from './presets.ts';
+import { seedOf, seeded } from '../../workshop/view/world/sound/dsp.ts';
 import { measureAll } from './measure.ts';
 
 const scene = { panes: PANES, hearth: HEARTH };
@@ -80,7 +81,10 @@ function live(main: HTMLElement): void {
   let place: ViewId | null = 'relax';
   let pos: V3 = PLACES.relax.pos;
   let facing: V3 = facingOf(PLACES.relax);
-  let strikeAt = -1e9;
+  /** the strikes so far, in the page's time (the sky's real strikes are not on this page) */
+  const strikes: StrikeAt[] = [];
+  const sides = seeded(seedOf('page.strike.sides'));
+  let storms = 0;
   let t = 0;
 
   const inputs = new Map<keyof SoundSky, { input: HTMLInputElement; out: HTMLElement }>();
@@ -130,9 +134,27 @@ function live(main: HTMLElement): void {
     places.append(b);
     pButtons.set(v, b);
   }
-  const strike = el('button', 'strike (a flash)');
-  strike.addEventListener('click', () => (strikeAt = t));
-  strikeRow.append(strike, el('span', 'the roll comes 3 to 8 s later', 'note'));
+  const strikeButtons: [StrikeSize, string][] = [
+    ['small', 'small and far'],
+    ['middling', 'middling'],
+    ['big', 'big and near'],
+  ];
+  strikeRow.append(el('span', 'Strike:'));
+  for (const [size, label] of strikeButtons) {
+    const b = el('button', label);
+    b.addEventListener('click', () => {
+      const a = sides() * 2 * Math.PI;
+      strikes.push({ at: t, ...STRIKE_SIZES[size], toward: [Math.cos(a), 0, Math.sin(a)] });
+    });
+    strikeRow.append(b);
+  }
+  const stormButton = el('button', 'a storm\'s worth');
+  stormButton.addEventListener('click', () => {
+    // a seeded minute of strikes from now, after any already waiting
+    const from = Math.max(t, strikes.length ? strikes[strikes.length - 1]!.at : 0);
+    strikes.push(...stormStrikes(++storms, 60, from));
+  });
+  strikeRow.append(stormButton, el('span', 'thunder follows by the distance (343 m/s)', 'note'));
   const showButtons = (): void => {
     for (const [w, b] of wButtons) b.setAttribute('aria-pressed', String(w === weather));
     for (const [v, b] of pButtons) b.setAttribute('aria-pressed', String(v === place));
@@ -236,8 +258,11 @@ function live(main: HTMLElement): void {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     t += dt;
-    sky.flash = strikeFlash(t - strikeAt);
-    sound.update(dt, skyOf(sky), pos, facing);
+    let flash = 0;
+    for (let i = strikes.length - 1; i >= 0 && t - strikes[i]!.at < 3; i--) if (strikes[i]!.at <= t) flash = Math.max(flash, strikeFlash(t - strikes[i]!.at) * strikes[i]!.power);
+    sky.flash = flash;
+    const strike = strikeAt(strikes, t);
+    sound.update(dt, { ...skyOf(sky), strike }, pos, facing);
     draw();
     const m = sound.meter();
     const f = (v: number): string => (Number.isFinite(v) ? v.toFixed(1).padStart(6) : '  -inf');
@@ -250,7 +275,9 @@ function live(main: HTMLElement): void {
             .map(([k, v]) => `  ${k.padEnd(8)} ${f(v)}`)
             .join('\n') +
           `\nrates /s   crackle ${m.rate.crackle.toFixed(1)}  drop ${m.rate.drop.toFixed(1)}  drip ${m.rate.drip.toFixed(1)}` +
-          `\nhush ${Math.round(m.hushHz)} Hz   strikes ${m.strikes}   rolls ${m.rolls}   grains sounding ${m.grains}`+
+          `\nhush ${Math.round(m.hushHz)} Hz   strikes ${m.strikes}   thunders ${m.rolls}, sounding ${m.thunders}   grains sounding ${m.grains}` +
+          `\nthunder as scheduled (newest first): kind, power, distance, delay, level` +
+          m.log.map((v) => `\n  ${v.kind.padEnd(8)} ${v.power.toFixed(2)}  ${String(Math.round(v.distance)).padStart(5)} m  ${v.delay.toFixed(1).padStart(4)} s  ${v.db.toFixed(1).padStart(6)} dB`).join('') +
           `\nstart: ${sound.startup.gesture.toFixed(1)} ms in the click, samples by the ${sound.startup.rendered} in ${Math.round(sound.startup.render)} ms, graph ${sound.startup.engine.toFixed(1)} ms`
         : '\n(switch it on: nothing is made before)');
     requestAnimationFrame(frame);

@@ -3371,6 +3371,62 @@ for. The world is built behind a development page (`/dev/world/`), as the
 workstation is, so the shipped bench does not change until he says where
 release 1 ends.
 
+**19. After walking it for the first time (Taylor, 2026-12-07, the
+afternoon; his words).** The house, the canyon, the hour, the weather and
+the sound were in his hands on `/dev/world/` a little after noon.
+
+- "this is incredible!"
+- **Moving through it.** "how do I go from room to room?" (The buttons for
+  the five views sat under the panel for the hour and the weather and could
+  not be pressed. On a page made to be experienced, a control he cannot
+  reach is the worst fault there is: the page checks for itself that no
+  control is covered, and a copy put in his hands is clicked in a real
+  browser first.)
+- **The fall.** "It almost lookes like 2 W's next to each other. It's
+  visible from position 4. I understand there may be a waterfall there, but
+  it feels like whatever that is is kinda distracting." (The splash at the
+  fall's foot, painted as two fans. The canyon is scenery behind the rooms:
+  the fall is calm and belongs to its wall, and nothing out there is a
+  shape that pulls the eye from the room.)
+- **The storm.** "don't be afraid of loud thunder after a lightning strike.
+  I also noticed that lightning is usually out of view of the lounge, but
+  it would be cool if you could actually see the bolt sometimes. Don't be
+  afaid of having small and big strikes, and making it so there's almost a
+  continuous noise of thunder outside" (So a storm has strikes of every
+  size, each with its own thunder after a delay by its distance; a near
+  big one is the loudest thing in the house; far ones overlap so that
+  thunder is nearly always somewhere; and bolts fall often enough where
+  the lounge's glass looks that he sees one. What stands: lightning never
+  strobes and is not shown under reduced motion, where the thunder is
+  still heard.)
+- **The bench's sound.** "I also feel like the workbench is too loud when
+  you're in other rooms. I honestly wouldn't even hate it if you couldn't
+  hear the workbench at all from the other rooms" (The bench is heard in
+  full at the bench, as a hint from the hall's rail, and not at all in the
+  other three rooms.)
+- **Later the same afternoon, by the hearth in a night storm.** "I like it.
+  The thunder is great."
+- **Rain on the glass.** "I do think the rain drops on the glass are far
+  too big. I love the idea though. Also I'm not sure what exactly it is but
+  there's like a "blanket" of water that occasionally rolls down the
+  window. What is that? We might be able to improve it." (Drops the size of
+  rain on a window across a room, many and uneven. The "blanket" was a
+  gust's sheet of water; a thing he cannot name is not reading as what it
+  is, so it is made to read as a gust or taken out.)
+- **The deepest hour.** "I also think it would be nice if you could make it
+  pretty dark outside. Maybe only at the absolute pinnacle of night. Like,
+  if it's 2AM let it be really dark outside. To the point where only
+  lightning lights up the valley." (Round two in the morning the land
+  outside is nearly black; the town's lights and the glass are what is
+  left, and lightning shows the canyon. Dusk and the rest of the night stay
+  as readable as they are: part 13's "a little too dark" was said of the
+  default hour and stands.)
+- **A free camera.** "Finally, could you give me a free roam camera? It
+  wouldn't be included in the final build, but I would like to take a look
+  at certain things from certain angles" (On the development page only,
+  with the place he is looking from carried in the address, so that he can
+  show it.)
+
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
 workstation and the larger workshop vision." Then: he chooses a

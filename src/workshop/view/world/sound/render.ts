@@ -9,8 +9,8 @@
  * Where each sound's weight lies, so that it is heard on a laptop's speakers (which play almost nothing under 200 Hz)
  * and nothing hisses: rain behind glass between about 400 Hz and 3 kHz; the wind a band the live graph slides between
  * 200 and 800 Hz with the gusts, a little low breath under it; the fire a soft mid breath (300 Hz to 1.5 kHz) over a
- * low rumble, and its crackle; thunder a body between 150 and 600 Hz, rough in its first second, over a deep roll.
- * Nothing is brighter than about 6 kHz.
+ * low rumble, and its crackle; thunder a body between 150 and 600 Hz over a deep roll (the sub-bass for headphones),
+ * and the near strike's tearing crack between 600 Hz and 5 kHz. Nothing is brighter than about 6 kHz.
  */
 import { biquad, brown, dbToGain, finish, noise, pink, removeMean, rmsOf, scale, seamless, seedOf, seeded, wobble, type Buf } from './dsp.ts';
 
@@ -22,11 +22,15 @@ export const GRAIN_PEAK_DB = -3;
 export const BED_IDS = ['glass', 'wallL', 'wallR', 'wind', 'breath'] as const;
 export type BedId = (typeof BED_IDS)[number];
 
-export const GRAIN_IDS = ['crackle', 'drop', 'drip', 'thunder'] as const;
+export const GRAIN_IDS = ['crackle', 'drop', 'drip', 'grumble', 'roll', 'crack'] as const;
 export type GrainId = (typeof GRAIN_IDS)[number];
 
 /** How many seeded variants of each grain. */
-export const VARIANTS: Readonly<Record<GrainId, number>> = { crackle: 12, drop: 12, drip: 3, thunder: 4 };
+export const VARIANTS: Readonly<Record<GrainId, number>> = { crackle: 12, drop: 12, drip: 3, grumble: 5, roll: 4, crack: 3 };
+
+/** Thunder's three kinds, by how big and how near the strike (levels.ts `thunderOf` chooses). */
+export const THUNDER_KINDS = ['grumble', 'roll', 'crack'] as const;
+export type ThunderKind = (typeof THUNDER_KINDS)[number];
 
 /** Each bed's length in seconds (before its seam is folded in): long, and no two alike. */
 export const BED_SECONDS: Readonly<Record<BedId, number>> = { glass: 11.3, wallL: 12.7, wallR: 13.3, wind: 13.9, breath: 10.7 };
@@ -203,53 +207,125 @@ export function renderGrain(id: GrainId, v: number, sr: number): Buf {
       finish(b, sr, 0.001, 0.015);
       break;
     }
-    case 'thunder': {
-      // thunder some way off: a body between 150 and 600 Hz, rough in its first second, fading into a deep roll; its
-      // attack is slow and its top cut, so it is never a crack
-      const seconds = 8.5 + rnd() * 1.5;
-      const n = Math.round(seconds * sr);
-      const deep = brown(n, rnd);
-      band(deep, sr, 30, 150);
-      const body = brown(n, rnd);
-      for (let i = 0; i < n; i++) body[i]! += (rnd() * 2 - 1) * 0.004; // some air in it
-      band(body, sr, 150, 600);
-      const rough = pink(n, rnd);
-      band(rough, sr, 180, 900);
-      toRms(deep, -24);
-      toRms(body, -22);
-      toRms(rough, -24);
-      const humps: { at: number; rise: number; tau: number; a: number }[] = [];
-      const count = 3 + Math.floor(rnd() * 3);
-      let at = 0.15 + 0.3 * rnd();
-      const first = at;
-      for (let h = 0; h < count; h++) {
-        humps.push({ at, rise: 0.35 + 0.55 * rnd(), tau: 0.7 + 1.6 * rnd(), a: (h === 0 ? 0.8 : 0.45 + 0.55 * rnd()) * Math.pow(0.85, h) });
-        at += 0.6 + 1.4 * rnd();
-      }
-      const grumble = wobble(rnd, 1.5, 5, 4);
-      // the roughness: a fast seeded flutter of the rough band, over the first second or so, then gone
-      const flutter = wobble(rnd, 9, 23, 6);
-      b = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        const t = i / sr;
-        let env = 0;
-        for (const h of humps) {
-          const u = t - h.at;
-          if (u < 0) continue;
-          env += h.a * (u < h.rise ? 0.5 - 0.5 * Math.cos((Math.PI * u) / h.rise) : Math.exp(-(u - h.rise) / h.tau));
-        }
-        const u = t - first;
-        const roughEnv = u < 0 ? 0 : u < 1.1 ? 1 : Math.exp(-(u - 1.1) / 0.4);
-        const fl = Math.max(0, 0.5 + 0.9 * flutter(t));
-        // the body leads and the deep roll grows as it goes on, so it ends further away than it began
-        const deepness = Math.min(1, 0.35 + t / 5);
-        b[i] = (body[i]! * (0.75 + 0.25 * grumble(t)) + deep[i]! * deepness + rough[i]! * roughEnv * fl) * env;
-      }
-      finish(b, sr, 0.25, 1.2);
+    case 'grumble':
+    case 'roll':
+    case 'crack':
+      b = renderThunder(id, rnd, sr);
       break;
-    }
   }
   return toPeak(b, GRAIN_PEAK_DB);
+}
+
+/**
+ * Thunder (Taylor, 2026-12-07: "don't be afraid of loud thunder after a lightning strike ... small and big strikes ...
+ * almost a continuous noise of thunder outside"), in three kinds:
+ *
+ *   grumble  far and small: a low grumble swelling slowly and taking five to fifteen seconds to die, many of them
+ *            overlapping in a storm so that thunder is nearly always somewhere
+ *   roll     middling: a boom, then a long roll
+ *   crack    near and big: a tearing crack and a heavy boom, then a roll that runs on and comes back off the canyon's
+ *            far wall
+ *
+ * Each with its body between 150 and 600 Hz (a laptop plays it) over a deep band (headphones). The live graph takes
+ * the top off by the strike's distance and sets the level by its size.
+ */
+function renderThunder(kind: ThunderKind, rnd: () => number, sr: number): Buf {
+  const seconds = kind === 'grumble' ? 8 + 4 * rnd() : kind === 'roll' ? 12 + 3 * rnd() : 17 + 3 * rnd();
+  const n = Math.round(seconds * sr);
+  const deep = brown(n, rnd);
+  band(deep, sr, 28, 150);
+  const body = brown(n, rnd);
+  for (let i = 0; i < n; i++) body[i]! += (rnd() * 2 - 1) * 0.004; // some air in it
+  band(body, sr, 150, 600);
+  const rough = pink(n, rnd);
+  band(rough, sr, 180, kind === 'grumble' ? 700 : 1400);
+  toRms(deep, -27);
+  toRms(body, -22);
+  toRms(rough, -23);
+  // the roll: humps of sound, each swelling and dying; a grumble's are slow and many, a near roll's quicker
+  const humps: { at: number; rise: number; tau: number; a: number }[] = [];
+  const count = kind === 'grumble' ? 4 + Math.floor(rnd() * 4) : 4 + Math.floor(rnd() * 3);
+  let at = kind === 'grumble' ? 0.3 + 0.8 * rnd() : kind === 'roll' ? 0.5 + 0.4 * rnd() : 0.9 + 0.5 * rnd();
+  for (let h = 0; h < count; h++) {
+    const slow = kind === 'grumble';
+    humps.push({ at, rise: slow ? 0.7 + 1.2 * rnd() : 0.3 + 0.5 * rnd(), tau: slow ? 1.4 + 2 * rnd() : 0.8 + 1.8 * rnd(), a: (0.5 + 0.5 * rnd()) * Math.pow(slow ? 0.92 : 0.82, h) });
+    at += slow ? 0.9 + 1.8 * rnd() : 0.6 + 1.5 * rnd();
+  }
+  const grumble = wobble(rnd, 1.5, 5, 4);
+  const flutter = wobble(rnd, 9, 23, 6);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    let env = 0;
+    for (const h of humps) {
+      const u = t - h.at;
+      if (u < 0) continue;
+      env += h.a * (u < h.rise ? 0.5 - 0.5 * Math.cos((Math.PI * u) / h.rise) : Math.exp(-(u - h.rise) / h.tau));
+    }
+    // the deep band grows as it goes on: it ends further away than it began
+    const deepness = Math.min(1, 0.45 + t / 5);
+    const fl = Math.max(0, 0.5 + 0.9 * flutter(t));
+    out[i] = (body[i]! * (0.75 + 0.25 * grumble(t)) + deep[i]! * deepness + rough[i]! * 0.5 * fl) * env;
+  }
+  if (kind === 'roll' || kind === 'crack') {
+    // the boom: a heavy low thump at the start, with the body's band in it so a laptop has it too
+    const boomAt = kind === 'crack' ? 0.04 + 0.03 * rnd() : 0.05;
+    const boomLen = Math.round(3 * sr);
+    const lo = brown(boomLen, rnd);
+    band(lo, sr, 30, 220);
+    const mid = brown(boomLen, rnd);
+    band(mid, sr, 160, 700);
+    toRms(lo, -30);
+    toRms(mid, -17.5);
+    const tau = kind === 'crack' ? 0.75 + 0.3 * rnd() : 0.55 + 0.3 * rnd();
+    const a = kind === 'crack' ? 2.6 : 1.5;
+    const att = Math.round(0.018 * sr);
+    const o = Math.round(boomAt * sr);
+    for (let i = 0; i < boomLen && o + i < n; i++) {
+      const e = i < att ? 0.5 - 0.5 * Math.cos((Math.PI * i) / att) : Math.exp(-(i - att) / sr / tau);
+      out[o + i]! += (lo[i]! + mid[i]!) * e * a;
+    }
+  }
+  if (kind === 'crack') {
+    // the tear: a ragged run of bright bursts over a few tenths of a second, the first the hardest
+    const tearLen = Math.round(0.9 * sr);
+    const tear = new Float32Array(tearLen);
+    const bursts = 26 + Math.floor(rnd() * 16);
+    let tt = 0;
+    for (let k = 0; k < bursts && tt < 0.6; k++) {
+      const amp = (k === 0 ? 1 : 0.25 + 0.75 * rnd()) * Math.exp(-tt / 0.28);
+      snap(tear, sr, rnd, Math.round(tt * sr), amp, 0.004 + 0.016 * rnd(), 700 + 3300 * rnd(), 0.7, 0.0015);
+      tt += 0.004 + 0.03 * rnd() * (1 + tt * 3);
+    }
+    // a broad hiss of the tear under the bursts, in the same band
+    const hiss = noise(tearLen, rnd);
+    band(hiss, sr, 500, 4500);
+    toRms(hiss, -26);
+    for (let i = 0; i < tearLen; i++) tear[i]! += hiss[i]! * Math.exp(-i / sr / 0.12) * (i < 0.002 * sr ? i / (0.002 * sr) : 1);
+    biquad(tear, sr, 'lowpass', 6000);
+    toPeak(tear, -2);
+    for (let i = 0; i < tearLen && i < n; i++) out[i]! += tear[i]!;
+    // the canyon's far wall gives it back: the first seconds again, later, softer and darker, twice
+    const first = out.slice(0, Math.round(3.5 * sr));
+    band(first, sr, 90, 1500);
+    for (const [delay, gain] of [[1.9 + 1.2 * rnd(), 0.36], [4.6 + 1.6 * rnd(), 0.16]] as const) {
+      for (const smear of [0, 0.035, 0.08]) {
+        const o = Math.round((delay + smear) * sr);
+        for (let i = 0; i < first.length && o + i < n; i++) out[o + i]! += first[i]! * gain * (smear === 0 ? 0.5 : 0.3);
+      }
+    }
+  }
+  removeMean(out);
+  finish(out, sr, kind === 'crack' ? 0.001 : 0.25, 2.5);
+  return out;
+}
+
+/**
+ * The rate a grain is rendered at for a context at `sr`: thunder at half (nothing in it is above 6 kHz, and it is
+ * long: half the samples to make, to hand over and to hold), everything else at the context's own.
+ */
+export function grainRate(id: GrainId, sr: number): number {
+  return (THUNDER_KINDS as readonly string[]).includes(id) ? sr / 2 : sr;
 }
 
 /** Everything rendered, ready to be made into buffers. */
@@ -263,7 +339,7 @@ export function renderAll(sr: number): Rendered {
   const beds = {} as Record<BedId, Buf>;
   for (const id of BED_IDS) beds[id] = renderBed(id, sr);
   const grains = {} as Record<GrainId, Buf[]>;
-  for (const id of GRAIN_IDS) grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
+  for (const id of GRAIN_IDS) grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, grainRate(id, sr)));
   return { beds, grains };
 }
 
@@ -276,7 +352,7 @@ export async function renderAllSoftly(sr: number, yieldFn: () => Promise<void>):
   }
   const grains = {} as Record<GrainId, Buf[]>;
   for (const id of GRAIN_IDS) {
-    grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, sr));
+    grains[id] = Array.from({ length: VARIANTS[id] }, (_, v) => renderGrain(id, v, grainRate(id, sr)));
     await yieldFn();
   }
   return { beds, grains };
