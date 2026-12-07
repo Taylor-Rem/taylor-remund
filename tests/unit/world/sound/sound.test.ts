@@ -12,6 +12,7 @@ import { hear, panOf, solidAngle, targets, TUNING } from '../../../../src/worksh
 import { BED_IDS, BED_RMS_DB, GRAIN_IDS, GRAIN_PEAK_DB, VARIANTS, renderBed, renderGrain } from '../../../../src/workshop/view/world/sound/render.ts';
 import { Crackle, Stream, THUNDER, Thunder } from '../../../../src/workshop/view/world/sound/schedule.ts';
 import { HEARTH, PANES, PLACES, facingOf } from '../../../../src/dev-pages/world-sound/house.ts';
+import type { V3 } from '../../../../src/workshop/view/world/contract.ts';
 import { MEASURED, WEATHER_SKY, strikeFlash } from '../../../../src/dev-pages/world-sound/presets.ts';
 import { loudness2, loudnessBand, loudnessSmall, mixdown } from './mixdown.ts';
 
@@ -146,15 +147,33 @@ describe('where the listener stands', () => {
     // and as the mix has it (the wall's cube), the room rail's at least 10 dB under the relax's
     expect(gainToDb(heardAt('room').wall ** 3) - gainToDb(relax ** 3)).toBeLessThan(-10);
   });
-  test('drops overhead under the skylight (the loft, the room rail beside it), none in the bay', () => {
-    expect(heardAt('loft').overhead.near).toBeGreaterThan(0.4);
-    expect(heardAt('room').overhead.near).toBeGreaterThan(0.4);
-    expect(heardAt('relax').overhead.near).toBeLessThan(0.05);
-    expect(heardAt('bench').overhead.near).toBeLessThan(heardAt('loft').overhead.near / 2);
+  test('drops overhead are heard by being under the skylight: the bed beneath it plainly, the room\'s rail across the hall a little, none in the bay', () => {
+    // the house's places at worktree-agent-aa438e1de749c8f63 5b96ba76 (src/dev-pages/world-sound/house.ts)
+    const storm = { ...WEATHER_SKY.storm, dark: 1 };
+    const drops = (v: keyof typeof PLACES): number => gainToDb(targets(storm, heardAt(v)).drop);
+    expect(heardAt('loft').overhead.near).toBeGreaterThan(0.5);
+    expect(drops('loft') - drops('room'), 'the bed under the glass over the room\'s rail (dB)').toBeGreaterThanOrEqual(6);
+    expect(heardAt('relax').overhead.near).toBeLessThan(0.01);
+    expect(heardAt('bench').overhead.near).toBeLessThan(heardAt('loft').overhead.near / 10);
+    // the Vibe Corner's pose stands inside the skylight's footprint (x -17.6, z 26 under glass spanning x -23.8 to
+    // -15.6, z 20 to 28 on the plan) and nearer the glass than the bed: it hears the drops as the bed does. At its
+    // round window, out from under the glass, it hears them 6 dB or more under the bed.
+    const atWindow: V3 = [-19.5, 17, 40];
+    const window = gainToDb(targets(storm, hear(scene, atWindow, [0, 0, 1])).drop);
+    expect(drops('loft') - window, 'the bed over the Vibe Corner\'s window (dB)').toBeGreaterThanOrEqual(6);
+    expect(Math.abs(drops('loft') - drops('vibe')), 'the bed and the Vibe Corner\'s pose, both under the glass (dB)').toBeLessThan(3);
+  });
+  test('a window one is in front of is heard more than one seen edge-on, at the same distance', () => {
+    const pane = { id: 'w', centre: [0, 0, 0] as V3, normal: [0, 0, 1] as V3, along: [1, 0, 0] as V3, width: 4, height: 4, kind: 'wall' as const };
+    const front = hear({ panes: [pane], hearth: [1000, 0, 0] }, [0, 0, -10], [0, 0, 1]).glass.near;
+    const edge = hear({ panes: [pane], hearth: [1000, 0, 0] }, [-12, 0, -0.5], [0, 0, 1]).glass.near;
+    expect(front).toBeGreaterThan(edge);
+    expect(gainToDb(front) - gainToDb(edge)).toBeLessThan(4); // gently
   });
   test('glass one is outside of is not heard as one\'s own: the gable is behind the bay\'s roof', () => {
     const gable = PANES.find((p) => p.id === 'east-gable')!;
-    const only = hear({ panes: [gable], hearth: HEARTH }, PLACES.relax.pos, facingOf(PLACES.relax));
+    // in the bay itself (the Relaxation Area's pose now stands at the bay's mouth, still in the hall under the gable)
+    const only = hear({ panes: [gable], hearth: HEARTH }, [40, 0, 20], [1, 0, 0]);
     expect(only.wall).toBe(0);
     expect(only.glass.near).toBe(0);
   });
