@@ -16,7 +16,7 @@ export function rug(seed = 1): Piece {
   const b = begin('rug', seed, 0.05);
   const W = 2.4, D = 1.6, T = 0.008;
   const ground = rgbOf('wool-rust'), field = rgbOf('wool-cream'), fig = rgbOf('wool-blue'), border = rgbOf('wool-moss');
-  const NU = 40, NV = 25;
+  const NU = 40, NV = 24;
   // the pattern, cell by cell (woven: hard steps)
   const pattern = (i: number, j: number): readonly [number, number, number] => {
     const u = (i + 0.5) / NU, v = (j + 0.5) / NV;
@@ -45,7 +45,7 @@ export function rug(seed = 1): Piece {
   const strand = rgbOf('wool-cream'), gap = mixRgb(rgbOf('wool-cream'), rgbOf('leather-dark'), 0.45);
   for (const s of [-1, 1]) {
     const len = 0.05 + R.range(0, 0.015);
-    const fringe = woven({ w: m(len), d: m(D - 0.04), t: m(0.003), nu: 1, nv: 12, cell: (_i, j) => (j % 2 ? gap : strand) });
+    const fringe = woven({ w: m(len), d: m(D - 0.04), t: m(0.003), nu: 1, nv: 24, cell: (_i, j) => (j % 2 ? gap : strand) });
     b.add(tp('cloth', transform(fringe, Tm(s * (W / 2 + len / 2), 0, 0))));
   }
   return stand(b);
