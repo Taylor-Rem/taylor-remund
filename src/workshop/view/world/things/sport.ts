@@ -1,15 +1,15 @@
 /**
- * His sport (named 2026-11-19): "a pickleball and paddle, golf clubs, skis ... and boxing gloves". Used, put away
+ * His sport (named 2026-11-19: a pickleball and paddle, golf clubs, skis and boxing gloves). Used, put away
  * by someone who will take them out again: a paddle with its ball, a stand bag with a few heads showing, skis
  * leaned in a pair with their straps, gloves hung by their laces. No maker's mark on any of them.
  */
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Quaternion, Vector3 } from 'three';
 import type { Piece } from '../../kit/types.ts';
 import { rng } from '../../kit/rng.ts';
 import { transform, deform } from '../../kit/deform.ts';
 import { chain } from '../../kit/compose.ts';
 import { ellipsoid } from '../../kit/solids.ts';
-import { tp, finishAll, clothSheet, colourBy, rgbOf, mixRgb } from '../kit/things.ts';
+import { tp, finishAll, clothSheet, colourBy, rgbOf } from '../kit/things.ts';
 import { begin, stand, cbox, rbox, extrudeM, turned, tube, curveTube, Tm, m, DEG, pillow } from './shared.ts';
 
 /** The pickleball paddle lying on its face's back, its ball resting against the handle. */
@@ -46,21 +46,23 @@ export function pickleball(seed = 1): Piece {
   // lay it down: face up (+y), handle toward +x, a few degrees off square
   const lay = chain(new Matrix4().makeRotationY(Math.PI / 2 + R.spread(0.15)), new Matrix4().makeRotationX(-Math.PI / 2), Tm(0, -0.19, 0));
   for (const q of parts) b.add({ ...q, geometry: transform(q.geometry, lay) });
-  // the ball: a perforated yellow ball, the holes as dark dimples
-  const ball = ellipsoid({ rx: m(0.037), ry: m(0.037), rz: m(0.037), segs: 22 });
+  // the ball: a perforated yellow ball; each hole a dark round disc set into the shell (round at any distance,
+  // where vertex colour on the sphere's grid smudged into blots)
+  const BR = 0.037;
+  const ball = ellipsoid({ rx: m(BR), ry: m(BR), rz: m(BR), segs: 22 });
   const at = new Vector3(0.12, 0, 0.09);
-  const holes: Vector3[] = [];
+  b.add(tp('lacquer', finishAll(transform(ball, Tm(at.x, 0, at.z)), 0.5), 'ball', { seed: seed + 5 }));
+  const up = new Vector3(0, 1, 0);
   for (let i = 0; i < 26; i++) {
     const y = 1 - (2 * (i + 0.5)) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996;
-    holes.push(new Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+    const h = new Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+    // the lowest holes face the floor and are never seen
+    if (h.y < -0.75) continue;
+    const disc = turned([[0, 0], [0.0052, 0, { sharp: true }], [0.0052, 0.0016, { sharp: true }], [0, 0.0016]], { segs: 10 });
+    const rot = new Matrix4().makeRotationFromQuaternion(new Quaternion().setFromUnitVectors(up, h));
+    const c = h.clone().multiplyScalar(BR - 0.0013);
+    b.add(tp('rubber', transform(disc, chain(Tm(at.x + c.x, BR + c.y, at.z + c.z), rot)), 'ink', { seed: seed + 30 + i }));
   }
-  const yellow = rgbOf('ball'), hole = mixRgb(yellow, rgbOf('ink'), 0.7);
-  colourBy(ball, (x, y, z) => {
-    const v = new Vector3(x, y - m(0.037), z).normalize();
-    const d = Math.min(...holes.map((h) => h.distanceTo(v)));
-    return d < 0.17 ? hole : yellow;
-  });
-  b.add(tp('lacquer', finishAll(transform(ball, Tm(at.x, 0, at.z)), 0.5)));
   return stand(b);
 }
 
@@ -135,7 +137,7 @@ export function skis(seed = 1): Piece {
     });
     // the topsheet colour, a paler edge band
     const top = rgbOf('ski'), edge = rgbOf('ski-edge');
-    colourBy(ski, (x) => (Math.abs(x) > m(0.028) ? mixRgb(top, edge, 0.0) : top));
+    colourBy(ski, (x) => (Math.abs(x) > m(0.028) ? edge : top));
     const tilt = chain(Tm(s * 0.042, 0, 0), new Matrix4().makeRotationY(s * R.range(0.02, 0.06)));
     b.add(tp('lacquer', finishAll(transform(ski, tilt), 0.6)));
     // steel edges along the sole

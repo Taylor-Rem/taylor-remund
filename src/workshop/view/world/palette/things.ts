@@ -13,14 +13,14 @@ export const thingPalette = {
   oak: '#9a7048', // pale furniture: the daybed, the bookshelf, the hammock's stand
   ash: '#b89466', // the lightest wood: the stool's seat, tool handles, the bass's neck
   birch: '#cdb48c', // split firewood's faces, raw ends
-  bark: '#4a3a2c', // firewood's bark
+  bark: '#2f251d', // firewood's bark
   // cloth
   wool: '#97815f', // the oatmeal of a sofa and a cushion
   'wool-rust': '#9a5236', // a blanket, the rug's ground
   'wool-moss': '#5e6b45', // a cushion, the rug's border
   'wool-cream': '#d6c6a4', // a blanket's stripe, the rug's field
   'wool-blue': '#3e5469', // the daybed's cover, the rug's figure
-  linen: '#c9b997', // lamp shades, the daybed's mattress
+  linen: '#b5a283', // lamp shades, the daybed's mattress
   canvas: '#a8946c', // the hammock, the golf bag
   'canvas-green': '#4f5a3c', // the golf bag's body
   // leather

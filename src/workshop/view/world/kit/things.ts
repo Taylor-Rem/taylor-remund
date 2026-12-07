@@ -211,6 +211,73 @@ export function clothSheet(o: ClothOptions): BufferGeometry {
   return finish(md, { band: 0 });
 }
 
+export interface WovenOptions {
+  /** width (x) and depth (z) and thickness, centred on the origin, its underside at y = 0 */
+  w: number;
+  d: number;
+  t: number;
+  /** cells across x and z */
+  nu: number;
+  nv: number;
+  /** each cell's colour (linear rgb), i across x, j across z: a flat weave's hard steps */
+  cell: (i: number, j: number) => readonly [number, number, number];
+  /** how far the top is lifted at (x, z), a ruck or a turned corner (0 when omitted) */
+  lift?: (x: number, z: number) => number;
+}
+
+/**
+ * A flat weave lying on the floor: a rug, a fringe. Its top is a grid of cells, each with its own colour and its own
+ * corners, so the pattern's steps are hard (as in a kilim) at a few triangles a cell; its four cut edges are closed
+ * and it has no underside (nobody sees it). Material space runs along it (lpos x along x, y along z).
+ */
+export function woven(o: WovenOptions): BufferGeometry {
+  const { w, d, t, nu, nv } = o;
+  const lift = o.lift ?? (() => 0);
+  const md = new MeshData().withLpos();
+  const cols: Array<readonly [number, number, number]> = [];
+  const X = (i: number): number => -w / 2 + (i / nu) * w;
+  const Z = (j: number): number => -d / 2 + (j / nv) * d;
+  const top = (x: number, z: number): number => t + lift(x, z);
+  const put = (x: number, y: number, z: number, nx: number, ny: number, nz: number, c: readonly [number, number, number]): number => {
+    const k = md.v(x, y, z, nx, ny, nz);
+    md.setL(k, x + w / 2, z + d / 2, y);
+    cols.push(c);
+    return k;
+  };
+  for (let j = 0; j < nv; j++)
+    for (let i = 0; i < nu; i++) {
+      const c = o.cell(i, j);
+      const x0 = X(i), x1 = X(i + 1), z0 = Z(j), z1 = Z(j + 1);
+      const ids = [
+        put(x0, top(x0, z0), z0, 0, 1, 0, c),
+        put(x0, top(x0, z1), z1, 0, 1, 0, c),
+        put(x1, top(x1, z1), z1, 0, 1, 0, c),
+        put(x1, top(x1, z0), z0, 0, 1, 0, c),
+      ];
+      md.quad(ids[0]!, ids[1]!, ids[2]!, ids[3]!);
+    }
+  // the cut edges, a strip of the edge cell's colour under each
+  const side = (xa: number, za: number, xb: number, zb: number, nx: number, nz: number, c: readonly [number, number, number]): void => {
+    const ids = [put(xa, 0, za, nx, 0, nz, c), put(xb, 0, zb, nx, 0, nz, c), put(xb, top(xb, zb), zb, nx, 0, nz, c), put(xa, top(xa, za), za, nx, 0, nz, c)];
+    // wind outward: the quad's normal is (nx, 0, nz)
+    const e1 = new Vector3(xb - xa, 0, zb - za), up = new Vector3(0, 1, 0);
+    if (e1.cross(up).dot(new Vector3(nx, 0, nz)) > 0) md.quad(ids[0]!, ids[1]!, ids[2]!, ids[3]!);
+    else md.quad(ids[0]!, ids[3]!, ids[2]!, ids[1]!);
+  };
+  for (let i = 0; i < nu; i++) {
+    side(X(i), Z(0), X(i + 1), Z(0), 0, -1, o.cell(i, 0));
+    side(X(i), Z(nv), X(i + 1), Z(nv), 0, 1, o.cell(i, nv - 1));
+  }
+  for (let j = 0; j < nv; j++) {
+    side(X(0), Z(j), X(0), Z(j + 1), -1, 0, o.cell(0, j));
+    side(X(nu), Z(j), X(nu), Z(j + 1), 1, 0, o.cell(nu - 1, j));
+  }
+  const g = finish(md, { band: 0 });
+  const col = g.getAttribute(ATTR.color);
+  cols.forEach((c, k) => col.setXYZ(k, c[0], c[1], c[2]));
+  return g;
+}
+
 // ---------------------------------------------------------------- stuffed things
 
 export interface CushionOptions {
@@ -238,7 +305,7 @@ export interface CushionOptions {
 export function cushion(o: CushionOptions): BufferGeometry {
   const R = rng(o.seed ?? 1);
   const e = o.box ?? 0.3;
-  const g = superellipsoid({ rx: o.w / 2, ry: o.h / 2, rz: o.d / 2, e1: e * 0.9, e2: e * 0.5, segs: o.segs ?? 36, detail: o.detail });
+  const g = superellipsoid({ rx: o.w / 2, ry: o.h / 2, rz: o.d / 2, e1: e * 0.9, e2: e * 0.5, segs: o.segs ?? 20, detail: o.detail });
   const waist = o.waist ?? 0.08;
   const sat = o.sat ?? 0;
   const [sx, sz] = o.satAt ?? [R.spread(0.3), R.spread(0.3)];

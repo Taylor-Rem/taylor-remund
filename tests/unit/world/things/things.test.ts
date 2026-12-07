@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Box3, Vector3, Matrix4, Mesh } from 'three';
-import type { Piece, PieceNode } from '../../../../src/workshop/view/kit/types.ts';
+import type { KitPart, Piece, PieceNode } from '../../../../src/workshop/view/kit/types.ts';
 import { pieceBounds } from '../../../../src/workshop/view/kit/compose.ts';
 import { THINGS, type ThingId } from '../../../../src/workshop/view/world/contract.ts';
 import { thing, thingMaterials } from '../../../../src/workshop/view/world/things/index.ts';
@@ -63,6 +63,60 @@ function centreOfArea(p: Piece): Vector3 {
   return c.multiplyScalar(1 / Math.max(1, n));
 }
 
+/** Every vertex of a piece in its own space (node transforms applied), with the part it belongs to. */
+function verts(p: Piece, keep: (q: KitPart) => boolean = () => true): Vector3[] {
+  const out: Vector3[] = [];
+  const go = (n: PieceNode, parent: Matrix4): void => {
+    const mx = n.transform ? parent.clone().multiply(n.transform) : parent;
+    for (const q of n.parts) {
+      if (!keep(q)) continue;
+      const a = q.geometry.getAttribute('position');
+      for (let i = 0; i < a.count; i++) out.push(new Vector3().fromBufferAttribute(a, i).applyMatrix4(mx));
+    }
+    for (const c of n.children ?? []) go(c, mx);
+  };
+  go(p.root, new Matrix4());
+  return out;
+}
+
+/** The piece turned half a turn about y (what a wrongly built thing would be). */
+function turned(p: Piece): Piece {
+  return { ...p, root: { name: 'turned', transform: new Matrix4().makeRotationY(Math.PI), parts: [], children: [p.root] } };
+}
+
+/** A seat's back, a piano's case, a laptop's lid: the back quarter stands taller than the front quarter. */
+function tallAtBack(p: Piece): boolean {
+  const vs = verts(p);
+  let z0 = Infinity, z1 = -Infinity;
+  for (const v of vs) {
+    z0 = Math.min(z0, v.z);
+    z1 = Math.max(z1, v.z);
+  }
+  const q = (z1 - z0) / 4;
+  let front = 0, back = 0;
+  for (const v of vs) {
+    if (v.z > z1 - q) front = Math.max(front, v.y);
+    if (v.z < z0 + q) back = Math.max(back, v.y);
+  }
+  return back > front + 0.05;
+}
+
+const meanZ = (vs: Vector3[]): number => vs.reduce((a, v) => a + v.z, 0) / Math.max(1, vs.length);
+
+/** What shows each thing's front at +z. */
+const FRONT: Partial<Record<ThingId, (p: Piece) => boolean>> = {
+  piano: tallAtBack,
+  sofa: tallAtBack,
+  armchair: tallAtBack,
+  daybed: tallAtBack,
+  rockingChair: tallAtBack,
+  laptop: tallAtBack,
+  // the screen's glass is in front of the panel
+  television: (p) => meanZ(verts(p, (q) => q.material === 'glass')) > meanZ(verts(p, (q) => q.material !== 'glass')),
+  // the boards that close its back are behind the shelves' middle: the open side is +z
+  bookshelf: (p) => meanZ(verts(p)) < 0,
+};
+
 describe('the things', () => {
   it('every id in THINGS is a thing', () => {
     for (const id of THINGS) {
@@ -94,14 +148,12 @@ describe('the things', () => {
     for (const id of ['plantTall', 'plantBroad', 'books'] as const) expect(fingerprint(build(id, 2)), id).not.toBe(fingerprint(build(id, 3)));
   });
 
-  it('its front is toward +z: the things with a clear front have their weight of detail there', () => {
-    // a seat's front edge, the piano's keys, a screen's face: the front half carries more of the geometry, or the
-    // back of a seat stands at -z; here, the simplest true thing: the piano's keyboard and a sofa's seat lie at +z
-    for (const id of ['piano', 'sofa', 'armchair', 'television', 'bookshelf'] as const) {
+  it('its front is toward +z: each thing with a front shows it there, and the check fails on a thing turned round', () => {
+    for (const [id, check] of Object.entries(FRONT) as Array<[ThingId, (p: Piece) => boolean]>) {
       const p = build(id);
-      const c = centreOfArea(p);
-      // the back is at -z, so the open front leaves the average toward the back no further than the middle third
-      expect(Math.abs(c.z), id).toBeLessThan(thing(id).size[2] / 3);
+      expect(check(p), `${id} faces +z`).toBe(true);
+      // the test of the test: the same thing turned half a turn must fail it
+      expect(check(turned(p)), `${id} turned round still passes`).toBe(false);
     }
   });
 
@@ -140,9 +192,15 @@ describe('the things', () => {
     }
   });
 
-  it('heroes stay within a hero\'s triangles, the rest within a prop\'s', () => {
+  it('the triangle budget (the lead, 2026-12-07): heroes under 15,000, the rest under 8,000, the rug under 2,500, all 33 under 150,000', () => {
     const HEROES = new Set<ThingId>(['piano', 'bass', 'armchair', 'sofa', 'hammock', 'lantern', 'daybed']);
-    for (const id of THINGS) expect(build(id).triangles, id).toBeLessThan(HEROES.has(id) ? 40000 : 20000);
+    let all = 0;
+    for (const id of THINGS) {
+      const n = build(id).triangles;
+      all += n;
+      expect(n, id).toBeLessThan(id === 'rug' ? 2500 : HEROES.has(id) ? 15000 : 8000);
+    }
+    expect(all).toBeLessThan(150000);
   });
 });
 
