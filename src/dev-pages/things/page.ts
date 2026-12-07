@@ -122,7 +122,7 @@ export async function mountThings(canvas: HTMLCanvasElement, hud: HTMLElement, p
   for (const p of placed) all.union(new Box3().setFromCenterAndSize(p.home.clone().setY(p.size[1] / 2), new Vector3(...p.size)));
   if (all.isEmpty()) all.set(new Vector3(-2, 0, -2), new Vector3(2, 2, 2));
   const things = all.clone();
-  postObj.position.set(all.min.x - (one ? 0.6 : 1.2), 0, one ? all.min.z : all.max.z - 1);
+  postObj.position.set(one ? all.min.x - 0.6 : all.max.x - 1, 0, one ? all.min.z : all.min.z + 1);
   world.add(postObj);
   all.expandByObject(postObj);
 
