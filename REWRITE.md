@@ -58,6 +58,14 @@ he settled the canyon's shape: the trough, with the lake brought nearer
 played on a development server (`/dev/bench/?work=1`), merged behind that
 switch; the shipped bench is unchanged (§ G, the direction, part 11).
 
+**As of 2026-12-07:** Taylor is satisfied with the bench as it stands, with
+the workstation against the belt and the ledger on it, and gives it no more
+time for now. The work is the world round it: the house with its areas, the
+canyon outside, and the hour and the weather changing over both, built
+first and judged by him afterwards in a living page (§ G, the direction,
+part 18). Patchlamp is retired; Patch is his own agent. Where release 1
+ends is not settled.
+
 **Where this lives since 2026-11-25.** Taylor made a second repository that
 day and renamed the branch. In this file "the `rewrite` branch" now means
 branch `main` of `Taylor-Rem/taylor-remund` (the remote `origin`, public),
@@ -3278,6 +3286,90 @@ merged).**
   sound's code (15,644; fetched in idle time), two debugging chunks (5,064;
   behind query flags). The row is his; whether it counts conservatively, as
   now, or what is fetched, is his to say.
+
+**18. The bench is done for now; build the world round it, and build
+first (Taylor, 2026-12-07; his words).** After sheets 22 to 25.
+
+- **Patchlamp.** "Patchlamp is retired, not paused. That doesn't mean Patch
+  is dead, though. He's transitioned from being my product to being my
+  personal agent and representative. I think the portfolio should reflect
+  that distinction. I'm open to a person-first page title, and you can take
+  a stab at it." (So Patchlamp joins Plateful as a retired product: past
+  tense, nothing that sells it. Patch stays, as his own agent. Every
+  Patchlamp sentence on this branch is owed a pass on that footing, in
+  words he reads before they are called his; the compliance pages are not
+  touched by it.)
+- **Release 1.** "I'm not ready to settle the release 1 boundary yet. I'd
+  rather see how the larger environment comes together before making that
+  decision."
+- **The ledger.** "I played both ledgers, and they felt practically
+  identical to me apart from the colors. Both were fun enough to play
+  around with. I'll leave the choice of arrangement to you for now,
+  although we should ensure the rules accurately represent my engine
+  before presenting it as a demonstration of my work." (The lead keeps the
+  mix as the default and keeps the lanes beside it until the rules have
+  been checked against his engine, since that check may choose between
+  them. § F3's row still waits for it.)
+- **The bench.** "I'm satisfied with the workbench. I like the
+  workstation's new placement, Fetch's changes, and the ledger game. There
+  are undoubtedly things we could continue refining, but I don't want to
+  dedicate more time to the workbench right now. The remaining minor issues
+  can wait." (Sheets 22 and 25 are answered by that: the waiting crate, the
+  hop's pause and the crate drawn through the lever stay as they are.)
+- **What is next.** "**I want our attention to shift to building and
+  incorporating the rest of the 3D environment.**" "I think the landscape
+  you've crafted is excellent, and I really like the different times of day
+  you've shown me. I want to retain the geography you've established and
+  start bringing the actual workshop, relaxation area, vibe corner, loft
+  and surrounding environment together into a cohesive, explorable space."
+- **How, from now on.** "We've spent a lot of time reviewing proposals
+  before building things. That's served us well, particularly with the
+  workbench, but I think you have a sufficiently good understanding of my
+  tastes and the vision for this project that we can afford to be more
+  spontaneous now." "Rather than seeking my approval before implementing
+  each design decision, I'd like you to simply build things, let me
+  experience them, and allow me to give feedback afterward." "Wing it a
+  little. Trust your own artistic judgment." "I'm confident you can make a
+  beautiful sunset, an atmospheric rainstorm, a cozy interior at night, and
+  a pleasant morning without asking me to approve each of those things
+  individually. If I experience something I don't like, I'll tell you, and
+  we can change it."
+- **Time and weather.** "One thing I'd particularly like to experiment
+  with is time and weather. Eventually, I want time to be capable of
+  cycling naturally through the day, with changing weather conditions. It
+  therefore matters that the environment looks good under a variety of
+  conditions, rather than being optimized for one particular picture." "If
+  it's reasonably achievable at this stage, I'd love to have a
+  development-only control that lets me change the time of day and weather
+  while actually exploring the environment. It doesn't have to be polished.
+  A time slider and a few weather options would be perfectly adequate to
+  start. I'd like to experience the difference between sitting in the
+  workshop on a clear morning, watching the sunset across the canyon, and
+  relaxing by the hearth during a nighttime rainstorm." "Don't feel
+  obligated to perfect every combination before letting me experience it,
+  either."
+- **The measure.** "The important thing now is to get the wider environment
+  built and into my hands. I'd rather provide feedback on a living,
+  interactive space than continue approving individual pictures of what
+  that space might eventually become." "You have my permission to exercise
+  considerably more creative discretion in this next phase. Keep the
+  established vision and technical quality in mind, but don't let the
+  approval process become an obstacle to creative momentum." "The workbench
+  looks great. Let's build the world around it."
+
+What this changes in how the work is run (the lead's reading): the look and
+the making of the world (its rooms, their furniture, the light, the hours,
+the weather, how one moves through it) are built and put in his hands
+without a sheet first, and he says afterwards what he does not like. What
+it does not change: the rules of § 3 and § J (nothing personal about him
+is drawn that he has not named; every claim true and sourced; no price, no
+legal text, no push to production), the gates of the approval log, and
+that words a visitor reads as his are his to approve. Part 8's "nothing of
+a town, a gondola system, a clock or a dial is built" is lifted for the
+clock: a development-only control of the hour and the weather is asked
+for. The world is built behind a development page (`/dev/world/`), as the
+workstation is, so the shipped bench does not change until he says where
+release 1 ends.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the

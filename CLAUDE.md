@@ -12,11 +12,17 @@ in the same commit.
 - **Where the build is:** `REWRITE.md` § Approval log says which gates have
   passed. Every gate is a stop. A gate marked Taylor is passed only by his
   dated line in that log.
-- **What comes next:** `REWRITE.md` § G ends with the direction Taylor set
-  on 2026-11-25 (a project workstation, demonstrations that are systems to
-  play with, the bench as one area of a studio of fixed views). It is a
-  direction, not a specification: concept pictures go to him before
-  anything of it is built.
+- **What comes next (Taylor, 2026-12-07; `REWRITE.md` § G, the direction,
+  part 18):** the bench is done for now. The work is the world round it:
+  the house (the workshop's hall, the Relaxation Area, the Vibe Corner, the
+  loft), the canyon outside, and the hour and the weather over both, as one
+  place to move through, on the development page `/dev/world/`.
+- **Build first, then show him.** "Rather than seeking my approval before
+  implementing each design decision, I'd like you to simply build things,
+  let me experience them, and allow me to give feedback afterward." The
+  look and the making of the world need no sheet first. Still his before
+  they are called his: words a visitor reads, anything personal about him,
+  a claim, a price, a gate.
 - **The point** (`REWRITE.md` § The point): people who arrive start playing
   without being told to, find things that surprise them, and want to keep
   looking. Then they want to know who made it. A phase that passes its
@@ -233,6 +239,13 @@ holds the list.
 - **Plateful is retired (2026-09-24).** Past tense, no links, nothing that
   sells it. "Plateful LLC" is the legal entity (dba Patchlamp) and appears
   only as that.
+- **Patchlamp is retired (Taylor, 2026-12-07): "retired, not paused. That
+  doesn't mean Patch is dead, though. He's transitioned from being my
+  product to being my personal agent and representative."** New text
+  presents Patchlamp as a product he built and ran, in the past tense, and
+  Patch as his agent. The pages still carry the live site's wording
+  ("not taking new customers") until the pass that rewrites them, whose
+  words he reads first. The compliance pages are not part of that pass.
 - **Prices on `/ai/` are real commitments:** session $150 ($250 for 2h),
   computer install $500–$1,500 (+$79/mo care plan). Never changed without
   Taylor saying so. Website plans are **Patchlamp's**: their prices live in
