@@ -144,7 +144,6 @@ export class HouseLights {
   private readonly specDay: number[];
   /** the windows the sky's light comes in by (sources a view may give a slot, never lamps) */
   private readonly skies: Array<{ src: Source; spec: SkySpec }>;
-  private readonly white = new Color(1, 1, 1);
   /** 0..1 this frame: how lit the lamps' shades, globes and flames are (the strongest share of a lamp in view) */
   shades = 0;
 
@@ -201,7 +200,7 @@ export class HouseLights {
     this.fireAt = new Vector3(...o.fire.at);
     this.fireSrc = { id: 'fire', at: new Vector3(...o.fire.at), colour: col('fire-light'), distance: o.fire.distance, power: 0, pool: null };
     this.sources.push(this.fireSrc);
-    this.skies = (o.skies ?? []).map((spec) => ({ spec, src: { id: spec.id, at: new Vector3(...spec.at), colour: new Color(1, 1, 1), distance: spec.distance, power: 0, pool: null } }));
+    this.skies = (o.skies ?? []).map((spec) => ({ spec, src: { id: spec.id, at: new Vector3(...spec.at), colour: new Color(), distance: spec.distance, power: 0, pool: null } }));
     this.byId = new Map([...this.sources, ...this.skies.map((s) => s.src)].map((s) => [s.id, s]));
     this.specPower = o.lamps.map((l) => l.intensity);
     this.specDay = o.lamps.map((l) => l.day ?? 0);
@@ -260,7 +259,8 @@ export class HouseLights {
     for (const { src, spec } of this.skies) {
       const c = sky.ambient.sky;
       const m = Math.max(1e-4, c[0], c[1], c[2]);
-      src.colour.setRGB(c[0] / m, c[1] / m, c[2] / m).lerp(this.white, 0.3);
+      // (its hue: the brightest channel to 1, then three tenths of the way to white)
+      src.colour.fromArray(c).multiplyScalar(0.7 / m).addScalar(0.3);
       src.power = spec.intensity * Math.max(day, (spec.night ?? 0) * (1 - day)) * w;
     }
     this.real.clear();
