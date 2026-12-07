@@ -142,7 +142,7 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
     grid.append(cell);
     await new Promise((r) => setTimeout(r, 0));
   }
-  status.textContent = 'Waveform: full height is ±0.25 (-12 dBFS, the ceiling). Spectrogram: 40 Hz to 16 kHz on a log scale; absolute, the same scale in every picture (dark at -125, cream at -35 dB per bin re full scale); the faint line is 8 kHz.';
+  status.textContent = 'Waveform: full height is ±0.25 (-12 dBFS, the ceiling). Spectrogram: 40 Hz to 16 kHz on a log scale; absolute, the same scale in every picture (dark at -115, cream at -25 dB per bin re full scale); the faint line is 8 kHz.';
   (window as unknown as { __measure: StateNumbers[] }).__measure = out;
   (window as unknown as { __ready: boolean }).__ready = true;
 }
@@ -182,7 +182,7 @@ function drawSpec(c: HTMLCanvasElement, L: Float32Array, R: Float32Array): void 
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) {
       const dbAbs = s[x * h + y]! + absMax;
-      const k = Math.max(0, Math.min(1, (dbAbs + 125) / 90));
+      const k = Math.max(0, Math.min(1, (dbAbs + 115) / 90));
       const o = ((h - 1 - y) * w + x) * 4;
       img.data[o] = Math.round(13 + k * k * 230);
       img.data[o + 1] = Math.round(17 + k * 190 - k * k * 20);
