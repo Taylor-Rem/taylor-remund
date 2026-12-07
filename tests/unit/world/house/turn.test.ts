@@ -14,8 +14,10 @@ describe('looking round from where one stands', () => {
       if (v === 'bench') expect(l).toBeNull();
       else {
         expect(l, v).not.toBeNull();
-        expect(l!.yaw).toBeGreaterThan(0);
-        expect(l!.yaw).toBeLessThanOrEqual(60);
+        for (const s of [l!.left, l!.right]) {
+          expect(s).toBeGreaterThan(0);
+          expect(s).toBeLessThanOrEqual(60);
+        }
         expect(l!.up).toBeLessThanOrEqual(25);
         expect(l!.down).toBeLessThanOrEqual(35);
       }
@@ -33,25 +35,25 @@ describe('looking round from where one stands', () => {
     h.enter('relax');
     const l = turnLimits('relax')!;
     h.by(1000, 1000);
-    expect(h.goal).toEqual({ yaw: l.yaw, pitch: l.up });
+    expect(h.goal).toEqual({ yaw: l.left, pitch: l.up });
     // eased: not there in one frame, there in a few seconds
     h.update(1 / 60);
     expect(h.yaw).toBeGreaterThan(0);
-    expect(h.yaw).toBeLessThan(l.yaw);
+    expect(h.yaw).toBeLessThan(l.left);
     settle(h);
-    expect(h.yaw).toBeCloseTo(l.yaw, 3);
+    expect(h.yaw).toBeCloseTo(l.left, 3);
     expect(h.pitch).toBeCloseTo(l.up, 3);
     h.by(-5000, -5000);
     settle(h);
-    expect(h.yaw).toBeCloseTo(-l.yaw, 3);
+    expect(h.yaw).toBeCloseTo(-l.right, 3);
     expect(h.pitch).toBeCloseTo(-l.down, 3);
     // left alone, it stays
     settle(h);
-    expect(h.yaw).toBeCloseTo(-l.yaw, 3);
+    expect(h.yaw).toBeCloseTo(-l.right, 3);
     // a long pause in the wall clock (a tab come back) does not overshoot
     h.by(20, 0);
     h.update(5);
-    expect(h.yaw).toBeLessThanOrEqual(-l.yaw + 20 + 1e-9);
+    expect(h.yaw).toBeLessThanOrEqual(-l.right + 20 + 1e-9);
   });
 
   it('lets the turn go on leaving, and the next view starts from its own pose', () => {

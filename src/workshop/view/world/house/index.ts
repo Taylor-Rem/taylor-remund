@@ -180,6 +180,8 @@ export function buildHouse(thingOf: ThingOf): HouseBuild {
   // ---- the rock and the hearth in it
   // (the rock and the breast stop under the lean-to's boards: nothing of them shows on the roof through the glass)
   architecture.push(rockFacePiece({ x0: BAY.x0 + 0.6, x1: BAY.x1 + 2, face: ROCK_Z, y0: FB, y1: BAY.roofOut - 1.4, bulge: 0.9, seed: 861, gap: [HEARTH.x - HEARTH.breast / 2 - 0.2, HEARTH.x + HEARTH.breast / 2 + 0.2], ceiling: bayRoof }));
+  // and its west end, carried into the hall's wall so no gap shows between them when one looks round from the steps
+  architecture.push(rockFacePiece({ x0: BAY.x0 - 0.4, x1: BAY.x0 + 1.6, face: ROCK_Z, y0: FB, y1: BAY.roofOut - 1.4, bulge: 0.9, seed: 864, name: 'house-rock-west', ceiling: bayRoof }));
   const hearth: HearthOptions = { x: HEARTH.x, face: ROCK_Z, floor: FB, w: HEARTH.w, h: HEARTH.h, breast: HEARTH.breast, proud: HEARTH.proud, top: HEARTH.top, ceiling: bayRoof, slab: HEARTH.slab, seed: 862 };
   architecture.push(hearthPiece(hearth));
   const fp = fireplace(hearth);

@@ -23,7 +23,7 @@ export interface ViewPose extends Pose {
 }
 
 /** The usual room to look round: about fifty degrees either way, twenty up and down. */
-const ROUND: TurnLimits = { yaw: 50, up: 20, down: 20 };
+const ROUND: TurnLimits = { left: 50, right: 50, up: 20, down: 20 };
 const P = (pos: V3, target: V3, fov: number, phone?: Partial<Pose>, turn: TurnLimits | null = ROUND): ViewPose => ({ pos, target, fov, ...(phone ? { phone } : {}), ...(turn ? { turn } : {}) });
 
 // What each view is a picture of, written before the view was built and kept on its pose (a comment: these are notes
@@ -60,9 +60,10 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * the hearthstone, the rug, the rocking chair turned to it with a blanket on its seat and a mug on the table at its
    * elbow. Across the middle and the right the east glass, thin dark bars, and the canyon going east to the lake and
    * the far range: the sunset across the canyon, and at night the rain on the glass. (The sofa, turned to the fire,
-   * is behind the right shoulder.) Sheltered, and surrounded by something enormous.
+   * is behind the right shoulder.) Sheltered, and surrounded by something enormous. (Looking round: to the left
+   * not past the rock's west end, nor far up.)
    */
-  relax: P([29.5, FB + 6.2, 25], [48, FB + 3.5, 17.5], 58, { pos: [27, FB + 6.0, 28.5], target: [41.9, FB + 2.8, 15.1], fov: 62 }),
+  relax: P([29.5, FB + 6.2, 25], [48, FB + 3.5, 17.5], 58, { pos: [27, FB + 6.0, 28.5], target: [41.9, FB + 2.8, 15.1], fov: 62 }, { left: 30, right: 50, up: 14, down: 20 }),
   /**
    * The painting: lying back on the daybed, head on its cushion, looking up through the skylight in the south slope.
    * The ridge beam across the top, the rafters running away down the slope either side of the glass, the boards lit
@@ -70,7 +71,7 @@ export const POSES: Readonly<Record<ViewId, ViewPose>> = {
    * the stars and the moon when it is up, in a storm the rain running down the glass toward its low edge. The
    * quietest picture in the house.
    */
-  loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }, { yaw: 28, up: 8, down: 30 }),
+  loft: P([-19.7, LOFT + 2.6, 21.4], [-19.7, LOFT + 19.2, 25.0], 36, { pos: [-19.7, LOFT + 2.6, 21.4], fov: 64 }, { left: 28, right: 28, up: 8, down: 30 }),
 };
 
 /** How far the pointer leans the camera from its pose (degrees, each way). */

@@ -9,9 +9,10 @@
  */
 import type { ViewId } from '../contract.ts';
 
-/** How far a view lets the head turn from its pose (degrees): either way round, up, and down. */
+/** How far a view lets the head turn from its pose (degrees): to the left, to the right, up, and down. */
 export interface TurnLimits {
-  yaw: number;
+  left: number;
+  right: number;
   up: number;
   down: number;
 }
@@ -56,7 +57,7 @@ export class HeadTurn {
   by(dYaw: number, dPitch: number): void {
     const l = this.limits;
     if (!l) return;
-    this.goalYaw = clamp(this.goalYaw + dYaw, -l.yaw, l.yaw);
+    this.goalYaw = clamp(this.goalYaw + dYaw, -l.right, l.left);
     this.goalPitch = clamp(this.goalPitch + dPitch, -l.down, l.up);
   }
 

@@ -145,6 +145,16 @@ export function rockFacePiece(o: { x0: number; x1: number; face: number; y0: num
     if (yt <= o.y0) continue;
     g.push(rockColour(box([xa, o.y0 - 0.1, o.face - 3.2], [xb, yt, o.face - 2.2], { c: 0.02 }), R, 'rock-dark', 0.5));
   }
+  // and a lid of it at the ceiling's height from that rock forward to the face, so a look up past the ceiling's edge
+  // over the boulders meets rock and not the sky
+  if (o.ceiling) {
+    for (let i = 0; i < strips; i++) {
+      const xa = o.x0 + ((o.x1 - o.x0) * i) / strips, xb = o.x0 + ((o.x1 - o.x0) * (i + 1)) / strips;
+      const yt = Math.min(o.ceiling(xa), o.ceiling(xb)) - 0.05;
+      if (yt <= o.y0) continue;
+      g.push(rockColour(box([xa, yt - 0.4, o.face - 3.3], [xb, yt + 0.05, o.face - 0.15], { c: 0.02 }), R, 'rock-dark', 0.45));
+    }
+  }
   b.add(part('rubber', mergeGeometries(g)));
   return b.build();
 }
