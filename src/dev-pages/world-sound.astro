@@ -1,0 +1,53 @@
+---
+// The world's sound (plan WD4): what the house sounds like from where one stands, under the hour and the weather.
+// Development only; never shipped. (/dev/sound/ is the bench's own sound audition, so this page is /dev/world-sound/.)
+//
+//   /dev/world-sound/              the switch, the sliders the sound follows (rain, snow, wind, wet, dark), a strike,
+//                                  the six weathers, and the five views' places on a plan of the house: click the plan
+//                                  to stand there, shift-click to face that way
+//   /dev/world-sound/?measure=1    six states rendered offline (ten seconds each, the real graph in an
+//                                  OfflineAudioContext), measured, with a spectrogram of each; sets window.__ready
+//
+// Pictures and numbers for the lead (from the repo root, the server on 4394):
+//   node tests/unit/world/sound/spectrograms.ts http://100.124.43.125:4394/dev/world-sound/?measure=1 shots/wd/sound
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>World sound</title>
+    <style is:global>
+      :root { color-scheme: dark; }
+      html, body { margin: 0; background: #14191b; color: #d9d2c3; font: 13px/1.45 ui-monospace, 'IBM Plex Mono', monospace; }
+      main { padding: 14px 18px 40px; display: grid; grid-template-columns: minmax(300px, 640px) minmax(280px, 1fr); gap: 18px; max-width: 1300px; }
+      @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+      h1 { font-size: 16px; margin: 0 0 8px; color: #f0e6cf; grid-column: 1 / -1; }
+      canvas#plan { width: 100%; height: auto; background: #0d1112; border: 1px solid #263034; touch-action: none; cursor: crosshair; }
+      .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; align-items: center; }
+      button { font: inherit; background: #253034; color: #f0e6cf; border: 1px solid #3c4a4f; border-radius: 4px; padding: 5px 9px; cursor: pointer; min-height: 32px; }
+      button[aria-pressed=true] { background: #6b3a1e; border-color: #a0603a; }
+      label.sl { display: grid; grid-template-columns: 5ch 1fr 4ch; gap: 8px; align-items: center; margin: 2px 0; }
+      input[type=range] { width: 100%; accent-color: #f0b46a; }
+      pre#meter { color: #b9c7c1; background: #0d1112; border: 1px solid #263034; padding: 8px; min-height: 12em; white-space: pre-wrap; }
+      .note { color: #8f9a96; }
+      .m-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(620px, 1fr)); gap: 14px; grid-column: 1 / -1; }
+      .m-cell canvas { display: block; background: #0d1112; border: 1px solid #263034; }
+      .m-cell .id { color: #f0e6cf; }
+      .m-cell .nums { color: #8f9a96; font-size: 12px; max-width: 600px; }
+      table.m { border-collapse: collapse; grid-column: 1 / -1; }
+      table.m td, table.m th { padding: 2px 10px 2px 0; text-align: right; }
+      table.m th { color: #8f9a96; font-weight: normal; }
+      table.m td:first-child, table.m th:first-child { text-align: left; }
+      .bad { color: #ff7a6a; }
+    </style>
+  </head>
+  <body>
+    <main id="main"></main>
+    <script>
+      import { start } from './world-sound/page.ts';
+      start(document.getElementById('main')!);
+    </script>
+  </body>
+</html>

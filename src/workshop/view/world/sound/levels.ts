@@ -1,0 +1,193 @@
+/**
+ * The world's sound: how loud each source is, from where the listener stands and from the sky's state (plan WD4).
+ * Pure: no Web Audio, no clock. `hear` is the place (what is near, and on which side); `targets` is the place under
+ * the weather (each source's gain, each stream's rate, the snow's hush). The engine eases toward these over `dt`.
+ *
+ * Every level is chosen in `TUNING` and nowhere else.
+ */
+import { UNIT_M, type PaneSpec, type SkyState, type SoundScene, type V3 } from '../contract.ts';
+import { clamp01, dbToGain } from './dsp.ts';
+
+export const TUNING = {
+  /** each source's gain at full strength, dB, on a bed rendered at -20 dBFS RMS or a grain at -3 dBFS peak (render.ts) */
+  db: { glass: -29, wall: -31, wind: -20, breath: -24, crackle: -20, drop: -30, drip: -31, thunder: -27 },
+  /** the wind's low breath under its moving band, as a share of the band's level (for headphones) */
+  windLow: 0.35,
+  /** the glass: half as loud at this distance (m) */
+  glassHalf: 2.5,
+  /** the broad wall: this much of the sphere round the listener in glass is a full wall (the bay is about this) */
+  wallFull: 0.14,
+  /** under the skylight the wash on its glass is heard as well as the nearest wall's, and carries the rain there */
+  overheadWash: 1.6,
+  /** the skylight overhead: half as loud at this distance (m) */
+  overheadHalf: 4,
+  /** the fire: full within this distance (m), falling as the square beyond, gone under `fireGate` */
+  fireNear: 5,
+  fireGate: 0.02,
+  /** the fire burns whatever the hour, more as it darkens (as the house lights it: house/light.ts 0.45 + 0.55 × level) */
+  fireBase: 0.45,
+  /** streams, events a second at full strength */
+  rate: { crackle: 5, drop: 38, drip: 1.2 },
+  /** the snow's hush: the low-pass on everything outside the glass, clear and in deep snow (Hz), and how much quieter
+   *  the outside is (the fire is in the room, and the snow does not hush it) */
+  hushHz: [9000, 2400] as const,
+  hushDb: -8,
+  /** the outside in the heaviest rain, this much quieter (dB), rising from nothing at this much rain */
+  stormDb: -1.5,
+  stormFrom: 0.6,
+  /** a pan is never harder than this */
+  panMax: 0.75,
+  /** how quickly the levels follow the sky and the listener (s, time constant) */
+  tau: 0.6,
+} as const;
+
+/** What the place gives, before any weather: how near each source is (0..1) and on which side (-1 left .. 1 right). */
+export interface Heard {
+  glass: { near: number; pan: number };
+  /** how much of the listener's surroundings is glass, 0..1 */
+  wall: number;
+  overhead: { near: number; pan: number };
+  fire: { near: number; pan: number };
+}
+
+const sub = (a: V3, b: V3): [number, number, number] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** The point of a pane nearest `p` (a rectangle, or the disc of a round pane). */
+export function nearestOnPane(pane: PaneSpec, p: V3): V3 {
+  const up = cross(pane.normal, pane.along);
+  const d = sub(p, pane.centre);
+  let a = dot(d, pane.along);
+  let b = dot(d, up);
+  if (pane.kind === 'round') {
+    const r = pane.width / 2;
+    const k = Math.hypot(a, b);
+    if (k > r) {
+      a *= r / k;
+      b *= r / k;
+    }
+  } else {
+    a = Math.max(-pane.width / 2, Math.min(pane.width / 2, a));
+    b = Math.max(-pane.height / 2, Math.min(pane.height / 2, b));
+  }
+  const c = pane.centre;
+  return [c[0] + pane.along[0] * a + up[0] * b, c[1] + pane.along[1] * a + up[1] * b, c[2] + pane.along[2] * a + up[2] * b];
+}
+
+/** Which side a point is on for a listener facing `facing`: -1 hard left .. 1 hard right, by its bearing on the level. */
+export function panOf(listener: V3, facing: V3, at: V3): number {
+  const right: V3 = [-facing[2], 0, facing[0]];
+  const rl = Math.hypot(right[0], right[2]);
+  const d = sub(at, listener);
+  const dl = Math.hypot(d[0], d[2]);
+  if (rl < 1e-6 || dl < 1e-6) return 0;
+  const s = (d[0] * right[0] + d[2] * right[2]) / (rl * dl);
+  return Math.max(-1, Math.min(1, s)) * TUNING.panMax;
+}
+
+const half = (dMetres: number, halfAt: number): number => 1 / (1 + (dMetres / halfAt) ** 2);
+
+/**
+ * The solid angle (steradians) of a pane's rectangle seen from `p`: exact for a rectangle (the four corners' terms
+ * about the foot of the perpendicular); a round pane counts as the square of its area.
+ */
+export function solidAngle(pane: PaneSpec, p: V3): number {
+  const up = cross(pane.normal, pane.along);
+  const d = sub(p, pane.centre);
+  const h = Math.abs(dot(d, pane.normal));
+  const a = dot(d, pane.along);
+  const b = dot(d, up);
+  const s = pane.kind === 'round' ? (pane.width * Math.sqrt(Math.PI)) / 2 : 0;
+  const w = s || pane.width;
+  const ht = s || pane.height;
+  const x1 = -w / 2 - a, x2 = w / 2 - a, y1 = -ht / 2 - b, y2 = ht / 2 - b;
+  const hh = Math.max(h, 1e-3);
+  const F = (x: number, y: number): number => Math.atan((x * y) / (hh * Math.sqrt(x * x + y * y + hh * hh)));
+  return Math.abs(F(x2, y2) - F(x1, y2) - F(x2, y1) + F(x1, y1));
+}
+
+/** Is the listener on the inside of this pane (its glass is the listener's room's, not glass the listener is outside of)? */
+const inside = (pane: PaneSpec, p: V3): boolean => dot(sub(p, pane.centre), pane.normal) < 0;
+
+/** The place: what is near the listener and where. Weather does not enter here. */
+export function hear(scene: SoundScene, listener: V3, facing: V3): Heard {
+  let glass = { near: 0, pan: 0 };
+  let overhead = { near: 0, pan: 0 };
+  let cover = 0;
+  for (const pane of scene.panes) {
+    if (!inside(pane, listener)) continue;
+    const q = nearestOnPane(pane, listener);
+    const d = sub(q, listener);
+    const dm = len(d) * UNIT_M;
+    if (pane.kind === 'skylight') {
+      // overhead: only glass above the listener, and the more nearly overhead the louder
+      const above = dm > 0 ? Math.max(0, d[1]) / len(d) : 1;
+      const near = half(dm, TUNING.overheadHalf) * (0.35 + 0.65 * above) * (d[1] > 0 ? 1 : 0);
+      if (near > overhead.near) overhead = { near, pan: panOf(listener, facing, q) };
+    } else {
+      // the share of the sphere round the listener that is this glass
+      cover += solidAngle(pane, listener) / (4 * Math.PI);
+      const near = half(dm, TUNING.glassHalf);
+      if (near > glass.near) glass = { near, pan: panOf(listener, facing, q) };
+    }
+  }
+  const fd = len(sub(scene.hearth, listener)) * UNIT_M;
+  const raw = Math.min(1, (TUNING.fireNear / Math.max(0.01, fd)) ** 2);
+  const fire = { near: Math.max(0, raw - TUNING.fireGate) / (1 - TUNING.fireGate), pan: panOf(listener, facing, scene.hearth) };
+  return { glass, wall: clamp01(cover / TUNING.wallFull), overhead, fire };
+}
+
+/** The sky's values the sound follows (a `SkyState` will do). */
+export type SkyHeard = Pick<SkyState, 'rain' | 'snow' | 'wind' | 'wet' | 'dark'>;
+
+/** Where every level is going: gains (linear), rates (events a second), pans, and the hush. */
+export interface Targets {
+  glass: number;
+  wall: number;
+  /** the wind's level before its gusts (the engine gusts it) */
+  wind: number;
+  breath: number;
+  crackle: number;
+  drop: number;
+  drip: number;
+  thunder: number;
+  rate: { crackle: number; drop: number; drip: number };
+  pan: { glass: number; overhead: number; fire: number };
+  /** the low-pass on what is outside the glass (Hz) */
+  hushHz: number;
+}
+
+/** The place under the weather. */
+export function targets(sky: SkyHeard, h: Heard): Targets {
+  const g = (k: keyof typeof TUNING.db): number => dbToGain(TUNING.db[k]);
+  const rain = clamp01(sky.rain);
+  const snow = clamp01(sky.snow);
+  const wind = clamp01(sky.wind);
+  const wet = clamp01(sky.wet);
+  const dark = clamp01(sky.dark);
+  // snow hushes everything outside: a quieter, darker house; and the heaviest rain is held back a little, so a storm
+  // sits under the ceiling whatever its thunder and its gusts do (the fire, in the room, is neither)
+  const hush = dbToGain(TUNING.hushDb * snow + TUNING.stormDb * clamp01((rain - TUNING.stormFrom) / (1 - TUNING.stormFrom)));
+  const fire = TUNING.fireBase + (1 - TUNING.fireBase) * dark;
+  // drips are the after-rain: the glass wet and the rain stopped (in rain they are lost in it anyway)
+  const after = wet * (1 - rain) ** 2;
+  return {
+    glass: g('glass') * Math.pow(rain, 1.2) * (0.25 + 0.75 * h.glass.near + TUNING.overheadWash * h.overhead.near) * hush,
+    wall: g('wall') * Math.pow(rain, 1.4) * Math.pow(h.wall, 3) * hush,
+    wind: g('wind') * Math.pow(wind, 1.3) * (0.55 + 0.45 * Math.max(h.glass.near, h.wall)) * hush,
+    breath: g('breath') * fire * h.fire.near,
+    crackle: g('crackle') * h.fire.near,
+    drop: g('drop') * h.overhead.near * hush,
+    drip: g('drip') * (0.35 + 0.65 * h.glass.near) * hush,
+    thunder: g('thunder') * hush,
+    rate: {
+      crackle: h.fire.near > 0 ? TUNING.rate.crackle * fire : 0,
+      drop: h.overhead.near > 0.02 ? TUNING.rate.drop * (0.15 + 0.85 * rain) * (rain > 0.02 ? 1 : 0) : 0,
+      drip: after > 0.02 ? TUNING.rate.drip * after : 0,
+    },
+    pan: { glass: h.glass.pan, overhead: h.overhead.pan, fire: h.fire.pan },
+    hushHz: TUNING.hushHz[0] * Math.pow(TUNING.hushHz[1] / TUNING.hushHz[0], snow),
+  };
+}
