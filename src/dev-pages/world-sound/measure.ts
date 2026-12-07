@@ -74,7 +74,7 @@ const STORM_SECONDS = 20;
  * One state through the real graph, offline, stepped as a page steps it: `solo` keeps only those sources; `strikes`
  * is a timeline of the sky's strikes (none given: no strike at all, or the flash's fallback if the state has one).
  */
-async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS, strikes?: readonly StrikeAt[]): Promise<[Float32Array, Float32Array]> {
+async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, solo?: readonly SourceId[], seed = 1, seconds = SECONDS, strikes?: readonly StrikeAt[]): Promise<[Float32Array, Float32Array, number]> {
   const ctx = new OfflineAudioContext({ numberOfChannels: 2, length: SR * seconds, sampleRate: SR });
   const engine = new Engine(ctx, rendered, scene, solo ? { seed, solo } : { seed });
   const p = PLACES[m.place];
@@ -89,7 +89,7 @@ async function renderState(rendered: Rendered, scene: SoundScene, m: Measured, s
     engine.step(dt, { ...base, flash: m.strike ? strikeFlash(t - 0.5) : 0, strike }, p.pos, facing, t);
   }
   const buf = await ctx.startRendering();
-  return [buf.getChannelData(0), buf.getChannelData(1)];
+  return [buf.getChannelData(0), buf.getChannelData(1), engine.meter().rolls];
 }
 
 export function numbersOf(id: string, L: Float32Array, R: Float32Array): StateNumbers {
@@ -214,6 +214,35 @@ export async function measureAll(main: HTMLElement, scene: SoundScene): Promise<
     lines.push({ id: `big near strike over the storm, seed ${seed}: loudness`, value: l, atMost: -19.5 });
     lines.push({ id: `big near strike over the storm, seed ${seed}: lost to a 200 Hz high-pass`, value: l - sm, atMost: 4 });
     if (seed === 1) thunderCell('thunder-big', `a big near strike (power ${STRIKE_SIZES.big.power}, ${STRIKE_SIZES.big.distance} m) over the storm by the hearth`, L, R, `peak ${pk.toFixed(1)} dBFS · loudness ${l.toFixed(1)}, high-passed ${sm.toFixed(1)}`);
+  }
+  {
+    // hard to the side (pan at its widest), where one channel carries most of it
+    const f = facingOf(PLACES[storm.place]);
+    const l = Math.hypot(f[0], f[2]);
+    const side: StrikeAt[] = [{ at: 0.2, ...STRIKE_SIZES.big, toward: [-f[2] / l, 0, f[0] / l] }];
+    const [L, R] = await renderState(rendered, scene, storm, undefined, 1, STORM_SECONDS, side);
+    lines.push({ id: 'big near strike hard to the side: peak dBFS', value: db(Math.max(peakOf(L), peakOf(R))), atMost: -6 });
+    lines.push({ id: 'big near strike hard to the side: loudness', value: both(L, R), atMost: -19.5 });
+  }
+  {
+    // a burst: a new big near strike every frame for four seconds (the sky that sends them is still being built)
+    status.textContent = 'measuring a burst of strikes…';
+    const every: StrikeAt[] = Array.from({ length: 240 }, (_, i) => ({ at: 0.2 + i / 60, ...STRIKE_SIZES.big, toward: east }));
+    const [L, R, n] = await renderState(rendered, scene, storm, undefined, 1, STORM_SECONDS, every);
+    const pk = db(Math.max(peakOf(L), peakOf(R))), l = both(L, R);
+    lines.push({ id: `a new big near strike every frame for 4 s (${n} thunders played): peak dBFS`, value: pk, atMost: -6 });
+    lines.push({ id: 'a new big near strike every frame for 4 s: loudness', value: l, atMost: -19.5 });
+    thunderCell('thunder-burst', 'a new big near strike every frame for four seconds, over the storm by the hearth', L, R, `peak ${pk.toFixed(1)} dBFS · loudness ${l.toFixed(1)} · ${n} thunders played`);
+  }
+  {
+    // the fallback for a sky that sends no strike: one full flash, heard through the real graph
+    status.textContent = 'measuring the flash\'s fallback…';
+    const flashState: Measured = { ...storm, id: 'storm-flash', strike: true };
+    const [L, R, n] = await renderState(rendered, scene, flashState, undefined, 1, STORM_SECONDS);
+    lines.push({ id: 'a sky with no strike, one flash: thunders heard', value: n, atLeast: 1 });
+    lines.push({ id: 'a sky with no strike, one flash: thunders heard, at most', value: n, atMost: 1 });
+    lines.push({ id: 'a sky with no strike, one flash: peak dBFS', value: db(Math.max(peakOf(L), peakOf(R))), atMost: -6 });
+    lines.push({ id: 'a sky with no strike, one flash: loudness', value: both(L, R), atMost: -19.5 });
   }
   {
     status.textContent = 'measuring a middling and a small far strike…';

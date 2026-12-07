@@ -6,7 +6,7 @@
 // page's `?measure=1` (tests/unit/world/sound/spectrograms.ts): run it after any change to the graph.
 import { biquad, dbToGain, seedOf, softCeiling, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
 import { hear, panOf, targets, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
-import { CEILING_DB, GRAIN_SPREAD, GRAPH, KNEE_DB, type Rendered, type SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
+import { CEILING_DB, GRAIN_SPREAD, GRAPH, KNEE_DB, THUNDER_STOP, type Rendered, type SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
 import { Crackle, Stream, Thunderer, type ThunderVoice } from '../../../../src/workshop/view/world/sound/schedule.ts';
 import { VARIANTS, grainRate } from '../../../../src/workshop/view/world/sound/render.ts';
 import { loudnessOf } from '../../../../src/workshop/audio/measure.ts';
@@ -69,13 +69,13 @@ function addThunder(L: Buf, R: Buf, g: Buf, sr: number, at: number, v: ThunderVo
   }
   biquad(x, sr, 'lowpass', v.cutoff, Math.SQRT1_2);
   const [gl, gr] = panLR(v.pan);
-  const fade = Math.exp(-1 / (0.08 * sr));
+  const fade = Math.exp(-1 / (THUNDER_STOP.tau * sr));
   let f = 1;
   for (let i = 0; i < len && at + i < L.length; i++) {
     if (at + i < 0) continue;
     if (stopAt !== null && at + i >= stopAt) {
       f *= fade;
-      if (at + i >= stopAt + 0.6 * sr) break;
+      if (at + i >= stopAt + THUNDER_STOP.after * sr) break;
     }
     const s = x[i]! * gain * f;
     L[at + i]! += s * gl;

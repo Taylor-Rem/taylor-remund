@@ -12,8 +12,9 @@
 // hearth in a storm; the wash over the drops under the skylight; the storm under the loudness and peak lines on three
 // seeds over twenty seconds); or if thunder breaks its own: the big near strike over the storm on three seeds (peak at
 // or under -6 dBFS, loudest 100 ms about -20, within 4 dB after the high-pass), a middling one about -30, a small far
-// one near the storm's level, and a storm's minute of strikes on three seeds (under -6 dBFS, about -20, thunder
-// sounding most of the minute).
+// one near the storm's level, a storm's minute of strikes on three seeds (under -6 dBFS, about -20, thunder
+// sounding most of the minute), the big strike hard to one side, a new big strike every frame for four seconds (under
+// -6 and -19.5), and one flash heard through the fallback for a sky that sends no strike.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
@@ -49,7 +50,7 @@ try {
   const numbers = measured.states;
   writeFileSync(join(out, 'levels.json'), JSON.stringify(measured, null, 2));
   await page.screenshot({ path: join(out, 'sheet.png'), fullPage: true });
-  for (const id of [...numbers.map((n) => n.id), 'thunder-big', 'thunder-minute']) {
+  for (const id of [...numbers.map((n) => n.id), 'thunder-big', 'thunder-burst', 'thunder-minute']) {
     await page.locator(`.m-cell[data-id="${id}"]`).screenshot({ path: join(out, `${id}.png`) });
   }
   console.log('state                 peak   loud  small  diff   quarters                      DC        >8k%   median');

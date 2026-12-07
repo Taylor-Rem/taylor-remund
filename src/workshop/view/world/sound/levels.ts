@@ -68,8 +68,17 @@ export const TUNING = {
     sound: 343,
     delay: [0.3, 12] as const,
     stale: 2,
-    /** at most this many thunders at once: the quietest gives way */
+    /** at most this many thunders at once: the quietest gives way, but never one in its first `protect` seconds */
     voices: 10,
+    protect: 2.5,
+    /**
+     * The sum, not only the count: a thunder does not start within `gap` seconds of the start of another of its kind
+     * or a bigger one; it is played as the next smaller kind instead (`demoteDb` under that kind's loudest), and a
+     * grumble too soon after another is let go. So a burst of strikes is a crack, then rolls, then grumbles, never ten
+     * cracks at their attacks.
+     */
+    gap: { crack: 1.5, roll: 0.6, grumble: 0.25 },
+    demoteDb: 2,
   },
   /** a pan is never harder than this */
   panMax: 0.75,
@@ -207,31 +216,51 @@ export interface ThunderOf {
   rate: number;
 }
 
-/** The thunder of a strike of `power` (0..1) at `distance` metres; `r` (0..1, seeded) varies its pitch a little. */
-export function thunderOf(power: number, distance: number, r: number): ThunderOf {
+/** The level (dB) for a weight, between the points of `TUNING.thunder.db`. */
+function thunderDb(weight: number): number {
   const T = TUNING.thunder;
-  const d = Math.max(T.near, distance);
-  const nearness = clamp01(Math.log(T.far / d) / Math.log(T.far / T.near));
-  const weight = Math.sqrt(clamp01(power) * nearness);
-  const kind = weight >= T.crack ? 'crack' : weight >= T.roll ? 'roll' : 'grumble';
   let db = T.db[0]![1];
   for (let i = 1; i < T.db.length; i++) {
     const [w0, d0] = T.db[i - 1]!, [w1, d1] = T.db[i]!;
-    if (weight <= w1) {
-      db = d0 + ((d1 - d0) * (weight - w0)) / (w1 - w0);
-      break;
-    }
+    if (weight <= w1) return d0 + ((d1 - d0) * (weight - w0)) / (w1 - w0);
     db = d1;
   }
+  return db;
+}
+
+/**
+ * The thunder of a strike of `power` (0..1) at `distance` metres; `r` (0..1, seeded) varies its pitch a little. A value
+ * that is not a number counts as the least it could be (no power, as far as thunder is heard), never the loudest.
+ */
+export function thunderOf(power: number, distance: number, r: number): ThunderOf {
+  const T = TUNING.thunder;
+  const d = Number.isFinite(distance) ? Math.max(T.near, distance) : T.far;
+  const nearness = clamp01(Math.log(T.far / d) / Math.log(T.far / T.near));
+  const weight = Math.sqrt((Number.isFinite(power) ? clamp01(power) : 0) * nearness);
+  const kind = weight >= T.crack ? 'crack' : weight >= T.roll ? 'roll' : 'grumble';
+  const db = thunderDb(weight);
   const cutoff = Math.max(T.cutoffMin, T.cutoff * Math.pow(T.near / d, T.cutoffFall));
   // bigger is a little deeper
-  const rate = 1.08 - 0.16 * weight + (r - 0.5) * 0.12;
+  const rate = 1.08 - 0.16 * weight + ((Number.isFinite(r) ? clamp01(r) : 0.5) - 0.5) * 0.12;
   return { kind, weight, gain: dbToGain(db), db, cutoff, rate };
+}
+
+/**
+ * The same thunder played as a smaller kind (a crack too soon after another crack is heard as a roll, a roll too soon
+ * after another as a grumble): the level at the top of that kind's range, less `TUNING.thunder.demoteDb`, if that is
+ * quieter than its own.
+ */
+export function thunderAs(th: ThunderOf, kind: ThunderOf['kind']): ThunderOf {
+  const T = TUNING.thunder;
+  const top = thunderDb(kind === 'roll' ? T.crack : kind === 'grumble' ? T.roll : 1) - T.demoteDb;
+  const db = Math.min(th.db, top);
+  return { ...th, kind, db, gain: dbToGain(db) };
 }
 
 /** When a strike's thunder arrives (s from now), or null if it has come and gone already. */
 export function thunderDelay(distance: number, age: number): number | null {
   const T = TUNING.thunder;
+  if (!Number.isFinite(distance) || !Number.isFinite(age)) return null;
   const d = distance / T.sound - Math.max(0, age);
   if (d < -T.stale) return null;
   return Math.min(T.delay[1], Math.max(T.delay[0], d));

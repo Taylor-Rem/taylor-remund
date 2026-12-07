@@ -66,6 +66,11 @@ export const GRAPH = {
 /** On, off and the mute fade with this time constant (s): settled in about a second. */
 export const FADE_TAU = 0.3;
 
+/** A thunder that gives way fades with this time constant (s) and stops this long after (s); the Node model plays the same. */
+export const THUNDER_STOP = { tau: 0.08, after: 0.6 } as const;
+
+const EMPTY = new Float32Array(0);
+
 export const SOURCES = ['glass', 'wall', 'wind', 'breath', 'crackle', 'drop', 'drip', 'thunder'] as const;
 export type SourceId = (typeof SOURCES)[number];
 
@@ -212,12 +217,14 @@ export class Engine {
 
     this.grainBufs = {} as Record<GrainId, AudioBuffer[]>;
     for (const id of GRAIN_IDS) if (!(THUNDER_KINDS as readonly string[]).includes(id)) this.grainBufs[id] = rendered.grains[id].map((b) => toBuffer(c, b));
-    this.thunderRaw = { grumble: rendered.grains.grumble, roll: rendered.grains.roll, crack: rendered.grains.crack };
+    this.thunderRaw = { grumble: rendered.grains.grumble.slice(), roll: rendered.grains.roll.slice(), crack: rendered.grains.crack.slice() };
+    const thunderSeconds = {} as Record<ThunderKind, number[]>;
+    for (const kind of THUNDER_KINDS) thunderSeconds[kind] = this.thunderRaw[kind].map((b) => b.length / grainRate(kind, c.sampleRate));
     this.crackle = new Crackle(seedOf(`crackle.${seed}`));
     this.drops = new Stream(seedOf(`drops.${seed}`));
     this.drips = new Stream(seedOf(`drips.${seed}`));
     const kinds = { grumble: VARIANTS.grumble, roll: VARIANTS.roll, crack: VARIANTS.crack };
-    this.thunder = new Thunderer(seedOf(`thunder.${seed}`), kinds, (kind: ThunderKind, v) => this.thunderRaw[kind][v]!.length / grainRate(kind, c.sampleRate));
+    this.thunder = new Thunderer(seedOf(`thunder.${seed}`), kinds, (kind: ThunderKind, v) => thunderSeconds[kind][v]!);
     this.gusts = wobble(seeded(seedOf(`gusts.${seed}`)), GRAPH.gusts.lo, GRAPH.gusts.hi, GRAPH.gusts.voices);
   }
 
@@ -234,6 +241,13 @@ export class Engine {
     // back after a silence (off, the mute, a hidden tab: the engine was not stepped, or not heard): a roll still
     // waiting from a strike before it would come with no flash to go with it, so it is let go
     if (on && !this.audible) this.thunder.forget();
+    // and going silent, thunder already playing fades with the master and stops: it would otherwise carry on mid-roll
+    // when the sound comes back, with no flash to go with it
+    if (!on && this.audible) {
+      for (const [, v] of this.thunderNodes) this.stopThunder(v, now, tau, tau * 5);
+      this.thunderNodes.clear();
+      this.thunder.silence();
+    }
     this.audible = on;
     // one more target, never a cancel: each setTarget starts from wherever the last has got to, so nothing jumps
     this.master.gain.setTargetAtTime(on ? 1 : 0, now, tau);
@@ -294,46 +308,59 @@ export class Engine {
       this.grain('drip', gr, at, k.drip * s.gain * on('drip'), k.panGlass + s.pan, s.rate, this.outside);
     }
     // thunder: a strike's, when it is due (or the fallback's, from the flash); the quietest give way to the newest
-    const th = this.thunder.step(dtc, sky.flash, sky.strike, (toward) => panOf(listener, facing, [listener[0] + toward[0]! * 100, listener[1], listener[2] + toward[2]! * 100]));
+    // Its clock is the wall time (`dt` uncapped), so a long frame does not make waiting thunder late: what fell due
+    // before the last `dtc` of a long frame starts at once
+    const th = this.thunder.step(dt, sky.flash, sky.strike, (toward) => panOf(listener, facing, [listener[0] + toward[0]! * 100, listener[1], listener[2] + toward[2]! * 100]));
+    const late = dt - dtc;
     for (const x of th.stop) {
       const v = this.thunderNodes.get(x.id);
       if (!v) continue;
       this.thunderNodes.delete(x.id);
-      const when = Math.max(at + x.at, this.ctx.currentTime);
-      v.g.gain.setTargetAtTime(0, when, 0.08);
-      try {
-        v.s.stop(when + 0.6);
-      } catch {
-        /* already stopped */
-      }
+      this.stopThunder(v, Math.max(at + Math.max(0, x.at - late), this.ctx.currentTime), THUNDER_STOP.tau, THUNDER_STOP.after);
     }
     for (const v of th.start) {
       this.rolls++;
       this.log = [v, ...this.log].slice(0, 8);
-      this.playThunder(v, at, k.thunder * on('thunder'));
+      this.playThunder({ ...v, at: Math.max(0, v.at - late) }, at, k.thunder * on('thunder'));
     }
     this.last = { rate: tg.rate };
   }
 
+  /** Fade one thunder from `when` with time constant `tau`, and stop it `after` seconds later. */
+  private stopThunder(v: { s: AudioBufferSourceNode; g: GainNode }, when: number, tau: number, after: number): void {
+    v.g.gain.setTargetAtTime(0, when, tau);
+    try {
+      v.s.stop(when + after);
+    } catch {
+      /* already stopped */
+    }
+  }
+
   private playThunder(v: ThunderVoice, at: number, outside: number): void {
     const c = this.ctx;
-    const s = c.createBufferSource();
+    // a value that is not a number never reaches a node (the Thunderer screens strikes; this is the second wall)
+    const fin = (x: number, d: number): number => (Number.isFinite(x) ? x : d);
     const key = `${v.kind}#${v.variant}`;
     let buf = this.thunderBufs.get(key);
     if (!buf) {
-      buf = toBuffer(c, this.thunderRaw[v.kind][v.variant]!, grainRate(v.kind, c.sampleRate));
+      const raw = this.thunderRaw[v.kind][v.variant];
+      if (!raw) return;
+      buf = toBuffer(c, raw, grainRate(v.kind, c.sampleRate));
       this.thunderBufs.set(key, buf);
+      // the samples are in the buffer now: not held twice
+      this.thunderRaw[v.kind][v.variant] = EMPTY;
     }
+    const s = c.createBufferSource();
     s.buffer = buf;
-    s.playbackRate.value = v.rate;
+    s.playbackRate.value = Math.max(0.5, Math.min(2, fin(v.rate, 1)));
     const f = c.createBiquadFilter();
     f.type = 'lowpass';
-    f.frequency.value = v.cutoff;
+    f.frequency.value = Math.max(100, Math.min(20000, fin(v.cutoff, 1000)));
     f.Q.value = qDb(Math.SQRT1_2); // in dB for a low-pass: see the header
     const g = c.createGain();
-    g.gain.value = v.gain * outside;
+    g.gain.value = Math.max(0, Math.min(1, fin(v.gain * outside, 0)));
     const p = c.createStereoPanner();
-    p.pan.value = Math.max(-1, Math.min(1, v.pan));
+    p.pan.value = Math.max(-1, Math.min(1, fin(v.pan, 0)));
     s.connect(f).connect(g).connect(p).connect(this.outside);
     this.thunderNodes.set(v.id, { s, g });
     s.onended = () => {
@@ -343,7 +370,7 @@ export class Engine {
       g.disconnect();
       p.disconnect();
     };
-    s.start(Math.max(at + v.at, c.currentTime));
+    s.start(Math.max(fin(at + v.at, 0), c.currentTime));
   }
 
   private readonly heard = (id: SourceId): number => (!this.solo || this.solo.has(id) ? 1 : 0);
@@ -384,7 +411,7 @@ export class Engine {
       hushHz: k.hushHz,
       strikes: this.thunder.strikes,
       rolls: this.rolls,
-      thunders: this.thunder.voices,
+      thunders: this.thunderNodes.size,
       log: this.log,
       grains: this.ends.filter((e) => e > this.now).length,
     };

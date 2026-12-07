@@ -181,6 +181,28 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
   };
 
   let settled = false;
+  /** a failure inside a frame has been told to the console (once) */
+  let reported = false;
+  const frame = (dt: number, sky: SkyState, listener: V3, facing: V3): void => {
+    if (disposed) return;
+    // the bench's mute, set in this page, raises no storage event: read it a few times a second
+    pollT += dt;
+    if (pollT >= 0.25) {
+      pollT = 0;
+      const m = benchMuted();
+      if (m !== muted) {
+        muted = m;
+        apply();
+      }
+    }
+    if (!engine || !ctx || ctx.state !== 'running') return;
+    if (!settled) {
+      // the first frame after the rendering: the levels start where the sky is (the master's fade-in is the fade)
+      engine.settle(sky, listener, facing);
+      settled = true;
+    }
+    engine.step(dt, sky, listener, facing, ctx.currentTime);
+  };
 
   return {
     get on() {
@@ -205,24 +227,15 @@ export function createWorldSound(scene: SoundScene): WorldSoundDev {
       else apply();
     },
     update(dt: number, sky: SkyState, listener: V3, facing: V3) {
-      if (disposed) return;
-      // the bench's mute, set in this page, raises no storage event: read it a few times a second
-      pollT += dt;
-      if (pollT >= 0.25) {
-        pollT = 0;
-        const m = benchMuted();
-        if (m !== muted) {
-          muted = m;
-          apply();
+      // called every frame by a page that is not this module's: nothing thrown here may stop that page's picture
+      try {
+        frame(dt, sky, listener, facing);
+      } catch (e) {
+        if (!reported) {
+          reported = true;
+          console.error('world sound: a frame failed; the sound carries on', e);
         }
       }
-      if (!engine || !ctx || ctx.state !== 'running') return;
-      if (!settled) {
-        // the first frame after the rendering: the levels start where the sky is (the master's fade-in is the fade)
-        engine.settle(sky, listener, facing);
-        settled = true;
-      }
-      engine.step(dt, sky, listener, facing, ctx.currentTime);
     },
     meter() {
       return engine ? engine.meter() : null;

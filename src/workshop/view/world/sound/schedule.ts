@@ -3,8 +3,8 @@
  * events, at any frame rate's worth of steps to within the step (a stream's events depend on time, not on frames).
  */
 import type { Strike } from '../contract.ts';
-import { seeded, wobble } from './dsp.ts';
-import { thunderDelay, thunderOf, TUNING, type ThunderOf } from './levels.ts';
+import { clamp01, seeded, wobble } from './dsp.ts';
+import { thunderAs, thunderDelay, thunderOf, TUNING, type ThunderOf } from './levels.ts';
 
 /** One event of a stream: when, as seconds into this step, and three seeded numbers in 0..1 for what it is. */
 export interface Grain {
@@ -79,6 +79,9 @@ export interface Roll {
   at: number;
   variant: number;
   strength: number;
+  /** the brightest the strike's flash was (0..1), and how long the roll waited after it (s) */
+  peak: number;
+  delay: number;
   pan: number;
 }
 
@@ -92,7 +95,7 @@ export class Thunder {
   private readonly rnd: () => number;
   private armed = true;
   private quiet = 0;
-  private pending: { left: number; peak: number; variant: number; pan: number }[] = [];
+  private pending: { left: number; wait: number; peak: number; variant: number; pan: number }[] = [];
   /** strikes heard so far (the page shows it) */
   strikes = 0;
   private readonly variants: number;
@@ -120,7 +123,10 @@ export class Thunder {
       this.strikes++;
       const [a, b] = THUNDER.delay;
       // at most two rolls waiting: a storm of strikes does not pile thunder up
-      if (this.pending.length < 2) this.pending.push({ left: a + (b - a) * this.rnd(), peak: flash, variant: Math.floor(this.rnd() * this.variants), pan: (this.rnd() * 2 - 1) * 0.35 });
+      if (this.pending.length < 2) {
+        const wait = a + (b - a) * this.rnd();
+        this.pending.push({ left: wait, wait, peak: flash, variant: Math.floor(this.rnd() * this.variants), pan: (this.rnd() * 2 - 1) * 0.35 });
+      }
     } else if (!this.armed) {
       this.quiet = flash < THUNDER.off ? this.quiet + dt : 0;
       if (this.quiet >= THUNDER.rearm) this.armed = true;
@@ -129,7 +135,7 @@ export class Thunder {
       const p = this.pending[i]!;
       p.left -= dt;
       if (p.left <= 0) {
-        out.push({ at: Math.max(0, dt + p.left), variant: p.variant, strength: Math.min(1, 0.45 + 0.55 * p.peak), pan: p.pan });
+        out.push({ at: Math.max(0, dt + p.left), variant: p.variant, strength: Math.min(1, 0.45 + 0.55 * p.peak), peak: Math.min(1, p.peak), delay: p.wait, pan: p.pan });
         this.pending.splice(i, 1);
       }
     }
@@ -154,11 +160,21 @@ export interface ThunderVoice extends ThunderOf {
  * twice, arriving `distance / 343` seconds after the strike (less its `age`, so a strike first seen late is still
  * timed right), from the side it struck, its kind and level from its power and distance (levels.ts `thunderOf`).
  * The sky sends `strike` under reduced motion too (no flash then, no bolt): the thunder is still heard. Without
- * `strike` in the state (an older sky), `Thunder` above hears rises in `flash` instead.
+ * `strike` in the state (an older sky), `Thunder` above hears rises in `flash` instead, and each of its rolls is given
+ * a seeded distance, so the fallback too is mostly small and far, sometimes middling, now and then big.
  *
- * Many sound at once in a storm. At most `TUNING.thunder.voices`: when another comes, the one that is quietest now (a
- * thunder fades as it goes on, so the oldest of a kind is the quietest) gives way, or the newcomer is let go if it is
- * quieter still. Pure: the engine and the measuring in Node play what it says.
+ * Many sound at once in a storm, and the sum is what is limited, not only the count:
+ *   - a thunder does not start within `TUNING.thunder.gap` of the start of another of its kind or a bigger one: it
+ *     is played as the next smaller kind (a crack as a roll, a roll as a grumble), and a grumble too soon is let go.
+ *     The earlier wins: it has already sounded;
+ *   - at most `TUNING.thunder.voices` at once: the one quietest now gives way (a thunder fades as it goes on), never
+ *     one in its first `protect` seconds and never to a newcomer as quiet or quieter; otherwise the newcomer is let go.
+ *
+ * Strikes from a sky being built are taken carefully: one whose power, distance or age is not a number is ignored, a
+ * direction that is not one gives the middle, and a `seq` smaller than the last starts a new run (the sky made again).
+ *
+ * Pure: the engine and the measuring in Node play what it says. Its clock is the wall time it is given (`dt` as it
+ * came, not capped), so a long frame does not make waiting thunder late.
  */
 export class Thunderer {
   private readonly rnd: () => number;
@@ -166,8 +182,9 @@ export class Thunderer {
   private readonly variants: Readonly<Record<ThunderOf['kind'], number>>;
   private readonly seconds: (kind: ThunderOf['kind'], variant: number) => number;
   private readonly heard = new Set<number>();
+  private lastSeq = -Infinity;
   private pending: { due: number; v: Omit<ThunderVoice, 'at' | 'id'> }[] = [];
-  private sounding: { id: number; t0: number; t1: number; gain: number }[] = [];
+  private sounding: { id: number; kind: ThunderOf['kind']; t0: number; t1: number; gain: number }[] = [];
   private t = 0;
   private nextId = 1;
   /** strikes heard so far */
@@ -185,6 +202,12 @@ export class Thunderer {
     this.fallback.forget();
   }
 
+  /** A silence (off, the mute, a hidden tab): nothing waits and nothing is sounding any more (the engine stops them). */
+  silence(): void {
+    this.forget();
+    this.sounding = [];
+  }
+
   /** thunders waiting, and sounding */
   get waiting(): number {
     return this.pending.length;
@@ -194,58 +217,90 @@ export class Thunderer {
   }
 
   /**
-   * One step: `strike` as the sky gives it (undefined for a sky that sends none), `flash` for the fallback, `panOf`
-   * for the side of a direction from the listener. Returns the thunders to start in this step and those to stop.
+   * One step of `dt` wall seconds: `strike` as the sky gives it (undefined for a sky that sends none), `flash` for the
+   * fallback, `panOf` for the side of a level unit direction from the listener. Returns the thunders to start in this
+   * step and those to stop, each `at` seconds into the step.
    */
   step(dt: number, flash: number, strike: Strike | null | undefined, panOf: (toward: readonly number[]) => number): { start: ThunderVoice[]; stop: { id: number; at: number }[] } {
     const start: ThunderVoice[] = [];
     const stop: { id: number; at: number }[] = [];
-    if (!(dt > 0)) return { start, stop };
+    if (!(dt > 0) || !Number.isFinite(dt)) return { start, stop };
     const t0 = this.t;
     if (strike !== undefined) {
-      if (strike && !this.heard.has(strike.seq)) {
-        this.heard.add(strike.seq);
-        if (this.heard.size > 64) this.heard.delete(this.heard.values().next().value!);
-        this.strikes++;
-        const delay = thunderDelay(strike.distance, strike.age);
-        if (delay !== null) this.queue(t0 + delay, delay, strike.power, strike.distance, panOf(strike.toward));
+      if (strike && Number.isFinite(strike.seq)) {
+        // the sky made again: its numbers start over
+        if (strike.seq < this.lastSeq) this.heard.clear();
+        this.lastSeq = strike.seq;
+        if (!this.heard.has(strike.seq)) {
+          this.heard.add(strike.seq);
+          if (this.heard.size > 64) this.heard.delete(this.heard.values().next().value!);
+          if (Number.isFinite(strike.power) && Number.isFinite(strike.distance) && Number.isFinite(strike.age)) {
+            this.strikes++;
+            const delay = thunderDelay(Math.max(1, strike.distance), strike.age);
+            if (delay !== null) this.queue(t0 + delay, delay, clamp01(strike.power), Math.max(1, strike.distance), this.side(strike.toward, panOf));
+          }
+        }
       }
     } else {
-      for (const roll of this.fallback.step(dt, flash)) {
+      for (const roll of this.fallback.step(dt, Number.isFinite(flash) ? flash : 0)) {
         this.strikes++;
-        // a roll heard from a flash: as far as its delay says, as big as its flash was bright
-        const d = 3 + 5 * this.rnd();
-        this.queue(t0 + roll.at, d, roll.strength, d * TUNING.thunder.sound, roll.pan);
+        // a roll heard from a flash: as big as the flash was bright, as far as a seeded draw says (mostly far)
+        const T = TUNING.thunder;
+        const distance = T.far * Math.pow(T.near / T.far, Math.pow(this.rnd(), 4));
+        this.queue(t0 + roll.at, roll.delay, roll.peak, distance, roll.pan);
       }
     }
     this.t = t0 + dt;
     // what falls due in this step
+    this.pending = this.pending.filter((p) => Number.isFinite(p.due));
     this.pending.sort((a, b) => a.due - b.due);
     while (this.pending.length && this.pending[0]!.due < this.t) {
       const p = this.pending.shift()!;
       const at = Math.max(0, p.due - t0);
       const tStart = t0 + at;
-      const len = this.seconds(p.v.kind, p.v.variant) / p.v.rate;
       this.sounding = this.sounding.filter((s) => s.t1 > tStart);
+      // the sum: too soon after another of its kind or bigger, it is played smaller, or let go
+      let v: Omit<ThunderVoice, 'at' | 'id'> | null = p.v;
+      while (v && this.sounding.some((s) => RANK[s.kind] >= RANK[v!.kind] && tStart - s.t0 < TUNING.thunder.gap[v!.kind])) {
+        v = v.kind === 'crack' ? { ...v, ...thunderAs(v, 'roll'), variant: v.variant % this.variants.roll } : v.kind === 'roll' ? { ...v, ...thunderAs(v, 'grumble'), variant: v.variant % this.variants.grumble } : null;
+      }
+      if (!v) continue;
+      const len = this.seconds(v.kind, v.variant) / v.rate;
       if (this.sounding.length >= TUNING.thunder.voices) {
-        // the quietest now gives way (each fades over its length), or the newcomer if it is quieter still
+        // the one quietest now gives way (each fades over its length), never in its first seconds, never to one as quiet
         const now = (s: { t0: number; t1: number; gain: number }): number => s.gain * Math.max(0, 1 - Math.max(0, tStart - s.t0) / (s.t1 - s.t0));
-        let q = 0;
-        for (let i = 1; i < this.sounding.length; i++) if (now(this.sounding[i]!) < now(this.sounding[q]!)) q = i;
-        if (now(this.sounding[q]!) >= p.v.gain) continue;
+        let q = -1;
+        for (let i = 0; i < this.sounding.length; i++) {
+          const s = this.sounding[i]!;
+          if (tStart - s.t0 < TUNING.thunder.protect) continue;
+          if (q < 0 || now(s) < now(this.sounding[q]!)) q = i;
+        }
+        if (q < 0 || now(this.sounding[q]!) >= v.gain) continue;
         stop.push({ id: this.sounding[q]!.id, at });
         this.sounding.splice(q, 1);
       }
       const id = this.nextId++;
-      this.sounding.push({ id, t0: tStart, t1: tStart + len, gain: p.v.gain });
-      start.push({ ...p.v, id, at });
+      this.sounding.push({ id, kind: v.kind, t0: tStart, t1: tStart + len, gain: v.gain });
+      start.push({ ...v, id, at });
     }
     return { start, stop };
+  }
+
+  /** The side of a direction: the middle for one that is not a direction. */
+  private side(toward: readonly number[] | undefined, panOf: (toward: readonly number[]) => number): number {
+    const x = toward?.[0], z = toward?.[2];
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
+    const l = Math.hypot(x!, z!);
+    if (!(l > 1e-6)) return 0;
+    const p = panOf([x! / l, 0, z! / l]);
+    return Number.isFinite(p) ? p : 0;
   }
 
   private queue(due: number, delay: number, power: number, distance: number, pan: number): void {
     const th = thunderOf(power, distance, this.rnd());
     const variant = Math.floor(this.rnd() * this.variants[th.kind]) % this.variants[th.kind];
-    this.pending.push({ due, v: { ...th, variant, pan, delay, power, distance } });
+    this.pending.push({ due, v: { ...th, variant, pan: Number.isFinite(pan) ? pan : 0, delay, power, distance } });
   }
 }
+
+const RANK = { grumble: 0, roll: 1, crack: 2 } as const;
