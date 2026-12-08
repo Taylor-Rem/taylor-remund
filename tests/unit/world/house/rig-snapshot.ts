@@ -1,6 +1,8 @@
 // The rooms' light as numbers, for holding the default dusk and the evening against values recorded before the night's
 // work (WD1c): the house mounted in Node with the real things and empty drawings, lit from the sky's own state at an
 // hour and a weather, at rest in a view; every real light, the sun's, the painted pools', the shades' glow, the hemisphere.
+// rig-before-night.json is `rigAt(skyAt(hour, weather), view)` on main at e6b05286, before WD1c: 18.25 in all six
+// weathers and 19, 20, 21, 22, 23, 23.5, 23.9 clear, each in all five views (keyed "hour weather view").
 import { Color, Group, type Mesh, type MeshBasicMaterial, type PointLight } from 'three';
 import type { SkyState, ViewId, Weather } from '../../../../src/workshop/view/world/contract.ts';
 import { buildHouse, mountHouse, type MountedHouse } from '../../../../src/workshop/view/world/house/index.ts';
