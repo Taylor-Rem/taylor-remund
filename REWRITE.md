@@ -3437,7 +3437,18 @@ the sound were in his hands on `/dev/world/` a little after noon.
   come and go slowly, none of it a flash. The lead's reading, his to
   overrule: the moon keeps its rise over the lake in the evening and has
   set before that hour, on the low short arc a far-northern moon has, so
-  the dark, the stars and the lights belong together.)
+  the dark, the stars and the lights belong together. Built and reviewed
+  the same day. **A rule that came of it and binds whatever is built on
+  the night: nothing in it can be made to flicker.** The review found
+  that the development key for the lights, pressed at a calm rhythm, swept
+  their bright columns back and forth across the glass. So whatever moves
+  the lights (a key, the weather, the hour, their own surges) moves their
+  strength by no more than 0.08 of its range in a second and their
+  curtains by no more than 3 km in a second, a shooting star rises over a
+  fifth of a second or more, under reduced motion a change is only a slow
+  fade, and what the rooms take from the lights (`SkyState.aurora`) is as
+  slow. It is held by tests and by a measurement of the real picture, to
+  be run again after any change to the lights or the heavens.)
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
