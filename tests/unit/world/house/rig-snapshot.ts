@@ -3,6 +3,9 @@
 // hour and a weather, at rest in a view; every real light, the sun's, the painted pools', the shades' glow, the hemisphere.
 // rig-before-night.json is `rigAt(skyAt(hour, weather), view)` on main at e6b05286, before WD1c: 18.25 in all six
 // weathers and 19, 20, 21, 22, 23, 23.5, 23.9 clear, each in all five views (keyed "hour weather view").
+// rig-before-night-more.json is the same, from copies of e6b05286's house files (checked against the first file's
+// cases), without the pools and the hemisphere: 18.5 and 19.25 in every weather, 20, 21 and 23.5 in every weather but
+// clear, and the morning at 6.5, 7 and 8 in every weather, each in the room, the Vibe Corner, the lounge and the loft.
 import { Color, Group, type Mesh, type MeshBasicMaterial, type PointLight } from 'three';
 import type { SkyState, ViewId, Weather } from '../../../../src/workshop/view/world/contract.ts';
 import { buildHouse, mountHouse, type MountedHouse } from '../../../../src/workshop/view/world/house/index.ts';
@@ -12,11 +15,15 @@ import { SkyModel } from '../../../../src/workshop/view/world/sky/state.ts';
 export const RIG_VIEWS: readonly ViewId[] = ['room', 'vibe', 'relax', 'loft', 'bench'];
 
 let built: ReturnType<typeof buildHouse> | null = null;
+/** The one build every test's house is mounted on. */
+export function houseBuild(): ReturnType<typeof buildHouse> {
+  built ??= buildHouse(thing);
+  return built;
+}
 /** A house mounted afresh (its lamps' easing starts at the sky it is first given), on the one build. */
 export function house(o: { reducedMotion?: boolean } = {}): { house: MountedHouse; lit: { v: number } } {
-  built ??= buildHouse(thing);
   const lit = { v: -1 };
-  const house = mountHouse(built, () => new Group(), { reducedMotion: o.reducedMotion ?? true, standInThings: false, things: { realize: () => new Group(), setLit: (v) => (lit.v = v) } });
+  const house = mountHouse(houseBuild(), () => new Group(),{ reducedMotion: o.reducedMotion ?? true, standInThings: false, things: { realize: () => new Group(), setLit: (v) => (lit.v = v) } });
   return { house, lit };
 }
 
@@ -39,10 +46,10 @@ export function rigOf(H: MountedHouse, lit: { v: number }, sky: SkyState, view: 
   const L = H.lights;
   const points = L.points.map((p: PointLight) => ({ i: r(p.intensity), c: rgb(p.color), at: [r(p.position.x), r(p.position.y), r(p.position.z)], d: r(p.distance) }));
   const pools: Array<{ v: boolean; c: number[] }> = [];
-  // (the lamps' pools; the windows' night pools, which came with WD1c, apart)
+  // (the lamps' pools only; the windows' night pools, the moon's screens and its trace, which came with WD1c, apart)
   L.root.traverse((o) => {
     const m = o as Mesh;
-    if (m.isMesh && !m.name.startsWith('house-window-pool')) pools.push({ v: m.visible, c: rgb((m.material as MeshBasicMaterial).color) });
+    if (m.isMesh && m.name === 'house-light-pool') pools.push({ v: m.visible, c: rgb((m.material as MeshBasicMaterial).color) });
   });
   const s = L.sun;
   const amb = L.ambient(sky, new Color(), new Color());

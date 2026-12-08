@@ -4,12 +4,14 @@
  *
  * They are a broad, soft light of the sky's upper half centred on where they stand (`SkyState.aurora.dir`: overhead
  * when they are strong, leaning north-east and lower as they weaken), so it does not ask whether that one direction
- * passes through a glass. Under the skylight it is most when they stand high (the glass faces up): one patch in one
- * place, the glass's square straight below it, on the daybed (where it moved with their direction it popped on by the
- * south wall at a fifth of their strength, slid five metres across the loft as they rose, and jumped from the boards
- * under the bed onto the mattress). Before the walls' tall glass (the lounge's east and south, the hall's gable and its
- * north-east window) it is sky light on the floor near the glass, a little more of it, and a little further into the
- * room, the more they lean toward that glass (a metre at most, at the degree or two a second the sky turns them).
+ * passes through a glass. Under the skylight it is most when they stand high (the glass faces up), in one place, the
+ * glass's square straight below it (where it moved with their direction it popped on by the south wall at a fifth of
+ * their strength, slid five metres across the loft as they rose, and jumped from the boards under the bed onto the
+ * mattress): on the loft's boards, and on the daybed's top within the bed's own footprint (one patch at the mattress's
+ * height as wide as the square would float past the bed's sides, painting over them and the boards beyond). Before the
+ * walls' tall glass (the lounge's east and south, the hall's gable and its north-east window) it is sky light on the
+ * floor near the glass, a little more of it, and a little further into the room, the more they lean toward that glass
+ * (a metre at most, at the degree or two a second the sky turns them; the hall's two faint and close to their glass).
  *
  * It follows their strength and adds no movement of its own: no easing, nothing in time; the sky already lets their
  * strength change by no more than a tenth of its range a second. Under reduced motion nothing of it moves at all (the
@@ -71,9 +73,11 @@ export const WALL_GLASS: readonly WallGlass[] = (() => {
     // the lounge's east glass: down to the floor, so its light lies close in
     { name: 'bay-east', normal: [1, 0, 0], floor: FB, line: BAY.x1, along: (e.a0 + e.a1) / 2, half: (e.a1 - e.a0) / 2 + 1, inNear: 3.6, inFar: 7, depth: 5, gain: 1 },
     { name: 'bay-south', normal: [0, 0, 1], floor: FB, line: BAY.z1, along: (s.a0 + s.a1) / 2, half: (s.a1 - s.a0) / 2 + 1, inNear: 3.2, inFar: 6, depth: 4.2, gain: 0.8 },
-    // the gable's glass is high over the bay's roof: its sky falls on the hall's floor well in from the east wall
-    { name: 'east-gable', normal: [1, 0, 0], floor: F, line: HALL.x1, along: (BAY.z0 + BAY.z1) / 2, half: (BAY.z1 - BAY.z0) / 2 + 8, inNear: 10, inFar: 15, depth: 9, gain: 0.6 },
-    { name: 'north-east', normal: [0, 0, -1], floor: F, line: HALL.z0, along: (ne.a0 + ne.a1) / 2, half: (ne.a1 - ne.a0) / 2, inNear: 4, inFar: 8, depth: 4.5, gain: 0.8 },
+    // the gable's glass is high over the bay's roof: its sky falls on the hall's floor in from the east wall. The hall's
+    // two are kept faint and near their glass (the coordinator's stills, 2026-12-07: at 0.6 and 0.8, reaching ten to
+    // fifteen in, the middle of the hall read teal-green)
+    { name: 'east-gable', normal: [1, 0, 0], floor: F, line: HALL.x1, along: (BAY.z0 + BAY.z1) / 2, half: (BAY.z1 - BAY.z0) / 2 + 4, inNear: 7, inFar: 10, depth: 6, gain: 0.36 },
+    { name: 'north-east', normal: [0, 0, -1], floor: F, line: HALL.z0, along: (ne.a0 + ne.a1) / 2, half: (ne.a1 - ne.a0) / 2, inNear: 3, inFar: 5.5, depth: 3.5, gain: 0.48 },
   ];
 })();
 
@@ -87,6 +91,7 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>, o: { reducedMotion
   object.name = 'house-wash';
   const walls = WALL_GLASS.map((g, i) => ({ g, p: patch(object, 1, 61 + i, g.name) }));
   const sky = patch(object, 1, 67, 'skylight');
+  const onTop = patch(object, 1, 68, 'skylight-bed');
 
   // the skylight: its middle and the slope's outward normal (it is in the south slope: up and south)
   const mid = [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, (SKYLIGHT.z0 + SKYLIGHT.z1) / 2] as const;
@@ -97,15 +102,29 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>, o: { reducedMotion
   const bedTop = bed ? bed.placement.at[1] + bed.thing.size[1] * 0.6 + 0.04 : 0;
   const turned = bed ? Math.abs(Math.sin((bed.placement.yaw * Math.PI) / 180)) > 0.7 : false;
   const half = bed ? (turned ? [bed.thing.size[2] / 2, bed.thing.size[0] / 2] : [bed.thing.size[0] / 2, bed.thing.size[2] / 2]) : [0, 0];
-  const onBed = (x: number, z: number): boolean => !!bed && Math.abs(x - bed.placement.at[0]) < half[0]! && Math.abs(z - bed.placement.at[2]) < half[1]!;
-  // its one place: the glass's square straight below it (a little smaller, its edge soft), on the daybed's top if the
-  // middle falls there, else on the loft's boards
-  sky.mesh.position.set(mid[0], onBed(mid[0], mid[1]) ? bedTop : LOFT + 0.05, mid[1]);
+  // its place: the glass's square straight below it, its edge soft, on the loft's boards (under the bed the bed hides
+  // it), and on the bed's top where the square and the bed's footprint meet, inside the bed's edges (the pool's rim
+  // wavers out a few hundredths past its radius)
+  sky.mesh.position.set(mid[0], LOFT + 0.05, mid[1]);
   sky.mesh.scale.set((SKYLIGHT.x1 - SKYLIGHT.x0) * 0.62, 1, (SKYLIGHT.z1 - SKYLIGHT.z0) * 0.62);
+  const top = bed
+    ? {
+        x0: Math.max(SKYLIGHT.x0, bed.placement.at[0] - half[0]!),
+        x1: Math.min(SKYLIGHT.x1, bed.placement.at[0] + half[0]!),
+        z0: Math.max(SKYLIGHT.z0, bed.placement.at[2] - half[1]!),
+        z1: Math.min(SKYLIGHT.z1, bed.placement.at[2] + half[1]!),
+      }
+    : null;
+  const bedLit = !!top && top.x1 - top.x0 > 0.5 && top.z1 - top.z0 > 0.5;
+  if (top && bedLit) {
+    onTop.mesh.position.set((top.x0 + top.x1) / 2, bedTop, (top.z0 + top.z1) / 2);
+    onTop.mesh.scale.set(((top.x1 - top.x0) / 2) * 0.9, 1, ((top.z1 - top.z0) / 2) * 0.9);
+  }
 
   const hideAll = (): void => {
     for (const w of walls) w.p.mesh.visible = false;
     sky.mesh.visible = false;
+    onTop.mesh.visible = false;
   };
 
   return {
@@ -151,6 +170,8 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>, o: { reducedMotion
       const k = strength * WASH.sky * Math.max(0, d[0] * up[0] + d[1] * up[1] + d[2] * up[2]);
       sky.material.color.fromArray(c).multiplyScalar(k);
       sky.mesh.visible = k >= HIDE;
+      onTop.material.color.copy(sky.material.color);
+      onTop.mesh.visible = bedLit && k >= HIDE;
     },
   };
 }

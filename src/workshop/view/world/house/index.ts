@@ -33,15 +33,39 @@ const FIRE = { light: 220, reach: 40, flame: 3.2, glow: 0.9 } as const;
  * The windows the sky's light comes in by, as sources a view may light (house/furnish.ts VIEW_LIGHTS): the skylight's
  * soft cool fill falling on the daybed and the boards round the glass, a little of it kept at night (so the roof's
  * timbers read round the glass: the second review of WD1); the round window's cool light on the Vibe Corner's floor
- * and the piano's top, all of it kept at night, more with the moon before the glass (it faces south: the low moon
- * comes round to it from about ten), and painted on the floor before the window as well, so the night's blue reads
- * against the lamps' amber on the warm boards (WD1c: the Vibe Corner read all amber).
+ * and the piano's top (WD1c: the Vibe Corner read all amber): by night the night sky's own blue, a quarter of its
+ * daylight (under the day's at the default dusk in every weather), more with the moon before the glass (it faces
+ * south: the low moon comes round to it from about ten), never as much as half its noon, and painted on the floor
+ * before the window as well, so the night's blue reads against the lamps' amber on the warm boards.
  */
 const SKYLIGHT_MID = (SKYLIGHT.z0 + SKYLIGHT.z1) / 2;
 const SKIES: readonly SkySpec[] = [
   { id: 'sky@loft', at: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY(SKYLIGHT_MID) - 8, SKYLIGHT_MID], intensity: 70, distance: 30, night: 0.2 },
-  { id: 'window@vibe', at: [ROUND.x, ROUND.y - 0.4, HALL.z1 - 2.2], intensity: 40, distance: 24, night: 1, moon: { normal: [0, 0, 1], gain: 200 }, pool: { at: [ROUND.x, AREA_FLOOR.vibe + 0.26, HALL.z1 - 4.2], radius: 4.2 } },
+  { id: 'window@vibe', at: [ROUND.x, ROUND.y - 0.4, HALL.z1 - 2.2], intensity: 40, distance: 24, night: 0.25, cool: true, moon: { normal: [0, 0, 1], gain: 12 }, pool: { at: [ROUND.x, AREA_FLOOR.vibe + 0.26, HALL.z1 - 4.2], radius: 4.2 } },
 ];
+
+/**
+ * Where the moon's shadowed light is kept out (WD1c, light.ts): boxes only the shadow's camera sees, casting while the
+ * moon gives the light (never the sun's, so the day is as it was). The bench's corner, from below its floor to the top
+ * of its own wall and out past its front: the low moon through the east glass falls across the bench's wall from the
+ * south-east, and the bench seen from the hall must look as it always did; the hall's floor, the loft above and the
+ * lounge keep their panes (the box's own shadow falls west, under the loft, where the loft already shades the floor).
+ * And the skylight, from its glass down: through it the moon lays a hard bright slab on the west gable, read as a fault,
+ * so the house paints its faint soft trace there instead (`MOON_TRACE`).
+ */
+const MOON_SCREENS: ReadonlyArray<{ min: V3; max: V3 }> = [
+  { min: [SERVICE.x0 - 0.5, F - 0.3, HALL.z0 - 0.5], max: [SERVICE.x1 + 0.5, SERVICE.top + 0.3, 5.9] },
+  { min: [SKYLIGHT.x0 - 0.3, roofY(SKYLIGHT.z1 + 0.3) - 1, SKYLIGHT.z0 - 0.3], max: [SKYLIGHT.x1 + 0.3, roofY(SKYLIGHT.z0 - 0.3) + 0.3, SKYLIGHT.z1 + 0.3] },
+];
+/** The moon's soft trace through the skylight on the west gable, where its slab would be. */
+const MOON_TRACE = {
+  from: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY((SKYLIGHT.z0 + SKYLIGHT.z1) / 2) - 0.5, (SKYLIGHT.z0 + SKYLIGHT.z1) / 2] as V3,
+  normal: [0, Math.cos((PITCH * Math.PI) / 180), Math.sin((PITCH * Math.PI) / 180)] as V3,
+  wall: HALL.x0,
+  floor: LOFT,
+  top: (z: number): number => roofY(z) - 0.3,
+  size: [1.6, 2.6] as [number, number],
+};
 
 export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
@@ -368,6 +392,8 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     skies: SKIES,
     reducedMotion: o.reducedMotion,
     views: speed.lights === 'views' ? VIEW_LIGHTS : null,
+    moonScreens: MOON_SCREENS,
+    moonTrace: MOON_TRACE,
     shadow: speed.shadow,
   });
   object.add(lights.root);

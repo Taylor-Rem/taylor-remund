@@ -3,7 +3,8 @@
  * as a flat disc whose brightness falls from its middle to nothing at its rim (vertex colours; the material adds it to
  * what is under it). A lamp without a real light in the current view reads as lit by its glowing shade and this.
  */
-import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Mesh, type Material } from 'three';
+import { SHADOW_LAYER } from '../../kit/realize.ts';
 
 /** A pool of light, `radius` across each way, lying flat (y up) at its origin; its rim fades to black. */
 export function lightPoolMesh(material: Material, radius: number, seed = 1): Mesh {
@@ -40,5 +41,20 @@ export function lightPoolMesh(material: Material, radius: number, seed = 1): Mes
   m.castShadow = false;
   m.receiveShadow = false;
   m.renderOrder = 1;
+  return m;
+}
+
+/**
+ * A screen against one light (WD1c, the moon's): a box from `min` to `max` that only the shadow's camera sees
+ * (SHADOW_LAYER), so it casts and is never drawn. What lies inside it, or behind it from the light, is in its shadow.
+ */
+export function shadowScreen(material: Material, min: readonly [number, number, number], max: readonly [number, number, number]): Mesh {
+  const g = new BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+  const m = new Mesh(g, material);
+  m.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+  m.name = 'house-moon-screen';
+  m.castShadow = true;
+  m.receiveShadow = false;
+  m.layers.set(SHADOW_LAYER);
   return m;
 }
