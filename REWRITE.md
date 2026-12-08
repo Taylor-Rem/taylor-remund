@@ -3449,6 +3449,19 @@ the sound were in his hands on `/dev/world/` a little after noon.
   fade, and what the rooms take from the lights (`SkyState.aurora`) is as
   slow. It is held by tests and by a measurement of the real picture, to
   be run again after any change to the lights or the heavens.)
+- **What the lead built on it the same night, unasked, his to overrule.**
+  The rooms answer the night: the low moon's light lies through the
+  lounge's and the hall's glass as long pale panes until it sets, the
+  lamps ease to half after midnight and come back at dawn (the fire and
+  the bench as they were), and the northern lights leave a faint wash of
+  their colour before the glass and on the daybed. No moon's light falls
+  on the loft's wall: as a hard patch it read as a fault and as a soft one
+  as a smudge. On a fog morning the fog lies in the valley as a sea under
+  the dawn sky and in the evening goes down with the sun; before sunrise
+  no weather is brighter than its day; snow gathers on the skylight; a
+  change of weather comes into the picture over thirty seconds, never a
+  snap. The default dusk he approved is unchanged, which a recorded rig
+  and a comparison of the real picture hold.
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the

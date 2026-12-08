@@ -147,8 +147,13 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
   1 to 5; `?view=`, `&hour=`, `&weather=`), looking round by a drag or the
   arrows, a free-roam camera for inspecting it (6; W A S D; its pose is in
   the address as `&free=`, so a link shows where one was looking), the
-  hour's slider and the weather, the sound's switch. The bench in it plays
+  hour's slider and the weather, a switch for the northern lights (key L;
+  `&aurora=off|strong`), the sound's switch. The bench in it plays
   as on its own page in the bench's view and takes no input in the others.
+  Nothing in the night may flicker and lightning may not strobe
+  (`REWRITE.md` § G, the direction, part 19): after any change to the
+  lights, the heavens or what the rooms take from them, measure the real
+  picture with the probe in `shots/wd/lead-fast/`.
   The page checks for itself that no control is covered
   (`__world.covered()`, and an error in the console): after moving a copy
   someone else will open, restart its server and click a view button in a
