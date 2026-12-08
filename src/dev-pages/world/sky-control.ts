@@ -4,9 +4,11 @@
 //
 //   an hour slider with the hour shown · the six weathers · "run the day" with a speed
 //   [ and ] step the hour a quarter (with shift, an hour) · W steps the weather (shift-W back) · works by touch
-//   ?hour=18.25&weather=storm open on a state; the address follows every change
+//   the northern lights: as the night has them, off, or strong (L steps it)
+//   ?hour=18.25&weather=storm&aurora=strong open on a state; the address follows every change
 
 import { DEFAULT_PRESENTATION, WEATHERS, type Presentation, type Weather } from '../../workshop/view/world/contract.ts';
+import { AURORA_MODES, auroraMode, setAuroraMode, type AuroraMode } from '../../workshop/view/world/sky/aurora.ts';
 
 /** Somewhere a visitor types (the repository's rule, as in ui/controls/list.ts and shell/boot.ts). */
 const editable = (t: EventTarget | null): boolean => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -76,7 +78,8 @@ export function mountSkyControl(host: HTMLElement, outside: { set(p: Presentatio
     <div class="skyc-row">
       <button type="button" class="skyc-run" aria-pressed="false">Run the day</button>
       <select class="skyc-speed" aria-label="Speed"></select>
-      <span style="opacity:.6">[ ] hour · W weather</span>
+      <select class="skyc-aurora" aria-label="Northern lights"></select>
+      <span style="opacity:.6">[ ] hour · W weather · L lights</span>
     </div>
     <button type="button" class="skyc-min" aria-label="Hide the control">–</button>`;
   host.appendChild(root);
@@ -87,7 +90,19 @@ export function mountSkyControl(host: HTMLElement, outside: { set(p: Presentatio
   const runBtn = root.querySelector('.skyc-run') as HTMLButtonElement;
   const speedSel = root.querySelector('.skyc-speed') as HTMLSelectElement;
   const minBtn = root.querySelector('.skyc-min') as HTMLButtonElement;
+  const auroraSel = root.querySelector('.skyc-aurora') as HTMLSelectElement;
   for (const [i, s] of SPEEDS.entries()) speedSel.add(new Option(s.label, String(i), i === 1, i === 1));
+  const AURORA_LABELS: Record<AuroraMode, string> = { night: 'lights: as the night has them', off: 'lights: off', strong: 'lights: strong' };
+  for (const m of AURORA_MODES) auroraSel.add(new Option(AURORA_LABELS[m], m));
+  const askedAurora = new URLSearchParams(location.search).get('aurora') as AuroraMode | null;
+  if (askedAurora) setAuroraMode(askedAurora);
+  auroraSel.value = auroraMode();
+  const setAurora = (m: AuroraMode): void => {
+    setAuroraMode(m);
+    auroraSel.value = auroraMode();
+    writeUrl();
+  };
+  auroraSel.addEventListener('change', () => setAurora(auroraSel.value as AuroraMode));
   const wBtns = new Map<Weather, HTMLButtonElement>();
   for (const w of WEATHERS) {
     const b = doc.createElement('button');
@@ -108,6 +123,8 @@ export function mountSkyControl(host: HTMLElement, outside: { set(p: Presentatio
       const q = new URLSearchParams(location.search);
       q.set('hour', String(Math.round(p.hour * 100) / 100));
       q.set('weather', p.weather);
+      if (auroraMode() === 'night') q.delete('aurora');
+      else q.set('aurora', auroraMode());
       history.replaceState(history.state, '', `${location.pathname}?${q.toString()}${location.hash}`);
     }, 250);
   };
@@ -162,6 +179,14 @@ export function mountSkyControl(host: HTMLElement, outside: { set(p: Presentatio
     else if (e.key === 'w' || e.key === 'W') {
       const i = WEATHERS.indexOf(p.weather);
       apply({ weather: WEATHERS[(i + (e.shiftKey ? WEATHERS.length - 1 : 1)) % WEATHERS.length]! });
+    } else if (e.key === 'l' || e.key === 'L') {
+      // (a key held down switches once: the lights are never cycled at the key's repeat)
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
+      const i = AURORA_MODES.indexOf(auroraMode());
+      setAurora(AURORA_MODES[(i + (e.shiftKey ? AURORA_MODES.length - 1 : 1)) % AURORA_MODES.length]!);
     } else return;
     e.preventDefault();
   };
