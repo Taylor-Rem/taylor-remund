@@ -8,6 +8,16 @@ import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, type Material }
 import { houseLinear } from '../palette/house.ts';
 
 /**
+ * A screen against the moon's light (kit/house-light.ts `shadowScreen`): only the shadow's camera sees it, which takes
+ * its depth from the box and its sides from this; it writes no colour should anything ever draw it.
+ */
+export function screenMaterial(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide });
+  m.name = 'house-moon-screen';
+  return m;
+}
+
+/**
  * A lamp's painted pool of light (kit/house-light.ts): its vertex colours times its colour, added to what is under
  * it. Its colour is the lamp's, scaled each frame by how lit the lamp is and whether a real light already does the
  * work (house/light.ts); black adds nothing. One per lamp.

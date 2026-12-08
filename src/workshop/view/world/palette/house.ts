@@ -34,6 +34,7 @@ export const housePalette = {
   'flame-core': '#fff0c8',
   'lamp-warm': '#ffcf8a', // a lamp's light in the room (tungsten, warm)
   'fire-light': '#ff9a4a', // the fire's light on the stone and the floor
+  'night-pool': '#86b8e8', // the night sky's light painted on warm boards before a window: blue toward cyan, so added to amber wood it reads cool, not violet (WD1c)
   // the stand-in outside (only when the sky's code is absent): a plain backdrop and its glass
   'standin-noon-zenith': '#5e8fc4',
   'standin-noon-horizon': '#c9dbe6',
