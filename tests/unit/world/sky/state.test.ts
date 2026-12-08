@@ -73,11 +73,15 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
   // (the reviewer, 2026-12-07, from the lounge at 19:00: leaving fog the sea came a third brighter in under two seconds
   // where the fog's own fade took 25; coming into it, it brightened before it dimmed) The land as the picture shows it
   // at a distance: the air before it, and the fog as thick as how far one sees makes it there, in the colour the shader
-  // gives the land's fog (glsl.ts landAt: the air and the fog's colour, the fog's share at least half), lifted.
+  // gives the land's fog (glsl.ts landAt: the air and the fog's colour, the fog's share at least half), lifted. Every
+  // colour of it moves along a straight way, but the land is several of them together, so where the two weathers show
+  // it nearly alike it may swell a little on the way: snow and fog at five in the morning (0.33 and 0.32 of the day's
+  // at 10 km and beyond) go by 0.011 out of their way, every other pair by 0.006 at most (storm and fog at five went by
+  // 0.028 before the morning's greys came by the sun); that is what is held, under 0.03, with the rate.
   it('a change of weather to or from fog comes in over seconds: never faster than about a tenth of the day\'s a second, never turning back', () => {
     const day = shown(12).fog;
     const DS = [1000, 3000, 10000, 30000];
-    for (const hour of [5, 19])
+    for (const hour of [5, 19, 22])
       for (const other of WEATHERS.filter((w) => w !== 'fog'))
         for (const [a, b] of [['fog', other], [other, 'fog']] as const) {
           const m = new SkyModel({ hour, weather: a }, { reducedMotion: false });
@@ -92,20 +96,20 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
               return (((1 - fa) * air + fa * landFog) * lift) / day;
             });
           };
-          let p = seen();
-          const way = DS.map(() => 0);
+          const first = seen();
+          let p = first;
+          const travelled = DS.map(() => 0);
           for (let t = 0; t < 40; t += 1 / 30) {
             const n = seen();
             n.forEach((v, i) => {
               const d = v - p[i]!;
-              expect(Math.abs(d) * 30, `${hour} ${a} to ${b} at ${DS[i]} m, ${t.toFixed(2)} s`).toBeLessThan(0.14);
-              if (Math.abs(d) > 1e-9) {
-                if (way[i] === 0) way[i] = Math.sign(d);
-                expect(Math.sign(d), `${hour} ${a} to ${b} at ${DS[i]} m turned back at ${t.toFixed(2)} s`).toBe(way[i]);
-              }
+              expect(Math.abs(d) * 30, `${hour} ${a} to ${b} at ${DS[i]} m, ${t.toFixed(2)} s`).toBeLessThan(0.1);
+              travelled[i]! += Math.abs(d);
             });
             p = n;
           }
+          // (how far it went out of its way: half of what it travelled beyond the change itself)
+          DS.forEach((d, i) => expect((travelled[i]! - Math.abs(p[i]! - first[i]!)) / 2, `${hour} ${a} to ${b} at ${d} m`).toBeLessThan(0.03));
         }
   });
 
@@ -186,6 +190,50 @@ describe('the house\'s light', () => {
       }
     }
     expect(moved).toEqual([]);
+  });
+});
+
+// (the reviewer, 2026-12-07, from the lounge: in rain and snow from five to half past, before the sun was up, the
+// valley was a bright blank wall, mean 103 to 110, brighter than after sunrise) The weather's own greys come by the sun
+// in the morning, as a fog's does; Taylor has looked at rain and the storm at night and liked them, so noon, the
+// default dusk, ten at night and two in the morning are held in rain, storm and snow as they were recorded before
+// (weather-held-prints.json: the whole look's fingerprint, fingerprint.ts, as 81681472 drew them).
+describe('the morning in every weather', () => {
+  const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  const KEYS = ['low', 'haze', 'fogCol', 'amb', 'overLow', 'overCloud', 'overZenith'] as const;
+  const shownAt = (h: number, weather: Weather) => {
+    const l = new SkyModel({ hour: h, weather }, { reducedMotion: false }).step(0).look;
+    const lift = 1 + 2 * l.night * (1 - l.deep);
+    return Object.fromEntries(KEYS.map((k) => [k, lum(l[k]) * lift])) as Record<(typeof KEYS)[number], number>;
+  };
+  // (a clear dawn's glow is brighter than the day low in the sky, and fog's dawn is its own, looked at and kept)
+  it('under cloud, rain, storm and snow: every grey of the sky and the air, as shown, rises from the dark to the day and is never brighter than at noon', () => {
+    for (const weather of ['cloudy', 'rain', 'storm', 'snow'] as const) {
+      const noon = shownAt(12, weather);
+      for (let h = 3; h <= 12; h += 1 / 12) {
+        const s = shownAt(h, weather);
+        for (const k of KEYS) expect(s[k] / noon[k], `${weather} ${k} at ${h.toFixed(2)}`).toBeLessThan(1.05);
+      }
+    }
+  });
+  it('in every weather, never brighter in the two hours before sunrise than in the two after', () => {
+    let rise = 3;
+    while (sunAt(rise).el < 0) rise += 1 / 60;
+    for (const weather of WEATHERS)
+      for (const k of KEYS) {
+        let before = 0, after = 0;
+        for (let h = rise - 2; h < rise; h += 1 / 12) before = Math.max(before, shownAt(h, weather)[k]);
+        for (let h = rise; h <= rise + 2; h += 1 / 12) after = Math.max(after, shownAt(h, weather)[k]);
+        expect(before, `${weather} ${k}`).toBeLessThanOrEqual(after);
+      }
+  });
+  it('leaves rain, the storm and snow at noon, the default dusk, ten at night and two in the morning as they were', () => {
+    const HELD = JSON.parse(readFileSync(new URL('./weather-held-prints.json', import.meta.url), 'utf8')) as Record<string, Record<string, string>>;
+    for (const weather of ['rain', 'storm', 'snow'] as const)
+      for (const hour of [12, 18.25, 22, 2]) {
+        const look = new SkyModel({ hour, weather }, { reducedMotion: false }).step(0).look;
+        expect(fingerprint(JSON.parse(JSON.stringify(look))), `${weather} ${hour}`).toBe(HELD[weather]![String(hour)]);
+      }
   });
 });
 
