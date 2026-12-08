@@ -854,10 +854,14 @@ vec3 fallVeil(vec3 lc, vec3 u, float d, float lit) {
 }
 
 // the sun's warmth in a fog, low over the horizon toward it, round sunrise and sunset
+// (in the morning, the sun in the east, it comes only as the sun comes up, before which the fog is dim, and is given as
+// it is to be seen, so the lift for a lit room (NIGHT_LIFT, defined below) is taken out of it; in the evening it is as
+// it was)
 vec3 fogSun(vec3 m) {
   if (uWeather.w < 0.01) return vec3(0.0);
   float da = angDiff(azOf(m), uBodies.x);
-  return uGlow * uWeather.w * 0.4 * exp(-da * da / (2.0 * 45.0 * 45.0)) * smoothstep(-9.0, -1.0, uBodies.y) * (1.0 - smoothstep(6.0, 22.0, uBodies.y)) * (1.0 - smoothstep(-2.0, 25.0, elOf(m)) * 0.6);
+  float rising = mix(smoothstep(-9.0, -1.0, uBodies.y), smoothstep(-3.0, 2.0, uBodies.y) / (1.0 + 2.0 * uNight * (1.0 - uDeep)), step(uBodies.x, 180.0));
+  return uGlow * uWeather.w * 0.4 * exp(-da * da / (2.0 * 45.0 * 45.0)) * rising * (1.0 - smoothstep(6.0, 22.0, uBodies.y)) * (1.0 - smoothstep(-2.0, 25.0, elOf(m)) * 0.6);
 }
 
 // ---- the land in a direction from the camera (map space), from one panorama: found by its depth (so it shifts with

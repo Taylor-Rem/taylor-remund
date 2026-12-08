@@ -348,16 +348,27 @@ export class SkyModel {
   }
 }
 
+/** How far a fog lies in the valley at an hour (0..1, times how much fog there is): a morning's, settling from first
+ *  light (after half past three) until it lies whole by a quarter past four, well before sunrise, then lifting in the
+ *  middle of the morning into the day's fog again. */
+export const fogLieAt = (hour: number): number => {
+  const h = ((hour % 24) + 24) % 24;
+  return smooth(3.5, 4.25, h) * (1 - smooth(8.5, 10.5, h));
+};
+
+/** A morning fog's own colour, before the picture's lift for a lit room (glsl.ts NIGHT_LIFT, `lift` here): at first
+ *  light the night's, dim and blue-grey, and the day's only as the sun comes up, so that lifted it is never brighter
+ *  before sunrise than after (lifted as it was, a fog already given the day's colour while the room still has its
+ *  lamps on was a bright blank wall from half past four to half past five). */
+export function morningFog(fogNight: Rgb, fogDay: Rgb, sunEl: number, lift: number): { col: Rgb; risen: number } {
+  const s = smooth(-12, 14, sunEl);
+  const risen = s * s;
+  return { col: mixRgb(fogNight, [fogDay[0] / lift, fogDay[1] / lift, fogDay[2] / lift], risen), risen };
+}
+
 /** How much of the heavens shows (the look's `heavK`): the brightest stars whenever the stars are out at all; the
  *  middling, the faint and the band with its dust of stars thinned by the moon while it is up (the more the fainter),
  *  whole once it is down (it sets before the deep), and fuller again as the deep comes in. */
-/** How far a fog lies in the valley at an hour (0..1, times how much fog there is): a morning's, from before dawn until
- *  the middle of the morning, when it lifts and is the day's fog again. */
-export const fogLieAt = (hour: number): number => {
-  const h = ((hour % 24) + 24) % 24;
-  return smooth(4.5, 6, h) * (1 - smooth(8.5, 10.5, h));
-};
-
 export function heavensShown(stars: number, deep: number, moonK: number): [number, number, number, number] {
   return [stars, stars * (0.8 + 0.2 * deep) * (1 - 0.3 * moonK), stars * (0.5 + 0.5 * deep) * (1 - 0.6 * moonK), stars * (0.55 + 0.45 * deep) * (1 - 0.75 * moonK)];
 }
@@ -441,7 +452,12 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const mSky = skyline(moon.az);
   const moonShowing = smooth(mSky - 0.6, mSky + 0.6, moon.el);
 
-  const fogBase = mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day);
+  // (in a morning's fog, its own colour comes with the sun, not with the hour's darkness: see morningFog; from noon
+  // through the evening and the night it is as it was)
+  const lift = 1 + 2 * darkOfSun(sun.el) * (1 - deep);
+  const dawn = morningFog(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), sun.el, lift);
+  const morningK = (((hour % 24) + 24) % 24 < 12 ? 1 : 0) * w.fog;
+  const fogBase = mixRgb(mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day), dawn.col, morningK);
   const overStorm = w.storm;
   const overZenith = mixRgb(mixRgb(linHex(WEATHER.overcastNight.zenith), linHex(WEATHER.overcastDay.zenith), day), mixRgb(linHex(WEATHER.stormNight.zenith), linHex(WEATHER.stormDay.zenith), day), overStorm);
   const overLow = mixRgb(mixRgb(linHex(WEATHER.overcastNight.low), linHex(WEATHER.overcastDay.low), day), mixRgb(linHex(WEATHER.stormNight.low), linHex(WEATHER.stormDay.low), day), overStorm);
@@ -469,7 +485,9 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     mid: mixRgb(mixRgb(cols.mid, overLow, overcast), snowSky, w.snow * overcast * 0.6),
     high: mixRgb(mixRgb(cols.high, overZenith, overcast), snowSky, w.snow * overcast * 0.5),
     zenith: mixRgb(mixRgb(cols.zenith, overZenith, overcast), snowSky, w.snow * overcast * 0.4),
-    haze: mixRgb(cols.haze, mixRgb(overLow, fogCol, 0.5), Math.max(overcast * 0.7, w.fog)),
+    // (in a morning's fog before the sun is well up the air is the fog's own, not the brighter grey of a cloud lit as
+    // by day: from first light, until the sun has risen)
+    haze: mixRgb(cols.haze, mixRgb(mixRgb(overLow, fogCol, 0.5), fogCol, morningK * smooth(-12, -8, sun.el) * (1 - smooth(10, 16, sun.el))), Math.max(overcast * 0.7, w.fog)),
     amb: mixRgb(cols.amb, mixRgb(overLow, cols.amb, 0.5), overcast * 0.6),
     hour,
     sunAz: sun.az,

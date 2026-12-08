@@ -38,6 +38,43 @@ describe('a morning fog lies in the valley', () => {
     expect(look(6, 'clear').fogLie).toBe(0);
     expect(look(12, 'fog').fogLie).toBe(0);
   });
+
+  // (the coordinator, 2026-12-07, from the lounge in real Chrome: from half past four to half past five a fog was a
+  // blank bright wall, the lift for a lit room laid on a fog already given the day's colour)
+  it('lies from first light, dim at first, the sun bringing its brightness: never brighter before sunrise than after', () => {
+    expect(fogLieAt(3.5)).toBe(0);
+    expect(fogLieAt(4.25)).toBeCloseTo(1, 6);
+    const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+    const shown = (hour: number) => {
+      const l = new SkyModel({ hour, weather: 'fog' }, { reducedMotion: false }).step(0).look;
+      // (as the picture shows it: the outside is lifted for a lit room by night, glsl.ts NIGHT_LIFT)
+      const lift = 1 + 2 * l.night * (1 - l.deep);
+      return { fog: lum(l.fogCol) * lift, haze: lum(l.haze) * lift };
+    };
+    const day = shown(7);
+    let p = shown(3.5);
+    let beforeSunrise = 0;
+    for (let h = 3.5; h <= 7; h += 1 / 12) {
+      const s = shown(h);
+      expect(s.fog).toBeGreaterThanOrEqual(p.fog - 1e-12);
+      if (sunAt(h).el < 0) beforeSunrise = Math.max(beforeSunrise, s.fog, s.haze);
+      p = s;
+    }
+    // dim at first light, a little lighter than the night's fog; at sunrise still well under the day's
+    expect(shown(4.25).fog).toBeLessThan(shown(3.5).fog * 1.3);
+    expect(beforeSunrise).toBeLessThan(day.fog * 0.3);
+    expect(beforeSunrise).toBeLessThan(day.haze * 0.3);
+  });
+
+  it('noon, the evening and the night in fog as they were (recorded before the morning was changed)', () => {
+    const REST = JSON.parse(readFileSync(new URL('./fog-at-rest.json', import.meta.url), 'utf8')) as Record<string, { fogCol: number[]; haze: number[]; fogLie: number }>;
+    for (const [hour, v] of Object.entries(REST)) {
+      const l = new SkyModel({ hour: Number(hour), weather: 'fog' }, { reducedMotion: false }).step(0).look;
+      v.fogCol.forEach((x, i) => expect(l.fogCol[i]).toBeCloseTo(x, 12));
+      v.haze.forEach((x, i) => expect(l.haze[i]).toBeCloseTo(x, 12));
+      expect(l.fogLie).toBeCloseTo(v.fogLie, 12);
+    }
+  });
 });
 
 describe('the sun by hour', () => {
