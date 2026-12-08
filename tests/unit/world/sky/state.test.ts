@@ -20,7 +20,7 @@ const run = (m: SkyModel, seconds: number, dt = 1 / 60): SkyState => {
   return s;
 };
 
-describe('a morning fog lies in the valley', () => {
+describe('fog by the hour: a morning\'s lying in the valley, and its light coming and going with the sun', () => {
   it('from before dawn to the middle of the morning, and not by day or by night', () => {
     expect(fogLieAt(6)).toBeCloseTo(1, 6);
     expect(fogLieAt(8)).toBeCloseTo(1, 6);
@@ -39,18 +39,19 @@ describe('a morning fog lies in the valley', () => {
     expect(look(12, 'fog').fogLie).toBe(0);
   });
 
+  const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+  const shown = (hour: number) => {
+    const l = new SkyModel({ hour, weather: 'fog' }, { reducedMotion: false }).step(0).look;
+    // (as the picture shows it: the outside is lifted for a lit room by night, glsl.ts NIGHT_LIFT)
+    const lift = 1 + 2 * l.night * (1 - l.deep);
+    return { fog: lum(l.fogCol) * lift, haze: lum(l.haze) * lift };
+  };
+
   // (the coordinator, 2026-12-07, from the lounge in real Chrome: from half past four to half past five a fog was a
   // blank bright wall, the lift for a lit room laid on a fog already given the day's colour)
   it('lies from first light, dim at first, the sun bringing its brightness: never brighter before sunrise than after', () => {
     expect(fogLieAt(3.5)).toBe(0);
     expect(fogLieAt(4.25)).toBeCloseTo(1, 6);
-    const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
-    const shown = (hour: number) => {
-      const l = new SkyModel({ hour, weather: 'fog' }, { reducedMotion: false }).step(0).look;
-      // (as the picture shows it: the outside is lifted for a lit room by night, glsl.ts NIGHT_LIFT)
-      const lift = 1 + 2 * l.night * (1 - l.deep);
-      return { fog: lum(l.fogCol) * lift, haze: lum(l.haze) * lift };
-    };
     const day = shown(7);
     let p = shown(3.5);
     let beforeSunrise = 0;
@@ -66,13 +67,58 @@ describe('a morning fog lies in the valley', () => {
     expect(beforeSunrise).toBeLessThan(day.haze * 0.3);
   });
 
-  it('noon, the evening and the night in fog as they were (recorded before the morning was changed)', () => {
+  // (the same, the coordinator found, in the evening: from half past six to half past seven a bright even cream)
+  it('in the evening dims and cools with the sun, falling from an hour before sunset to the night\'s fog without a jump', () => {
+    let sunset = 18;
+    while (sunAt(sunset).el > 0) sunset += 1 / 600;
+    const before = shown(sunset - 1 / 60);
+    let p = shown(sunset - 1);
+    for (let h = sunset - 1; h <= 21.5; h += 1 / 12) {
+      const s = shown(h);
+      expect(s.fog).toBeLessThanOrEqual(p.fog + 1e-12);
+      expect(s.haze).toBeLessThanOrEqual(p.haze + 1e-12);
+      // no jump: five minutes never moves it by more than a twelfth of the day's (about twice its fall through the dusk)
+      expect(p.fog - s.fog).toBeLessThan(shown(12).fog / 12);
+      expect(p.haze - s.haze).toBeLessThan(shown(12).haze / 12);
+      if (h > sunset) {
+        expect(s.fog).toBeLessThanOrEqual(before.fog);
+        expect(s.haze).toBeLessThanOrEqual(before.haze);
+      }
+      p = s;
+    }
+    // at sunset already well under the day's, and by nine the night's dark fog, as it is the rest of the night
+    expect(before.fog).toBeLessThan(shown(12).fog * 0.4);
+    expect(shown(21).fog).toBeCloseTo(shown(23).fog, 9);
+    expect(shown(21).haze).toBeCloseTo(shown(23).haze, 9);
+  });
+
+  // Recorded: noon, the night and the afternoon before the morning was changed; the morning (half past three to a
+  // quarter to twelve) as 2b7abd2a left it; and of the evening, 18:15, 19:00 and 20:00 as the evening's change moved them.
+  it('noon, the night and the morning in fog as recorded, and the evening as the evening\'s change left it', () => {
     const REST = JSON.parse(readFileSync(new URL('./fog-at-rest.json', import.meta.url), 'utf8')) as Record<string, { fogCol: number[]; haze: number[]; fogLie: number }>;
+    expect(Object.keys(REST).length).toBe(44);
     for (const [hour, v] of Object.entries(REST)) {
       const l = new SkyModel({ hour: Number(hour), weather: 'fog' }, { reducedMotion: false }).step(0).look;
       v.fogCol.forEach((x, i) => expect(l.fogCol[i]).toBeCloseTo(x, 12));
       v.haze.forEach((x, i) => expect(l.haze[i]).toBeCloseTo(x, 12));
       expect(l.fogLie).toBeCloseTo(v.fogLie, 12);
+    }
+  });
+
+  // The fog's colour is the look's alone: the house's light through the evening in fog is as recorded at 2b7abd2a,
+  // before the evening's change, every quarter hour from five to half past nine.
+  it('the house\'s light through the evening in fog is as it was', () => {
+    const EVE = JSON.parse(readFileSync(new URL('./fog-evening-state.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    expect(Object.keys(EVE).length).toBe(19);
+    const same = (a: unknown, b: unknown, path: string): void => {
+      if (typeof b === 'number') expect(Math.abs((a as number) - b), path).toBeLessThan(1e-9);
+      else if (b && typeof b === 'object') {
+        expect(Object.keys(a as object).sort(), path).toEqual(Object.keys(b).sort());
+        for (const k of Object.keys(b)) same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
+      } else expect(a ?? null, path).toEqual(b);
+    };
+    for (const [hour, rec] of Object.entries(EVE)) {
+      same(JSON.parse(JSON.stringify(new SkyModel({ hour: Number(hour), weather: 'fog' }, { reducedMotion: false }).step(0).state)), rec, hour);
     }
   });
 });
