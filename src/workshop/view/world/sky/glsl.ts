@@ -293,7 +293,7 @@ float pfbm(vec2 p, float P) {
 // brightest clouds) and blue-white along its arms; the bulge round the core; its star clouds long along it; and its
 // dust running along it: the great rift splitting it from the core out along one side, and two fine lanes beside its
 // line, each coming and going in long stretches. "stars" says how thick its stars lie (the star layers draw them).
-vec3 galaxy(float l, float b, out float stars) {
+vec3 galaxy(float l, float b, out float stars, float grainK) {
   float L = l / 360.0 + 0.5;
   float al = abs(l);
   float core = exp(-al / 35.0);
@@ -319,8 +319,11 @@ vec3 galaxy(float l, float b, out float stars) {
   float dust = clamp(0.88 * rift + 0.6 * lane1 + 0.5 * lane2, 0.0, 0.92);
   lit *= 1.0 - dust;
   // the grain: light made of stars too many to tell apart (mottled at a quarter and an eighth of a degree)
-  float gr = pnoise(vec2(L * 1440.0, b * 4.0), 1440.0) * 0.6 + pnoise(vec2(L * 2880.0, b * 8.0 + 3.0), 2880.0) * 0.4;
-  lit *= 0.45 + 1.1 * gr * gr;
+  // (not in the water, where the ripples break it up)
+  if (grainK > 0.0) {
+    float gr = pnoise(vec2(L * 1440.0, b * 4.0), 1440.0) * 0.6 + pnoise(vec2(L * 2880.0, b * 8.0 + 3.0), 2880.0) * 0.4;
+    lit *= mix(0.78, 0.45 + 1.1 * gr * gr, grainK);
+  } else lit *= 0.78;
   stars = (disk * (0.4 + 0.6 * cl) + bulge) * (1.0 - dust);
   vec3 warm = mix(uBandCore, uBandRose, smoothstep(0.55, 0.8, clouds) * 0.6);
   return mix(uBandArm, warm, clamp(1.3 * bulge + 0.8 * core, 0.0, 1.0)) * lit;
@@ -346,31 +349,44 @@ vec3 fromFace(vec2 uv, float face) {
 // one star at most to a cell, each a point a pixel or two across whatever the lens; a few bright ones with a little
 // colour, warm or cold, many middling, then the faint and the dust of the faintest, thickest in the band, that come out
 // only as the night deepens; the brighter ones twinkle slowly (more low down), never under reduced motion
+// (a star is looked for in the cells round the one looked through as well, so its glow is never cut at its cell's edge,
+// however wide the lens: the brightest in the 3x3 round it, the middling in the 2x2 nearest; and those two layers have
+// no stars in a face's outer cells, where a glow would be cut at the face's edge)
+vec3 starIn(vec3 g, vec2 cell, float face, int k, float N, float el, float pix, float inBand, float K) {
+  if (k < 2 && (abs(cell.x + 0.5) > N - 1.0 || abs(cell.y + 0.5) > N - 1.0)) return vec3(0.0);
+  vec2 cc = (cell + 0.5) / N;
+  float J = pow(1.0 + dot(cc, cc), -1.5) / 0.5236;
+  float pr = (k == 0 ? 0.016 : (k == 1 ? 0.03 : (k == 2 ? 0.03 : 0.006))) * J * (1.0 + (k == 0 ? 0.0 : (k == 1 ? 0.6 : (k == 2 ? 2.0 : 8.0))) * inBand);
+  vec3 key = vec3(cell, face * 7.0 + float(k) * 101.0);
+  float h = hash13(key);
+  if (h >= pr) return vec3(0.0);
+  vec2 at = (cell + 0.5 + (vec2(hash13(key + 1.7), hash13(key + 3.1)) - 0.5) * 0.6) / N;
+  float d = length(g - fromFace(at, face));
+  float b = hash13(key + 7.3);
+  float bright = k == 0 ? 0.8 + 3.0 * b * b * b : (k == 1 ? 0.22 + 0.35 * b * b : (k == 2 ? 0.07 + 0.08 * b : 0.035 + 0.04 * b));
+  float rad = pix * (k == 0 ? 1.0 + 0.9 * b : (k == 1 ? 0.85 : 0.72));
+  float tw = 1.0;
+  if (k < 2 && uReduced < 0.5) tw = 1.0 + (0.1 + 0.22 * (1.0 - smoothstep(8.0, 45.0, el))) * sin(uTime * (0.9 + 2.2 * h / pr) + b * 40.0);
+  vec3 tint = mix(uStarCol, mix(uStarCold, uStarWarm, hash13(key + 11.1)), k == 0 ? 0.6 : (k == 1 ? 0.35 : 0.12));
+  float pt = exp(-d * d / (rad * rad)) + (k == 0 ? 0.1 * exp(-d * d / (6.0 * rad * rad)) : 0.0);
+  return tint * pt * bright * tw * K;
+}
 vec3 starsAt(vec3 g, float el, float pix, float inBand) {
   vec3 fc = cubeFace(g);
-  float J = pow(1.0 + dot(fc.xy, fc.xy), -1.5) / 0.5236;
   vec3 acc = vec3(0.0);
   for (int k = 0; k < 4; k++) {
     float K = k == 0 ? uHeavK.x : (k == 1 ? uHeavK.y : (k == 2 ? uHeavK.z : uHeavK.w));
     if (K < 0.004) continue;
-    float fk = float(k);
     float N = k == 0 ? 18.0 : (k == 1 ? 50.0 : (k == 2 ? 120.0 : 260.0));
-    float pr = (k == 0 ? 0.016 : (k == 1 ? 0.03 : (k == 2 ? 0.03 : 0.006))) * J * (1.0 + (k == 0 ? 0.0 : (k == 1 ? 0.6 : (k == 2 ? 2.0 : 8.0))) * inBand);
-    vec2 cell = floor(fc.xy * N);
-    vec3 key = vec3(cell, fc.z * 7.0 + fk * 101.0);
-    float h = hash13(key);
-    if (h >= pr) continue;
-    vec2 at = (cell + 0.5 + (vec2(hash13(key + 1.7), hash13(key + 3.1)) - 0.5) * 0.6) / N;
-    float d = length(g - fromFace(at, fc.z));
-    float b = hash13(key + 7.3);
-    float bright = k == 0 ? 0.8 + 3.0 * b * b * b : (k == 1 ? 0.22 + 0.35 * b * b : (k == 2 ? 0.07 + 0.08 * b : 0.035 + 0.04 * b));
-    float rad = pix * (k == 0 ? 1.0 + 0.9 * b : (k == 1 ? 0.85 : 0.72));
-    float tw = 1.0;
-    if (k < 2 && uReduced < 0.5) tw = 1.0 + (0.1 + 0.22 * (1.0 - smoothstep(8.0, 45.0, el))) * sin(uTime * (0.9 + 2.2 * h / pr) + b * 40.0);
-    vec3 tint = mix(uStarCol, mix(uStarCold, uStarWarm, hash13(key + 11.1)), k == 0 ? 0.6 : (k == 1 ? 0.35 : 0.12));
-    // (a bright one's soft glow falls away well inside its cell)
-    float pt = exp(-d * d / (rad * rad)) + (k == 0 ? 0.1 * exp(-d * d / (6.0 * rad * rad)) : 0.0);
-    acc += tint * pt * bright * tw * K;
+    if (k == 0) {
+      vec2 c0 = floor(fc.xy * N);
+      for (int i = -1; i <= 1; i++)
+        for (int j = -1; j <= 1; j++) acc += starIn(g, c0 + vec2(float(i), float(j)), fc.z, k, N, el, pix, inBand, K);
+    } else if (k == 1) {
+      vec2 c0 = floor(fc.xy * N - 0.5);
+      for (int i = 0; i <= 1; i++)
+        for (int j = 0; j <= 1; j++) acc += starIn(g, c0 + vec2(float(i), float(j)), fc.z, k, N, el, pix, inBand, K);
+    } else acc += starIn(g, floor(fc.xy * N), fc.z, k, N, el, pix, inBand, K);
   }
   return acc;
 }
@@ -404,7 +420,7 @@ float aurSlope(float x, float s, float t, float ph) {
   float nearK = 1.0 - smoothstep(250.0, 700.0, s);
   return 40.0 / 120.0 * cos(x / 120.0 + ph + t * 0.03) + nearK * (14.0 / 30.0 * cos(x / 30.0 - t * 0.08 + 2.0 * ph) + 4.0 / 11.0 * cos(x / 11.0 + t * 0.21 + 3.0 * ph));
 }
-vec3 aurLight(float s, vec2 dir, float tanE, float t, float ph) {
+vec3 aurLight(float s, vec2 dir, float tanE, float t, float ph, float pix) {
   float x = s * dir.x;
   float h = s * tanE + s * s / 12742.0;
   float up = h - (98.0 + 14.0 * (vnoise(vec2(x / 70.0 - t * 0.05, ph)) - 0.5));
@@ -412,23 +428,27 @@ vec3 aurLight(float s, vec2 dir, float tanE, float t, float ph) {
   // lines: there the rays soften into an even glow, as a corona's do, and the edges soften with them)
   float steep = smoothstep(0.4, 1.8, tanE);
   if (up < -6.0 - 14.0 * steep) return vec3(0.0);
-  // its rays: bright and dark streaks along it, drifting, each its own height
-  // (each ray the wider the nearer it stands overhead: they close on the zenith softly)
-  float r1 = vnoise(vec2(x / (2.3 + 7.0 * steep) + t * 0.45, ph + 3.0));
-  float r2 = mix(vnoise(vec2(x / 0.8 - t * 0.7, ph + 5.0)), 0.5, smoothstep(0.3, 1.2, tanE));
-  // (streaks finer than a pixel far off are not drawn: the curtain is evenly lit there)
-  float ray = mix(0.45, 0.2 + 0.8 * r1 * r1 * mix(0.8, 0.55 + 0.45 * r2, 1.0 - smoothstep(150.0, 400.0, s)), 1.0 - smoothstep(400.0, 1100.0, s));
-  ray = mix(ray, 0.5, steep * 0.6);
-  float tall = 35.0 + 110.0 * vnoise(vec2(x / 6.0 + t * 0.12, ph + 9.0));
-  tall = mix(tall, 90.0, steep);
-  // brighter in stretches that travel along it
-  float wave = 0.35 + 0.65 * smoothstep(0.25, 0.8, vnoise(vec2(x / 55.0 - t * 0.18, ph + 11.0)));
   // edge-on it is brightest: the folds that turn toward the eye
   vec2 tng = normalize(vec2(1.0, aurSlope(x, s, t, ph)));
   // (where a fold turns away out of sight its two crossings meet and go: they fade out just before they meet, so its
   // edge-on line keeps its brightness and has no edge that jumps from pixel to pixel as the folds drift; overhead they
   // fade out sooner)
   float sinT = abs(tng.x * dir.y - tng.y * dir.x);
+  // (how much of the curtain, km along it, one pixel covers here: the more nearly edge-on, the more)
+  float foot = s * sqrt(1.0 + tanE * tanE) * pix / max(sinT, 0.15);
+  // its rays: bright and dark streaks along it, drifting, each its own height
+  // (each ray the wider the nearer it stands overhead: they close on the zenith softly)
+  // (streaks finer than a pixel covers are not drawn, however near: the curtain is evenly lit there, never a moire)
+  float w1 = 2.3 + 7.0 * steep;
+  float r1 = mix(vnoise(vec2(x / w1 + t * 0.45, ph + 3.0)), 0.5, smoothstep(0.25 * w1, 0.6 * w1, foot));
+  float r2 = mix(vnoise(vec2(x / 0.8 - t * 0.7, ph + 5.0)), 0.5, max(smoothstep(0.3, 1.2, tanE), smoothstep(0.2, 0.5, foot)));
+  // (and far off the curtain is evenly lit)
+  float ray = mix(0.45, 0.2 + 0.8 * r1 * r1 * mix(0.8, 0.55 + 0.45 * r2, 1.0 - smoothstep(150.0, 400.0, s)), 1.0 - smoothstep(400.0, 1100.0, s));
+  ray = mix(ray, 0.5, steep * 0.6);
+  float tall = 35.0 + 110.0 * mix(vnoise(vec2(x / 6.0 + t * 0.12, ph + 9.0)), 0.5, smoothstep(1.5, 4.0, foot));
+  tall = mix(tall, 90.0, steep);
+  // brighter in stretches that travel along it
+  float wave = 0.35 + 0.65 * smoothstep(0.25, 0.8, vnoise(vec2(x / 55.0 - t * 0.18, ph + 11.0)));
   float path = mix(smoothstep(0.0, 0.1, sinT) / max(sinT, 0.22), 1.3 * smoothstep(0.0, 0.5, sinT), steep);
   float g = smoothstep(-6.0 - 14.0 * steep, 2.0, up) * exp(-max(up, 0.0) / tall);
   float v = smoothstep(tall * 0.6, tall * 1.1, up) * exp(-max(up - tall, 0.0) / 50.0);
@@ -436,7 +456,7 @@ vec3 aurLight(float s, vec2 dir, float tanE, float t, float ph) {
   // (all of it gone before the top of the stretch followed, so no curtain ends in a line)
   return (uAurGreen * g + uAurViolet * v * 0.45 + uAurRed * r * 0.3) * ray * wave * path * (1.0 - smoothstep(170.0, 225.0, up));
 }
-vec3 aurCurtain(vec2 dir, float tanE, float Y, float ph, float t) {
+vec3 aurCurtain(vec2 dir, float tanE, float Y, float ph, float t, float pix) {
   // the stretch of the ray between 92 and 330 km up (s the distance along the ground, km)
   float s0 = 6371.0 * (sqrt(tanE * tanE + 184.0 / 6371.0) - tanE);
   float s1 = 6371.0 * (sqrt(tanE * tanE + 660.0 / 6371.0) - tanE);
@@ -456,7 +476,7 @@ vec3 aurCurtain(vec2 dir, float tanE, float Y, float ph, float t) {
   for (int i = 1; i <= 9; i++) {
     float s = sa + ds * float(i);
     float gS = s * dir.y - Y - aurFold(s * dir.x, s, t, ph);
-    if (gP * gS <= 0.0 && gP != gS) acc += aurLight(sP + (s - sP) * gP / (gP - gS), dir, tanE, t, ph);
+    if (gP * gS <= 0.0 && gP != gS) acc += aurLight(sP + (s - sP) * gP / (gP - gS), dir, tanE, t, ph, pix);
     sP = s;
     gP = gS;
   }
@@ -471,25 +491,27 @@ const vec2 AUR_NORTH = vec2(0.2924, 0.9563);
 // low over the far range from the north round into the east, highest toward the east-north-east)
 const vec2 ARC_ALONG = vec2(0.3420, -0.9397);
 const vec2 ARC_OUT = vec2(0.9397, 0.3420);
-vec3 aurora(vec3 m) {
+// (pix: a pixel's size in radians)
+vec3 aurora(vec3 m, float pix) {
   if (uAur.x < 0.004 || m.z < -0.02) return vec3(0.0);
   float c = max(length(m.xy), 1e-4);
   vec2 dir = vec2(dot(m.xy, AUR_ALONG), dot(m.xy, AUR_NORTH)) / c;
   float tanE = max(m.z, 0.0) / c;
   float t = uAur.y;
-  vec3 a = aurCurtain(dir, tanE, uAur.z, 0.0, t) + 0.6 * aurCurtain(dir, tanE, uAur.z + 120.0, 2.1, t * 0.8 + 40.0);
+  vec3 a = aurCurtain(dir, tanE, uAur.z, 0.0, t, pix) + 0.6 * aurCurtain(dir, tanE, uAur.z + 120.0, 2.1, t * 0.8 + 40.0, pix);
   // (seen face-on from the house, it has none of the near curtains' edge-on brightness: it is given its own)
-  if (uAur.w > 0.004) a += uAur.w * 2.4 * aurCurtain(vec2(dot(m.xy, ARC_ALONG), dot(m.xy, ARC_OUT)) / c, tanE, 400.0, 4.2, t * 0.9 + 80.0);
+  if (uAur.w > 0.004) a += uAur.w * 2.4 * aurCurtain(vec2(dot(m.xy, ARC_ALONG), dot(m.xy, ARC_OUT)) / c, tanE, 400.0, 4.2, t * 0.9 + 80.0, pix);
   return a * uAur.x * 0.08 * smoothstep(-1.0, 6.0, elOf(m));
 }
 
-// the heavens over the land, as the lake holds them: the band and the northern lights, no stars (broken by its ripples)
+// the heavens over the land, as the lake holds them: the band and the northern lights, no stars (broken by its ripples,
+// which also blur away the lights' finest rays)
 vec3 heavensSoft(vec3 m) {
-  vec3 c = aurora(m);
+  vec3 c = aurora(m, 0.004);
   if (uHeavK.w > 0.003) {
     vec3 g = uHeav * m;
     float st;
-    c += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, st) * uHeavK.w * 0.065;
+    c += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, st, 0.0) * uHeavK.w * 0.065;
   }
   return c * HEAV_LIFT;
 }
@@ -556,12 +578,12 @@ vec3 bodies(vec3 col, vec3 m) {
     vec3 g = uHeav * m;
     vec3 heav = vec3(0.0);
     float inBand = 0.0;
-    if (uHeavK.w > 0.003 && abs(g.z) < 0.8) heav += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, inBand) * uHeavK.w * 0.065;
+    if (uHeavK.w > 0.003 && abs(g.z) < 0.8) heav += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, inBand, 1.0) * uHeavK.w * 0.065;
     heav += starsAt(g, el, pix, inBand);
     heav += meteorAt(m, pix);
     col += heav * fade * HEAV_LIFT;
   }
-  col += aurora(m) * HEAV_LIFT;
+  col += aurora(m, pix) * HEAV_LIFT;
   return col;
 }
 
@@ -636,10 +658,13 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   // water: the sky turned over and darker, and the sun's and the moon's paths on it
   vec3 heavR = vec3(0.0);
   vec3 mirror = vec3(0.0);
+  float wEdge = 0.0;
   if (water > 0.01) {
     float rough = 0.012 + 0.05 * uWeather2.x + 0.04 * uWeather.y;
     vec3 r = vec3(m.xy, -m.z);
-    r.z += (vnoise(uv * vec2(1600.0, 900.0) + vec2(0.0, uTime * 0.25 * (1.0 - uReduced))) - 0.5) * rough;
+    // (ripples are long and level: the cells of the noise that tilts the water are drawn out across the view, so
+    // whatever the water holds breaks into level strokes, never into squares)
+    r.z += (vnoise(uv * vec2(260.0, 1700.0) + vec2(0.0, uTime * 0.25 * (1.0 - uReduced))) - 0.5) * rough;
     r = normalize(r);
     vec3 refl = skyBase(r);
     vec4 rc = clouds(r);
@@ -664,18 +689,32 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     // level strokes, and the brightest stars as short glints. (The water's ray meets the land as the house sees it:
     // from the water the range stands a little higher.)
     // (before the deep, a faint broken reflection of the heavens only; the deep brings the rest in with it)
-    float hit = uDeep > 0.01 ? texture2D(uL2, panoUV(r, uPano)).b : 0.0;
+    // (the land's edge in the water is found softly, a little shaken by the ripples, never in the panorama's squares)
+    float hit = 0.0;
+    if (uDeep > 0.01) {
+      vec2 tl = 1.5 / vec2(textureSize(uL2, 0));
+      vec2 hu = panoUV(r, uPano) + (vec2(vnoise(uv * vec2(260.0, 1700.0) + 3.3), vnoise(uv * vec2(260.0, 1700.0) + 5.1)) - 0.5) * tl * 2.0;
+      hit = 0.25 * (texture2D(uL2, hu + vec2(tl.x, 0.0)).b + texture2D(uL2, hu - vec2(tl.x, 0.0)).b + texture2D(uL2, hu + vec2(0.0, tl.y)).b + texture2D(uL2, hu - vec2(0.0, tl.y)).b);
+      hit = smoothstep(0.05, 0.95, hit);
+    }
+    // (and the water's own edge, where the deep's mirror ends at the shore, softened and made irregular the same way)
+    vec2 tw = 1.2 / vec2(textureSize(L0, 0));
+    vec2 jw = uv + (vec2(vnoise(uv * vec2(300.0, 1800.0) + 2.7), vnoise(uv * vec2(300.0, 1800.0) + 9.4)) - 0.5) * tw * 2.0;
+    float wB = 0.25 * (texture2D(L0, jw + vec2(tw.x, 0.0)).a + texture2D(L0, jw - vec2(tw.x, 0.0)).a + texture2D(L0, jw + vec2(0.0, tw.y)).a + texture2D(L0, jw - vec2(0.0, tw.y)).a);
+    wEdge = smoothstep(0.1, 0.9, wB);
     float shown = (0.4 + 0.45 * graze) * (1.0 - 0.9 * hit);
     mirror = refl * shown;
     float strokes = smoothstep(0.3, 0.7, vnoise(uv * vec2(140.0, 700.0) + vec2(0.0, uTime * 0.15 * (1.0 - uReduced))));
-    heavR = heavensSoft(r) * water * mix((0.06 + 0.12 * graze) * (0.35 + 0.65 * strokes), shown * 2.0 * (0.7 + 0.3 * strokes), uDeep);
-    if (uDeep > 0.01) heavR += starGlints(r) * smoothstep(-1.0, 10.0, elOf(r)) * water * shown * 2.0 * uDeep * HEAV_LIFT;
+    // (where the cloud covers them in the sky it covers them in the water)
+    float skyOpen = 1.0 - rc.a;
+    heavR = heavensSoft(r) * skyOpen * wEdge * mix((0.06 + 0.12 * graze) * (0.35 + 0.65 * strokes), shown * 2.0 * (0.7 + 0.3 * strokes), uDeep);
+    if (uDeep > 0.01 && skyOpen > 0.004) heavR += starGlints(r) * skyOpen * smoothstep(-1.0, 10.0, elOf(r)) * wEdge * shown * 2.0 * uDeep * HEAV_LIFT;
   }
   // the deep of the night: the land nearly black, the far range's faces toward the moon keeping a faint cool rim
   // (a strike brings the valley back for its beat, as fully as at eleven: the reveal follows the flash's own rise)
   float deepK = mix(1.0 - 0.94 * uDeep, FLASH_LIFT, REVEAL);
   col *= deepK;
-  col = mix(col, mirror, water * uDeep * (1.0 - REVEAL));
+  col = mix(col, mirror, wEdge * uDeep * (1.0 - REVEAL));
   col += uDeep * alb * uMoonCol * 0.035 * uMoonK * smoothstep(0.3, 0.8, dot(n, uMoonMap)) * smoothstep(2500.0, 8000.0, d) * (1.0 - uOvercast);
   col += heavR;
   // strong northern lights: the faintest green on snow and on the far range's faces toward the north
