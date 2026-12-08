@@ -58,6 +58,7 @@ export function outsideUniforms(): Uniforms {
     uDepthMin: { value: 2 },
     uZ: { value: new Vector2(1500, 4700) },
     uLake: { value: 1909 },
+    uEyeUp: { value: 300 },
     uSunMap: v3(),
     uMoonMap: v3(),
     uBodies: { value: new Vector4() },
@@ -90,6 +91,7 @@ export function outsideUniforms(): Uniforms {
     uMetT: { value: new Vector3(1, 0, 0) },
     uMet: { value: new Vector4(0, 0.01, 0, 0) },
     uAur: { value: new Vector4(0, 0, 200, 0) },
+    uFogLie: { value: 0 },
   };
   for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol', 'uStarWarm', 'uStarCold', 'uBandCore', 'uBandRose', 'uBandArm', 'uAurGreen', 'uAurViolet', 'uAurRed', 'uMeteorCol']) u[k] = v3();
   return u;

@@ -24,6 +24,8 @@ uniform float uDepthLog;
 uniform float uDepthMin;
 uniform vec2 uZ;
 uniform float uLake;
+// how far the panorama's eye stands above the lake (metres)
+uniform float uEyeUp;
 
 uniform vec3 uSunMap;
 uniform vec3 uMoonMap;
@@ -116,6 +118,7 @@ uniform vec3 uMetT;
 uniform vec4 uMet;
 // the northern lights: (strength, their own clock s, the nearer curtain's distance north km, -)
 uniform vec4 uAur;
+uniform float uFogLie;
 uniform vec3 uStarWarm;
 uniform vec3 uStarCold;
 uniform vec3 uBandCore;
@@ -240,7 +243,9 @@ vec4 clouds(vec3 m) {
   float th = mix(0.64, 0.2, cover) + 0.07 * (1.0 - cover) * smoothstep(0.6, 0.95, m.z);
   // (a clear night's deep hours are nearly cloudless: the heavens are the picture then)
   th += 0.22 * uDeep * fairNight;
-  float a = smoothstep(th - 0.012, th + 0.012, n + brush);
+  // (in a fog the cloud above is seen through its haze: its edges soft, never hard-edged holes of blue overhead)
+  float edgeW = 0.012 + 0.1 * smoothstep(0.5, 0.95, uWeather.w);
+  float a = smoothstep(th - edgeW, th + edgeW, n + brush);
   if (a < 0.002) return vec4(0.0);
   // the light: is the cloud thinner a little toward the sun (or the moon by night)? then this is its lit side
   vec3 L = uBodies.y > -4.0 ? uSunMap : uMoonMap;
@@ -852,6 +857,25 @@ vec3 fallVeil(vec3 lc, vec3 u, float d, float lit) {
   return mix(lc, water, a);
 }
 
+// the sun's warmth in a fog, low over the horizon toward it, round sunrise and sunset
+// (only while the sun is up or just under the horizon, morning and evening alike; in fog weather falling with the fog's
+// own light as the sun goes down (bySun in state.ts: the s * s), so it stays a warmth in the fog; given as it is to be
+// seen, so the lift for a lit room (NIGHT_LIFT, defined below) is taken out of it)
+vec3 fogSun(vec3 m) {
+  if (uWeather.w < 0.01) return vec3(0.0);
+  float da = angDiff(azOf(m), uBodies.x);
+  // (the sun in the east is the morning's, in the west the evening's: state.ts SUN_FULL; the other weathers' as they
+  // were, Taylor having looked at rain and the storm by dusk and night)
+  float fogOnly = smoothstep(0.5, 0.95, uWeather.w);
+  float s = smoothstep(-12.0, uBodies.x < 180.0 ? 14.0 : 14.0 + 6.0 * fogOnly, uBodies.y);
+  return uGlow * uWeather.w * 0.4 * exp(-da * da / (2.0 * 45.0 * 45.0)) * smoothstep(-3.0, 2.0, uBodies.y) * mix(1.0, s * s, fogOnly) / (1.0 + 2.0 * uNight * (1.0 - uDeep)) * (1.0 - smoothstep(6.0, 22.0, uBodies.y)) * (1.0 - smoothstep(-2.0, 25.0, elOf(m)) * 0.6);
+}
+
+// the height of a morning's sea of fog over the lake, in the middle of its top's soft band (metres), and its billows'
+// height there (0..1): two slow octaves, some hundreds of metres across
+#define FOG_TOP 175.0
+float billowAt(vec2 q) { return 0.65 * vnoise(q / 520.0) + 0.35 * vnoise(mat2(0.8, -0.6, 0.6, 0.8) * q / 190.0 + vec2(7.3, 2.9)); }
+
 // ---- the land in a direction from the camera (map space), from one panorama: found by its depth (so it shifts with
 // the camera as a real place does), coloured for the hour, then the fog and the veil of rain or snow
 vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 off, out float cov, out float d) {
@@ -903,8 +927,40 @@ vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 of
   vec3 lc = shadeLand(L0, L1, L2, panoUV(u, pano), u, cov, d, lit);
   lc = fallVeil(lc, u, d, lit);
   float fa = 1.0 - exp(-d / uFogDist);
+  // (a morning's fog lies in the valley: the lake and the valley floor in it, its top a little under the house's floor,
+  // the near wall above the house and the ridges standing out of it)
+  float tone = 1.0;
+  vec3 warm = vec3(0.0);
+  if (uFogLie > 0.001) {
+    float zl = uZ.x + texture2D(L1, panoUV(u, pano)).a * (uZ.y - uZ.x);
+    // its top in low soft billows: found where the ray from the camera meets the top's height, so they are larger near
+    // and finer far (and gone by 8 km, where they would only flicker), drifting a metre or so a second (still under
+    // reduced motion); the top rises and falls with them, so its edge laps the shore and the near wall unevenly; their
+    // tone lighter on the crowns and darker in the hollows, and while the sun is low their sides toward it lit and
+    // warm and the far sides in shade
+    float b = 0.5, slope = 0.0;
+    float above = uEyeUp + off.z - FOG_TOP;
+    if (m.z < -0.002 && above > 0.0) {
+      float t = above / -m.z;
+      float nearK = 1.0 - smoothstep(2500.0, 8000.0, t);
+      if (nearK > 0.0) {
+        vec2 q = off.xy + m.xy * t + vec2(1.1, 0.5) * uTime * (1.0 - uReduced);
+        float b0 = billowAt(q);
+        // (how the top falls toward the sun over 60 m: + on a side facing it, - on one turned away)
+        slope = nearK * clamp((b0 - billowAt(q + normalize(uSunMap.xy + vec2(1e-5, 0.0)) * 60.0)) * 5.0, -1.0, 1.0);
+        b = mix(0.5, smoothstep(0.25, 0.75, b0), nearK);
+      }
+    }
+    float sea = smoothstep(uLake + 90.0 + (b - 0.5) * 120.0, uLake + 260.0 + (b - 0.5) * 120.0, zl);
+    fa *= 1.0 - uFogLie * 0.92 * sea;
+    float inSea = uFogLie * (1.0 - sea);
+    float sk = smoothstep(-12.0, 14.0, uBodies.y);
+    float low = smoothstep(-1.0, 3.0, uBodies.y) * (1.0 - smoothstep(10.0, 28.0, uBodies.y));
+    tone = 1.0 + inSea * (0.18 * (b - 0.5) + 0.16 * slope * low);
+    warm = uGlow * inSea * max(slope, 0.0) * low * 0.3 * sk * sk / (1.0 + 2.0 * uNight * (1.0 - uDeep));
+  }
   // (the air between holds the night's dark, and a flash's light)
-  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)) * mix(1.0 - 0.9 * uDeep, FLASH_LIFT, REVEAL) + uFlashCol * uFlash * 0.12 * FLASH_LIFT, fa);
+  return mix(lc, ((mix(uHaze, uFogCol, max(uWeather.w, 0.5)) + fogSun(u)) * tone + warm) * mix(1.0 - 0.9 * uDeep, FLASH_LIFT, REVEAL) + uFlashCol * uFlash * 0.12 * FLASH_LIFT, fa);
 }
 
 // ---- spray: a soft wash where the fall strikes the rock, taller than wide, its edge broken; hidden by nearer land
@@ -1026,7 +1082,8 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   if (uBoltB.w > 0.01) col += boltLight(m, landD, uBoltB, uBoltB2, boltPix);
   // fog over the sky too
   // (the land has had its fog by its distance: this is for the sky)
-  col = mix(col, uFogCol * (1.0 - 0.85 * uDeep), uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));
+  // (a fog lying in the valley leaves the sky above it open)
+  col = mix(col, (uFogCol + fogSun(m)) * (1.0 - 0.85 * uDeep), uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov) * (1.0 - uFogLie * 0.85 * smoothstep(-1.0, 5.0, elOf(m))));
   if (uDebug > 0.5) return col;
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on

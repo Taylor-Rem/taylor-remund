@@ -9,8 +9,9 @@ import { houseDir } from './space.ts';
 import { rng, type Rng } from './land/noise.ts';
 import { Lightning, NO_BOLT, type BoltView, type LightningFrame } from './lightning.ts';
 import { WORKSHOP_Z } from './land/geo.ts';
-import { Aurora, NO_AURORA, type AuroraNow } from './aurora.ts';
+import { Aurora, AuroraLight, NO_AURORA, type AuroraNow } from './aurora.ts';
 import { Meteors, NO_METEOR, type MeteorView } from './heavens.ts';
+import { fogDistance } from './glsl.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
@@ -93,6 +94,7 @@ export function linHex(hex: string): Rgb {
   return v;
 }
 export const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const scaleRgb = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
 
 type KeyColours = { [K in Exclude<keyof SkyKey, 'el'>]: Rgb };
 const COLOUR_NAMES = Object.keys(KEYS_PM[0]!).filter((k) => k !== 'el') as Array<Exclude<keyof SkyKey, 'el'>>;
@@ -213,6 +215,12 @@ export interface Look extends KeyColours {
   meteor: MeteorView;
   starWarm: Rgb;
   starCold: Rgb;
+  /** 0..1 how far a fog lies down in the valley, below the house, as a morning's does (its top under the house's floor,
+   *  the ridges and the sky standing out of it); none by day or by night, and in fog weather alone */
+  fogLie: number;
+  /** the fog as it is seen (FogSeen): how much is in the air and the sky (0..1), and how far one sees (metres) */
+  fogSeen: number;
+  fogDist: number;
   bandCore: Rgb;
   bandRose: Rgb;
   bandArm: Rgb;
@@ -257,9 +265,18 @@ export class SkyModel {
   private readonly lightning: Lightning;
   private readonly gusts: Gusts;
   private readonly aurora: Aurora;
+  private readonly auroraLight = new AuroraLight();
   private readonly meteors: Meteors;
   private readonly r: Rng;
   private readonly reduced: boolean;
+  /** the weather as it is seen (LOOK_WEATHER): the mix the picture is drawn from, the way it is on (from, to, 0..1 how
+   *  far along, and how far one saw at its start), and the fog as seen (FogSeen) */
+  private wl!: WeatherMix;
+  private seenFrom!: WeatherMix;
+  private seenTo!: Weather;
+  private seenP = 1;
+  private seenFromFog!: FogSeen;
+  private seen!: FogSeen;
   skyline: (az: number) => number;
 
   constructor(initial: Presentation, o: ModelOptions) {
@@ -268,6 +285,7 @@ export class SkyModel {
     this.w = { ...WEATHER_TARGETS[initial.weather] };
     this.wet = this.w.rain > 0 ? 0.8 : 0;
     this.snowCover = this.w.snow > 0 ? 0.9 : 0;
+    this.restSeen();
     this.reduced = o.reducedMotion;
     this.skyline = o.skyline ?? defaultSkyline;
     this.r = rng(o.seed ?? 9);
@@ -287,6 +305,17 @@ export class SkyModel {
     this.w = { ...WEATHER_TARGETS[this.target.weather] };
     this.wet = this.w.rain > 0 ? 0.8 : 0;
     this.snowCover = this.w.snow > 0 ? 0.9 : 0;
+    this.restSeen();
+  }
+
+  /** The weather as seen at rest on the target's (the mix's, which is at rest there too). */
+  private restSeen(): void {
+    this.seenTo = this.target.weather;
+    this.wl = { ...WEATHER_TARGETS[this.seenTo] };
+    this.seenFrom = { ...this.wl };
+    this.seenP = 1;
+    this.seen = fogAtRest(this.wl);
+    this.seenFromFog = { ...this.seen };
   }
 
   get presentation(): Presentation {
@@ -311,7 +340,44 @@ export class SkyModel {
     this.snowCover += (this.w.snow - this.snowCover) * (1 - Math.exp(-dt / (this.w.snow > this.snowCover ? EASE.snowUp : EASE.snowDown)));
     // lightning in a storm (now and then a far one in rain): its strikes for the thunder, its light and its bolt
     const light = this.lightning.step(dt, this.w.storm, this.w.rain, this.reduced);
-    const out = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    // the weather as it is seen (LOOK_WEATHER): on a change, the picture goes from how it was toward how the new weather
+    // is, each colour of it along a straight way, so none turns back on the way, and how far one sees evenly in its
+    // logarithm. The house is told the mix itself (its timing is the sound's and the rooms'); the picture is the same
+    // at rest
+    if (this.target.weather !== this.seenTo) {
+      // (from the weather as it is seen now: its mix and its fog; a change made while one is on its way starts from
+      // that mix, so it may step a little)
+      this.seenFrom = { ...this.wl };
+      this.seenFromFog = { ...this.seen };
+      this.seenTo = this.target.weather;
+      this.seenP = 0;
+    }
+    this.seenP = Math.min(1, this.seenP + dt / LOOK_WEATHER.seconds);
+    const told = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    const toSeen = fogAtRest(tw);
+    const to = compose(this.hour, tw, this.wet, this.snowCover, light, this.skyline, deepAt(this.hour), toSeen).look;
+    let look = to;
+    if (this.seenP >= 1) {
+      this.wl = { ...tw };
+      this.seen = toSeen;
+    } else {
+      const p = this.seenP, e = p * p * (3 - 2 * p);
+      const from = compose(this.hour, this.seenFrom, this.wet, this.snowCover, light, this.skyline, deepAt(this.hour), this.seenFromFog).look;
+      look = lerpLook(from, to, e);
+      look.fogDist = Math.exp(Math.log(from.fogDist) + (Math.log(to.fogDist) - Math.log(from.fogDist)) * p);
+      // the air's and the fog's own colours and how much fog they hold: ahead of the fog as it thickens, behind it as it
+      // clears, so a thickening fog is never seen in the colours of the air it is leaving (a dusk's bright air over the
+      // darker lake swelled the sea by 7 of 255 before it dimmed, in the browser, at 19:00)
+      const thickening = to.fogDist < from.fogDist;
+      const q = thickening ? Math.min(1, p / LOOK_WEATHER.colours) : Math.max(0, (p - (1 - LOOK_WEATHER.colours)) / LOOK_WEATHER.colours);
+      const eq = q;
+      look.haze = mixRgb(from.haze, to.haze, eq);
+      look.fogCol = mixRgb(from.fogCol, to.fogCol, eq);
+      look.fogSeen = from.fogSeen + (to.fogSeen - from.fogSeen) * eq;
+      for (const k of Object.keys(tw) as Array<keyof WeatherMix>) this.wl[k] = this.seenFrom[k] + (tw[k] - this.seenFrom[k]) * e;
+      this.seen = { fog: look.fogSeen, tint: this.seenFromFog.tint + (toSeen.tint - this.seenFromFog.tint) * eq, dist: look.fogDist };
+    }
+    const out = { state: told.state, look };
     out.look.gust = this.gusts.step(dt, this.w.storm, this.w.rain);
     out.state.gust = this.gusts.told();
     // the heavens by night: the northern lights where the weather leaves the sky open, a shooting star when the stars are
@@ -319,6 +385,17 @@ export class SkyModel {
     const lk = out.look, w = lk.weather;
     const open = (1 - lk.overcast) * (1 - w.fog) * (1 - w.rain) * (1 - w.snow) * (1 - w.storm);
     lk.aurora = this.aurora.step(dt, lk.deep, lk.night, open, this.reduced);
+    // the lights as the rooms feel them: from where they stand, mostly their green, as strong as they are (which is
+    // already as open as the sky is: counted once) and as dark as the night is, and slower than the sky (never null:
+    // strength 0 when there are none)
+    // (none until the dusk is over: the default dusk has none, whatever the faint hint in the sky then)
+    const al = this.auroraLight.step(dt, lk.aurora, smooth(0.9, 1, lk.night), this.reduced);
+    const g = lk.auroraGreen, v = lk.auroraViolet;
+    out.state.aurora = {
+      dir: houseDir((((Math.atan2(al.dir[0], al.dir[1]) / RAD) % 360) + 360) % 360, Math.asin(Math.max(-1, Math.min(1, al.dir[2]))) / RAD),
+      colour: [0.85 * g[0] + 0.15 * v[0], 0.85 * g[1] + 0.15 * v[1], 0.85 * g[2] + 0.15 * v[2]],
+      strength: al.strength,
+    };
     lk.meteor = this.meteors.step(dt, lk.stars * (0.35 + 0.65 * lk.deep), this.reduced);
     // (while the hour races, as the development clock can make it, the heavens turn faster than an eye can follow and
     // their points would blink across the window's bars: they dim until it rests, then come back)
@@ -332,6 +409,65 @@ export class SkyModel {
     lk.heavK = [lk.heavK[0] * dim, lk.heavK[1] * dim, lk.heavK[2] * dim, lk.heavK[3]];
     return out;
   }
+}
+
+/** The fog as it is seen (plan WD2: a change of weather comes in over some seconds, never a snap; how far one sees is
+ *  steep in the mix's fog near 1, so on the mix's own ease the land cleared in a second on leaving fog): `fog` how much
+ *  is in the air and the sky (0..1), `tint` how far the fog has its own colour by the sun (bySun; 1 in fog weather
+ *  at rest, 0 in the others, whose share of fog keeps the colour it had), `dist` how far one sees (metres). */
+export interface FogSeen {
+  fog: number;
+  tint: number;
+  dist: number;
+}
+
+/** The fog as it is seen when the weather is at rest. */
+export const fogAtRest = (w: WeatherMix): FogSeen => ({ fog: w.fog, tint: smooth(0.5, 0.95, w.fog), dist: fogDistance(w) });
+
+/** How the picture's weather changes (SkyModel): in `seconds`, every colour of the picture along a straight way from
+ *  how it was to how the new weather is (a smoothstep in time), so none turns back on the way, and how far one sees
+ *  evenly in its logarithm (240 m to 200 km then moves the fog's thickness at any distance by at most a tenth a
+ *  second); the air's and the fog's own colours, and how much fog they hold, over the first `colours` of the way when
+ *  the fog thickens and the last when it clears. The house is told the mix itself, on its own ease. */
+export const LOOK_WEATHER = { seconds: 30, colours: 0.6 } as const;
+
+/** a look along the straight way from `a` to `b` (every number and colour of it; what is not a number is b's) */
+function lerpLook(a: Look, b: Look, e: number): Look {
+  const walk = (x: unknown, y: unknown): unknown => {
+    if (typeof y === 'number' && typeof x === 'number') return x + (y - x) * e;
+    if (Array.isArray(y) && Array.isArray(x)) return y.map((v, i) => walk(x[i], v));
+    if (y && typeof y === 'object' && x && typeof x === 'object') {
+      const o: Record<string, unknown> = {};
+      for (const k of Object.keys(y)) o[k] = walk((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]);
+      return o;
+    }
+    return y;
+  };
+  return walk(a, b) as Look;
+}
+
+/** How far a fog lies in the valley at an hour (0..1; in fog weather alone, the look's fogLie): a morning's, settling
+ *  from first light (after half past three) until it lies whole by a quarter past four, well before sunrise, then
+ *  lifting in the middle of the morning into the day's fog again. */
+export const fogLieAt = (hour: number): number => {
+  const h = ((hour % 24) + 24) % 24;
+  return smooth(3.5, 4.25, h) * (1 - smooth(8.5, 10.5, h));
+};
+
+/** How high the sun is (degrees) when a colour of the weather by the sun (bySun) is the day's whole: in the morning as
+ *  the dawn in fog was looked at and kept; in the evening sooner, so that a fog with the room's lamps coming on goes
+ *  down with the sun from about 20 degrees (the Vibe Corner's round window in fog at 18:30, the sun at 6 degrees, was
+ *  a bright even disc, 205 of 255 against the day's 237); glsl.ts fogSun follows the same. */
+export const SUN_FULL = { morning: 14, evening: 20 } as const;
+
+/** A colour of the weather by the sun, before the picture's lift for a lit room (glsl.ts NIGHT_LIFT, `lift` here): the
+ *  night's while the sun is well down, and the day's only as the sun is up, so that lifted it is never brighter before
+ *  sunrise than after nor after sunset than before (lifted as it was, a fog given the day's colour while the room has
+ *  its lamps on was a bright blank wall from half past four to half past five, and from half past six to half past
+ *  seven in the evening; rain's and snow's grey from five to half past). */
+export function bySun(night: Rgb, dayCol: Rgb, sunEl: number, lift: number, full: number = SUN_FULL.morning): Rgb {
+  const s = smooth(-12, full, sunEl);
+  return mixRgb(night, [dayCol[0] / lift, dayCol[1] / lift, dayCol[2] / lift], s * s);
 }
 
 /** How much of the heavens shows (the look's `heavK`): the brightest stars whenever the stars are out at all; the
@@ -402,7 +538,7 @@ export class Gusts {
 /** The whole state for an hour, a weather mix and the water and snow lying. */
 /** The state and the look of one moment. `deep` is the deep of the night outside (deepAt, by the hour, unless given):
  *  only the look takes it, never the state the house lights itself by. */
-export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number, deep = deepAt(hour)): { state: SkyState; look: Look } {
+export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number, deep = deepAt(hour), seen: FogSeen = fogAtRest(w)): { state: SkyState; look: Look } {
   const flash = lit.flash;
   const sun = sunAt(hour), moon = moonAt(hour);
   const cols = coloursAt(hour);
@@ -420,18 +556,32 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const mSky = skyline(moon.az);
   const moonShowing = smooth(mSky - 0.6, mSky + 0.6, moon.el);
 
-  const fogBase = mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day);
+  // (in fog, its own colour comes and goes with the sun, not with the hour's darkness, morning and evening alike: see
+  // bySun; by day and in the night it is as it was, and any other weather takes it as far as it has fog in it;
+  // while the weather changes, as far as the fog seen has it, FogSeen)
+  const lift = 1 + 2 * darkOfSun(sun.el) * (1 - deep);
+  // the weather's own palettes, night to day: by the hour's darkness, but in the morning with the sun, as a fog's is,
+  // so that under the lift for a lit room a grey sky is never brighter at dawn than by day (it was a blank wall from
+  // five to half past in rain and snow, half again the day's); from noon through the evening and the night as they
+  // were, and in fog weather's morning too (its dawn was looked at and is right); the house is told them by the hour's
+  // darkness still
+  const morningK = (((hour % 24) + 24) % 24 < 12 ? 1 : 0) * (1 - smooth(0.5, 0.95, w.fog));
+  const ownK = Math.max(seen.fog, seen.tint);
+  const fogBase = mixRgb(mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day), bySun(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), sun.el, lift, ((hour % 24) + 24) % 24 < 12 ? SUN_FULL.morning : SUN_FULL.morning + (SUN_FULL.evening - SUN_FULL.morning) * smooth(0.5, 0.95, w.fog)), Math.max(ownK, morningK * overcast));
+  const byDark = (night: string, dayHex: string): Rgb => mixRgb(linHex(night), linHex(dayHex), day);
+  const pal = (night: string, dayHex: string): Rgb => (morningK > 0 ? mixRgb(byDark(night, dayHex), bySun(linHex(night), linHex(dayHex), sun.el, lift), morningK) : byDark(night, dayHex));
+  const overLowTold = mixRgb(byDark(WEATHER.overcastNight.low, WEATHER.overcastDay.low), byDark(WEATHER.stormNight.low, WEATHER.stormDay.low), w.storm);
   const overStorm = w.storm;
-  const overZenith = mixRgb(mixRgb(linHex(WEATHER.overcastNight.zenith), linHex(WEATHER.overcastDay.zenith), day), mixRgb(linHex(WEATHER.stormNight.zenith), linHex(WEATHER.stormDay.zenith), day), overStorm);
-  const overLow = mixRgb(mixRgb(linHex(WEATHER.overcastNight.low), linHex(WEATHER.overcastDay.low), day), mixRgb(linHex(WEATHER.stormNight.low), linHex(WEATHER.stormDay.low), day), overStorm);
-  const overCloud = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloud), linHex(WEATHER.overcastDay.cloud), day), mixRgb(linHex(WEATHER.stormNight.cloud), linHex(WEATHER.stormDay.cloud), day), overStorm);
-  const overCloudDark = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloudDark), linHex(WEATHER.overcastDay.cloudDark), day), mixRgb(linHex(WEATHER.stormNight.cloudDark), linHex(WEATHER.stormDay.cloudDark), day), overStorm);
+  const overZenith = mixRgb(pal(WEATHER.overcastNight.zenith, WEATHER.overcastDay.zenith), pal(WEATHER.stormNight.zenith, WEATHER.stormDay.zenith), overStorm);
+  const overLow = mixRgb(pal(WEATHER.overcastNight.low, WEATHER.overcastDay.low), pal(WEATHER.stormNight.low, WEATHER.stormDay.low), overStorm);
+  const overCloud = mixRgb(pal(WEATHER.overcastNight.cloud, WEATHER.overcastDay.cloud), pal(WEATHER.stormNight.cloud, WEATHER.stormDay.cloud), overStorm);
+  const overCloudDark = mixRgb(pal(WEATHER.overcastNight.cloudDark, WEATHER.overcastDay.cloudDark), pal(WEATHER.stormNight.cloudDark, WEATHER.stormDay.cloudDark), overStorm);
   // the veil of rain is the cloud's grey, not the fog's white
   // (and a snowfall's is a grey a little darker than its sky, so the white land stands in front of it)
-  const snowVeil = mixRgb(linHex(WEATHER.snowVeilNight), linHex(WEATHER.snowVeilDay), day);
+  const snowVeil = pal(WEATHER.snowVeilNight, WEATHER.snowVeilDay);
   const fogCol = mixRgb(mixRgb(fogBase, overLow, clamp(w.storm * 0.75 + w.rain * 0.35)), snowVeil, w.snow * 0.6);
   // snow's sky is paler than rain's
-  const snowSky = mixRgb(linHex(WEATHER.snowSkyNight), linHex(WEATHER.snowSkyDay), day);
+  const snowSky = pal(WEATHER.snowSkyNight, WEATHER.snowSkyDay);
 
   const darkSun = darkOfSun(sun.el);
   const dark = clamp(1 - (1 - darkSun) * (1 - 0.62 * w.storm) * (1 - 0.28 * overcast) * (1 - 0.18 * w.rain) * (1 - 0.15 * w.fog) * (1 - 0.18 * w.snow));
@@ -439,8 +589,8 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const twilight = smooth(14, 4, sun.el) * (1 - smooth(-10, -16, sun.el)) * (1 - overcast * 0.8);
   const stops: [number, number] = [4 + 2 * smooth(8, -2, sun.el), 13 + 9 * smooth(8, -2, sun.el)];
   const ambK = 0.32 + 0.68 * smooth(-14, 20, sun.el);
-  const stars = smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog);
-  const mist = (0.15 + 0.55 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + w.fog * 0.6;
+  const stars = smooth(-4, -12, sun.el) * (1 - overcast) * (1 - seen.fog);
+  const mist = (0.15 + 0.55 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + seen.fog * 0.6;
 
   const look: Look = {
     ...cols,
@@ -448,8 +598,10 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     mid: mixRgb(mixRgb(cols.mid, overLow, overcast), snowSky, w.snow * overcast * 0.6),
     high: mixRgb(mixRgb(cols.high, overZenith, overcast), snowSky, w.snow * overcast * 0.5),
     zenith: mixRgb(mixRgb(cols.zenith, overZenith, overcast), snowSky, w.snow * overcast * 0.4),
-    haze: mixRgb(cols.haze, mixRgb(overLow, fogCol, 0.5), Math.max(overcast * 0.7, w.fog)),
-    amb: mixRgb(cols.amb, mixRgb(overLow, cols.amb, 0.5), overcast * 0.6),
+    // (in fog while the sun is low the air is the fog's own, not the brighter grey of a cloud lit as by day: from first
+    // light until the sun is well up, and from when it is low in the evening until the dusk is over)
+    haze: mixRgb(mixRgb(cols.haze, scaleRgb(cols.haze, 1 / lift), morningK * overcast), mixRgb(mixRgb(overLow, fogCol, 0.5), fogCol, ownK * smooth(-12, -8, sun.el) * (1 - smooth(10, 16, sun.el))), Math.max(overcast * 0.7, seen.fog)),
+    amb: mixRgb(mixRgb(cols.amb, scaleRgb(cols.amb, 1 / lift), morningK * overcast), mixRgb(overLow, cols.amb, 0.5), overcast * 0.6),
     hour,
     sunAz: sun.az,
     sunEl: sun.el,
@@ -494,6 +646,10 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     meteor: NO_METEOR,
     starWarm: linHex(HEAVENS.starWarm),
     starCold: linHex(HEAVENS.starCold),
+    // (fog weather's alone: none in the other five, whose share of fog stays in the air; coming in as the fog seen does)
+    fogLie: fogLieAt(hour) * smooth(0.5, 0.95, seen.fog),
+    fogSeen: seen.fog,
+    fogDist: seen.dist,
     bandCore: linHex(HEAVENS.bandCore),
     bandRose: linHex(HEAVENS.bandRose),
     bandArm: linHex(HEAVENS.bandArm),
@@ -511,7 +667,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     sun: light(sun.az, sun.el, cols.sun, sunStrength),
     moon: light(moon.az, moon.el, linHex(LIGHTS.moonLight), moonK * moonShowing * 0.35),
     ambient: {
-      sky: mixRgb(mixRgb(cols.high, cols.amb, 0.5), overLow, overcast * 0.7),
+      sky: mixRgb(mixRgb(cols.high, cols.amb, 0.5), overLowTold, overcast * 0.7),
       ground: mixRgb(cols.shadowCool, cols.nearWarm, 0.5),
       strength: (0.06 + 0.94 * smooth(-12, 25, sun.el)) * (1 - 0.35 * w.storm) * (1 - 0.15 * overcast),
     },

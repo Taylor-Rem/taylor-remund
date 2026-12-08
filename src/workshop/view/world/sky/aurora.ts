@@ -134,3 +134,76 @@ export class Aurora {
     return { k, t, y: this.y, arc: this.arc };
   }
 }
+
+// ---- the lights as the rooms feel them (SkyState.aurora): from where they stand, their strength as open and dark as
+// the sky is, both slower than the sky itself, so nothing lit from them can flicker where the sky does not
+
+/** Where the dome draws them (glsl.ts: AUR_NORTH, ARC_OUT and the arc's 400 km; the second curtain 120 km beyond the
+ *  first): map directions, east and north. */
+const CURTAINS_OUT: readonly [number, number] = [0.2924, 0.9563];
+const ARC_OUT: readonly [number, number] = [0.9397, 0.342];
+const ARC_REACH = 400;
+const SECOND_BEYOND = 120;
+/** km: the height of their brightest light, above their sharp lower edge */
+const LIGHT_HEIGHT = 130;
+
+type Dir = [number, number, number];
+const unit = (v: Dir): Dir => {
+  const n = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / n, v[1] / n, v[2] / n];
+};
+/** A map direction (east, north, up) toward a curtain whose foot runs `y` km out along `out` (below zero, behind),
+ *  the earth's curve counted. */
+const toward = (out: readonly [number, number], y: number): Dir => unit([out[0] * y, out[1] * y, LIGHT_HEIGHT - (y * y) / 12742]);
+
+/** Where the lights stand in the sky as a map direction: the two curtains and the arc, weighted by their light as the
+ *  dome gives it (1, 0.6, and 2.4 the arc's strength). */
+export function auroraWhere(y: number, arc: number): Dir {
+  const a = toward(CURTAINS_OUT, y), b = toward(CURTAINS_OUT, y + SECOND_BEYOND), c = toward(ARC_OUT, ARC_REACH);
+  const wc = 2.4 * Math.max(0, arc);
+  return unit([a[0] + 0.6 * b[0] + wc * c[0], a[1] + 0.6 * b[1] + wc * c[1], a[2] + 0.6 * b[2] + wc * c[2]]);
+}
+
+/** The most the rooms' light from them may change in a second (of its 0..1), and the most its direction may turn in a
+ *  second (degrees), whatever moves them; and the seconds each takes to follow. */
+export const AURORA_LIGHT_RATE = 0.08;
+export const AURORA_LIGHT_TURN = 3;
+const LIGHT_EASE = 1;
+const TURN_EASE = 3;
+
+export class AuroraLight {
+  private dir: Dir = [0, 0, 1];
+  private s = 0;
+  private fresh = true;
+
+  /** One step: `now` the lights (Aurora.step: their strength already as open as the weather leaves the sky), `night`
+   *  0..1 how far into the night it is (0 until the dusk is over). Returns a map direction (east, north, up) and the
+   *  strength 0..1. Under reduced motion the arc is not counted, so the direction stands still (the curtains do) and
+   *  the light only fades. */
+  step(dt: number, now: AuroraNow, night: number, reduced: boolean): { dir: Dir; strength: number } {
+    dt = dt >= 0 && Number.isFinite(dt) ? Math.min(dt, 0.5) : 0;
+    const clamp = (x: number): number => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
+    const want = clamp(now.k) * clamp(night);
+    const to = auroraWhere(now.y, reduced ? 0 : now.arc);
+    if (this.fresh) {
+      this.s = want;
+      this.dir = to;
+      this.fresh = false;
+    } else {
+      this.s = clamp(follow(this.s, want, 1 - Math.exp(-dt / LIGHT_EASE), AURORA_LIGHT_RATE * dt));
+      // turn toward where they stand, by part of the way, never more than the limit
+      const cos = Math.max(-1, Math.min(1, this.dir[0] * to[0] + this.dir[1] * to[1] + this.dir[2] * to[2]));
+      const ang = Math.acos(cos);
+      const turn = Math.min(ang * (1 - Math.exp(-dt / TURN_EASE)), ((AURORA_LIGHT_TURN * Math.PI) / 180) * dt);
+      if (ang > 1e-9 && turn > 0) {
+        // (along the part of `to` across from where it points now; were it ever exactly opposite, any way across)
+        let across: Dir = [to[0] - cos * this.dir[0], to[1] - cos * this.dir[1], to[2] - cos * this.dir[2]];
+        if (Math.hypot(...across) < 1e-9) across = [-this.dir[1], this.dir[0], 0];
+        across = unit(across);
+        const c = Math.cos(turn), sn = Math.sin(turn);
+        this.dir = unit([this.dir[0] * c + across[0] * sn, this.dir[1] * c + across[1] * sn, this.dir[2] * c + across[2] * sn]);
+      }
+    }
+    return { dir: [...this.dir], strength: this.s };
+  }
+}

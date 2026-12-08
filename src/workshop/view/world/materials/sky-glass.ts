@@ -182,7 +182,17 @@ void main() {
     vec4 f = bead(pp + 0.31, 0.06, snow * (0.35 + 0.5 * sky), 0.002, 0.005, t * 0.2, 41.0);
     if (f.w > 0.0) flakes = (1.0 - smoothstep(0.6, 1.0, f.z + (hash12(floor(p * 700.0)) - 0.5) * 0.5)) * 0.9;
   }
-  float lying = sky * uSnowCover > 0.003 ? sky * uSnowCover * smoothstep(0.35, 0.65, vnoise(p * 6.0 + uSeed) * 0.6 + uSnowCover * 0.5) : 0.0;
+  // snow lying on a skylight: thicker toward its low edge, where it slides and gathers, thinner and broken up the slope,
+  // its edges irregular; seen from under it thin snow glows with the light through it and thick snow is darker
+  float lying = 0.0, lyingThick = 0.0;
+  if (sky * uSnowCover > 0.003) {
+    vec2 q = p * 2.6 + uSeed;
+    float w1 = fbm4(q + vec2(fbm4(q * 1.7 + 3.1), fbm4(q * 1.7 + 8.3)) * 0.9);
+    float lowK = 1.0 - smoothstep(-half_.y, half_.y * 0.6, p.y);
+    float depth = w1 * 0.75 + lowK * 0.5 + uSnowCover * 0.2 - 0.38;
+    lying = sky * uSnowCover * smoothstep(0.02, 0.22, depth);
+    lyingThick = smoothstep(0.25, 0.85, depth);
+  }
 
   // the colour through a drop: the outside, bent and turned over (near panes ask the outside for it; far ones take the
   // sky's colour and the land's average, which at that size no one can tell apart)
@@ -227,9 +237,23 @@ void main() {
   }
   // frost and flakes over the water
   vec3 frostCol = uFrost * (0.25 + 0.75 * (1.0 - uDark)) + uRoom * uDark * 0.12;
-  float fa = max(frost * 0.75, max(flakes, lying * 0.95));
+  float fa = max(frost * 0.75, flakes);
   col = mix(col, frostCol, fa);
-  a = max(a, fa);
+  // (the snow lying over it: by day the light through it, less where it is thick; by night dark, the room's warmth on it)
+  vec3 lyingCol = uFrost * mix(0.95, 0.5, lyingThick) * (0.05 + 0.95 * (1.0 - uDark)) + uRoom * uDark * 0.05;
+  // (seen from outside, from above the roof, it is snow in the outside's light as the land's snow is: the sky's, the
+  // sun's and the moon's on it, so by night dark and cold; the room's warmth is only seen from under it)
+  float lyingW = lying * 0.95;
+  if (dot(V, uPN) < 0.0) {
+    vec3 nM = toMap(uPN);
+    vec3 outLight = uAmbCol * uAmbK * 2.0 + uSunCol * uSunK * clamp(dot(nM, uSunMap) * 1.4, 0.0, 1.0) + uMoonCol * 0.35 * uMoonK * clamp(dot(nM, uMoonMap) * 1.4, 0.0, 1.0);
+    lyingCol = uSnowCol * mix(0.82, 0.7, lyingThick) * outLight * (1.0 - 0.9 * uDeep);
+    // (laid over the pane as it is, so where the snow thins it is the snow fading and not the room's warm light that
+    // the bare glass carries from outside: that made a tan band round every patch)
+    lyingW = lyingW / max(lyingW + max(a, fa) * (1.0 - lyingW), 1e-4);
+  }
+  col = mix(col, lyingCol, lyingW);
+  a = max(a, max(fa, lying * 0.95));
   // the glass itself: a breath of tint by day; by night the room's warm light comes back off it
   float fres = pow(1.0 - abs(dot(V, uPN)), 3.0);
   float sheen = 0.07 * fres;
