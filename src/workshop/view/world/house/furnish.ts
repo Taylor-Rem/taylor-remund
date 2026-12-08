@@ -218,12 +218,14 @@ export function hangingBoxes(sizeOf: (p: Placement) => V3, placements: readonly 
 /** How bright a glowing thing's light is at full, and how far it reaches (the house's lamps are the glowing things). */
 export const GLOW: Partial<Record<ThingId, { intensity: number; distance: number; lift?: number }>> = {
   // (the lamps' lights low inside their shades, so the shade glows from within and its top does not flare when it is
-  // seen from above: the second review of WD1. The floor lamp's a little under its bulb, near the shade's foot; the
-  // table lamp's at the shade's foot, in the socket under its bulb. It sat above the shade's top at first, and the
-  // rim and the finial flared; halfway up the shade, the inside of its top still did. The cost: the glazed gourd's
-  // shoulder takes the bulb's light, bright mint at the neck from close by)
+  // seen from above: the second review of WD1. The floor lamp's a little under its bulb, near the shade's foot. The
+  // table lamp's sat above the shade's top at first, and the rim and the finial flared; halfway up the shade, the
+  // inside of its top still did; at the shade's foot, the flat of the glazed gourd round the neck took the bulb's
+  // light from a few centimetres and burned a ring of bright mint (WD1c). So it is just inside the gourd's top, under
+  // the neck: every face of the gourd and of the neck faces away from it and takes none of it, the shade is lit from
+  // inside up from its foot, and the table round the lamp as from under the shade)
   floorLamp: { intensity: 110, distance: 24, lift: -0.25 },
-  tableLamp: { intensity: 30, distance: 20, lift: -0.2 },
+  tableLamp: { intensity: 30, distance: 20, lift: -0.45 },
   // (low: in the bay at night the fire leads)
   pendantGlobe: { intensity: 130, distance: 30 },
   lantern: { intensity: 30, distance: 16 },
