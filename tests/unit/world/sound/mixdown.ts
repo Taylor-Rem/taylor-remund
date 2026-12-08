@@ -1,16 +1,17 @@
 // The world's sound mixed in Node, for measuring (plan WD4): the beds at the levels `targets` gives a state, panned as
 // a StereoPannerNode pans a mono source, the grains where the streams put them and spread as the engine spreads them,
 // the snow's hush as a low-pass on what is outside. It is a close model of the graph (engine.ts), not the graph itself:
-// the wind's moving band is held at its middle and its gusts at their mean. Every fixed number of the graph comes from
+// without the sky's gusts the wind's moving band is held at its middle and its gusts at their mean; with them
+// (`o.gust`) the band moves and the levels swell frame by frame as the engine sets them. Every fixed number of the graph comes from
 // engine.ts's `GRAPH` (and its ceiling), never copied here. The browser's offline render of the real graph is the
 // page's `?measure=1` (tests/unit/world/sound/spectrograms.ts): run it after any change to the graph.
-import { biquad, dbToGain, seedOf, softCeiling, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
+import { biquad, dbToGain, ease, seedOf, seeded, softCeiling, wobble, type Buf } from '../../../../src/workshop/view/world/sound/dsp.ts';
 import { hear, panOf, targets, TUNING } from '../../../../src/workshop/view/world/sound/levels.ts';
 import { CEILING_DB, GRAIN_SPREAD, GRAPH, KNEE_DB, THUNDER_STOP, type Rendered, type SourceId } from '../../../../src/workshop/view/world/sound/engine.ts';
-import { Crackle, Stream, Thunderer, type ThunderVoice } from '../../../../src/workshop/view/world/sound/schedule.ts';
+import { Crackle, Gusts, Stream, Thunderer, type Blow, type ThunderVoice } from '../../../../src/workshop/view/world/sound/schedule.ts';
 import { VARIANTS, grainRate } from '../../../../src/workshop/view/world/sound/render.ts';
 import { loudnessOf } from '../../../../src/workshop/audio/measure.ts';
-import type { SoundScene, Strike, V3 } from '../../../../src/workshop/view/world/contract.ts';
+import type { Gust, SoundScene, Strike, V3 } from '../../../../src/workshop/view/world/contract.ts';
 import type { SoundSky } from '../../../../src/dev-pages/world-sound/presets.ts';
 
 export interface Mix {
@@ -21,6 +22,8 @@ export interface Mix {
   rolls: number;
   /** every thunder started, as scheduled */
   voices: ThunderVoice[];
+  /** with the sky's gusts: the gust (0..1) and the rain thrown at the glass (0..1), frame by frame */
+  blows: Blow[];
 }
 
 const panLR = (pan: number): [number, number] => {
@@ -37,6 +40,17 @@ function addLoop(L: Buf, R: Buf | null, bed: Buf, gain: number, pan: number, off
     const s = bed[(o + i) % n]! * gain;
     L[i]! += s * gl;
     if (R) R[i]! += s * gr;
+  }
+}
+
+function addLoopBy(L: Buf, R: Buf, bed: Buf, gain: (i: number) => number, pan: number, offset: number): void {
+  const [gl, gr] = panLR(pan);
+  const n = bed.length;
+  const o = Math.floor(offset * n);
+  for (let i = 0; i < L.length; i++) {
+    const s = bed[(o + i) % n]! * gain(i);
+    L[i]! += s * gl;
+    R[i]! += s * gr;
   }
 }
 
@@ -87,7 +101,7 @@ function addThunder(L: Buf, R: Buf, g: Buf, sr: number, at: number, v: ThunderVo
  * `seconds` of one state at one place, settled from the start. `flash(t)` drives the fallback thunder; `o.strike(t)`,
  * if given, is the sky's newest strike at `t` (the thunder by strike); `solo` keeps only those sources.
  */
-export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSky, listener: V3, facing: V3, seconds: number, flash: (t: number) => number = () => 0, o: { seed?: number; solo?: readonly SourceId[]; strike?: (t: number) => Strike | null } = {}): Mix {
+export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSky, listener: V3, facing: V3, seconds: number, flash: (t: number) => number = () => 0, o: { seed?: number; solo?: readonly SourceId[]; strike?: (t: number) => Strike | null; gust?: (t: number) => Gust | null } = {}): Mix {
   const seed = o.seed ?? 1;
   const on = (id: SourceId): number => (!o.solo || o.solo.includes(id) ? 1 : 0);
   const n = Math.round(seconds * sr);
@@ -96,20 +110,39 @@ export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSk
   const L = new Float32Array(n), R = new Float32Array(n);
   const tg = targets(sky, hear(scene, listener, facing));
   const at = GRAPH.offsets;
-  addLoop(oL, oR, r.beds.glass, tg.glass * on('glass'), tg.pan.glass, at.glass);
+  const dt = 1 / 60;
+  // the sky's gusts, frame by frame, and the levels as the engine glides them there (the wind 0.12 s, the glass 0.05 s)
+  const blows: Blow[] = [];
+  const gE: number[] = [], thE: number[] = [];
+  if (o.gust) {
+    const gusts = new Gusts(wobble(seeded(seedOf(`gusts.${seed}`)), GRAPH.gusts.lo, GRAPH.gusts.hi, GRAPH.gusts.voices));
+    let g = 0, th = 1;
+    for (let i = 0; i * dt < seconds; i++) {
+      const b = gusts.step(dt, o.gust(i * dt));
+      blows.push(b);
+      g = i ? ease(g, b.gust, dt, 0.12) : b.gust;
+      th = ease(th, dbToGain(TUNING.gust.glassDb * b.glass), dt, 0.05);
+      gE.push(g);
+      thE.push(th);
+    }
+  }
+  const frame = (i: number): number => Math.min(gE.length - 1, Math.floor(i / sr / dt));
+  if (o.gust) addLoopBy(oL, oR, r.beds.glass, (i) => tg.glass * thE[frame(i)]! * on('glass'), tg.pan.glass, at.glass);
+  else addLoop(oL, oR, r.beds.glass, tg.glass * on('glass'), tg.pan.glass, at.glass);
   addLoop(oL, null, r.beds.wallL, tg.wall * on('wall'), 0, at.wallL);
   addLoop(oR, null, r.beds.wallR, tg.wall * on('wall'), 0, at.wallR);
   if (tg.wind > 0 && on('wind')) {
     const band = new Float32Array(n), low = new Float32Array(n);
     addLoop(band, null, r.beds.wind, 1, 0, at.wind);
     low.set(band);
-    // the gusts at their mean
-    biquad(band, sr, 'bandpass', GRAPH.windBandHz(0.5), GRAPH.windBand.q);
+    // the gusts at their mean, or the sky's
+    const gAt = (i: number): number => (o.gust ? gE[frame(i)]! : 0.5);
+    biquad(band, sr, 'bandpass', o.gust ? (t) => GRAPH.windBandHz(gAt(Math.round(t * sr))) : GRAPH.windBandHz(0.5), GRAPH.windBand.q);
     biquad(low, sr, 'lowpass', GRAPH.windLowHz, GRAPH.windLowQ);
-    const gBand = tg.wind * GRAPH.windGain(0.5), gLow = tg.wind * TUNING.windLow * GRAPH.windLowGain(0.5);
     const [gl, gr] = panLR(0);
     for (let i = 0; i < n; i++) {
-      const s = band[i]! * gBand + low[i]! * gLow;
+      const g = gAt(i);
+      const s = band[i]! * tg.wind * GRAPH.windGain(g) + low[i]! * tg.wind * TUNING.windLow * GRAPH.windLowGain(g);
       oL[i]! += s * gl;
       oR[i]! += s * gr;
     }
@@ -123,7 +156,6 @@ export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSk
   const voices: { v: ThunderVoice; at: number }[] = [];
   const stops = new Map<number, number>();
   const panFor = (toward: readonly number[]): number => panOf(listener, facing, [listener[0] + toward[0]! * 100, listener[1], listener[2] + toward[2]! * 100]);
-  const dt = 1 / 60;
   let rolls = 0;
   const pick = (bufs: Buf[], u: number): Buf => bufs[Math.floor(u * bufs.length) % bufs.length]!;
   for (let i = 0; i * dt < seconds; i++) {
@@ -133,9 +165,10 @@ export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSk
       const s = GRAIN_SPREAD.crackle(g.r);
       addOne(L, R, pick(r.grains.crackle, g.r[0]), s0 + Math.round(g.at * sr), tg.crackle * s.gain * on('crackle'), tg.pan.fire + s.pan, s.rate);
     }
-    for (const g of drops.step(dt, tg.drop > 1e-4 ? tg.rate.drop : 0)) {
+    const thrown = blows[i]?.glass ?? 0;
+    for (const g of drops.step(dt, tg.drop > 1e-4 ? tg.rate.drop * (1 + TUNING.gust.patter * thrown) : 0)) {
       const s = GRAIN_SPREAD.drop(g.r);
-      addOne(oL, oR, pick(r.grains.drop, g.r[0]), s0 + Math.round(g.at * sr), tg.drop * s.gain * on('drop'), tg.pan.overhead + s.pan, s.rate);
+      addOne(oL, oR, pick(r.grains.drop, g.r[0]), s0 + Math.round(g.at * sr), tg.drop * dbToGain(TUNING.gust.glassDb * thrown) * s.gain * on('drop'), tg.pan.overhead + s.pan, s.rate);
     }
     for (const g of drips.step(dt, tg.rate.drip)) {
       const s = GRAIN_SPREAD.drip(g.r);
@@ -158,7 +191,7 @@ export function mixdown(r: Rendered, sr: number, scene: SoundScene, sky: SoundSk
     R[i] = softCeiling(R[i]! + oR[i]!, knee, ceil);
     mono[i] = (L[i]! + R[i]!) / 2;
   }
-  return { L, R, mono, rolls, voices: voices.map((x) => x.v) };
+  return { L, R, mono, rolls, voices: voices.map((x) => x.v), blows };
 }
 
 /** The bench's loudness (K-weighted, loudest 100 ms), the two channels' powers summed. */

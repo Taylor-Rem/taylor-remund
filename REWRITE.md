@@ -3426,6 +3426,18 @@ the sound were in his hands on `/dev/world/` a little after noon.
   at certain things from certain angles" (On the development page only,
   with the place he is looking from carried in the address, so that he can
   show it.)
+- **With all of that in his hands.** "everything is great. The new wind gust
+  look is awesome. I'm really having fun playing around with this" (The
+  gust on the glass stays as it is, and the wind that is heard was then
+  made to swell with it.)
+- **The night sky.** "don't be afraid of making the night sky magnificent.
+  Especially at the deepest dark of night. It would be cool if you could
+  see the milky way or even some northern lights" (The deepest hour is the
+  sky's: stars in depth, the galaxy as a true band, northern lights that
+  come and go slowly, none of it a flash. The lead's reading, his to
+  overrule: the moon keeps its rise over the lake in the evening and has
+  set before that hour, on the low short arc a far-northern moon has, so
+  the dark, the stars and the lights belong together.)
 
 **Order of work he agreed.** "I agree with finishing and integrating the
 already approved work first. After that, I'd like us to explore the
