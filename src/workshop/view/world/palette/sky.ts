@@ -229,8 +229,9 @@ export const LIGHTS = {
 export const HEAVENS = {
   starWarm: '#ffcf9a',
   starCold: '#b4caff',
-  bandCore: '#f2dfc0',
-  bandArm: '#c4d0ee',
+  bandCore: '#f0c88e',
+  bandRose: '#eea89e',
+  bandArm: '#c0cff4',
   auroraGreen: '#4cf59a',
   auroraViolet: '#8c6cff',
   auroraRed: '#e8405e',

@@ -119,6 +119,7 @@ uniform vec4 uAur;
 uniform vec3 uStarWarm;
 uniform vec3 uStarCold;
 uniform vec3 uBandCore;
+uniform vec3 uBandRose;
 uniform vec3 uBandArm;
 uniform vec3 uAurGreen;
 uniform vec3 uAurViolet;
@@ -186,7 +187,7 @@ vec3 skyGradLit(float el) {
   if (e < uStops.y) return mix(uMid, uHigh, (e - uStops.x) / (uStops.y - uStops.x));
   return mix(uHigh, uZenith, clamp((e - uStops.y) / 40.0, 0.0, 1.0));
 }
-vec3 skyGrad(float el) { return skyGradLit(el) * (1.0 - uDeep * (0.55 + 0.4 * uOvercast)); }
+vec3 skyGrad(float el) { return skyGradLit(el) * (1.0 - uDeep * (0.68 + 0.27 * uOvercast)); }
 vec3 skyBase(vec3 m) {
   float el = elOf(m), az = azOf(m), e = max(el, 0.0);
   vec3 col = skyGrad(el);
@@ -287,38 +288,42 @@ float pfbm(vec2 p, float P) {
   return s / 0.9375;
 }
 
-// the galaxy's band at its longitude l and latitude b (degrees), painted rather than photographed: a broad soft glow,
-// clouds of light along it laid in a few tones with the brush dragged along the band, the core's bulge, and the dark
-// lanes of dust splitting it (the great rift down one side of it from the core); "stars" says how thick its stars lie
+// the galaxy's band at its longitude l and latitude b (degrees): light, not paint. A glow of stars past counting (a
+// fine grain of light all through it, thicker in its clouds), warm at the core where it rises (ochre, rose in its
+// brightest clouds) and blue-white along its arms; the bulge round the core; its star clouds long along it; and its
+// dust running along it: the great rift splitting it from the core out along one side, and two fine lanes beside its
+// line, each coming and going in long stretches. "stars" says how thick its stars lie (the star layers draw them).
 vec3 galaxy(float l, float b, out float stars) {
   float L = l / 360.0 + 0.5;
   float al = abs(l);
+  float core = exp(-al / 35.0);
   // the band wanders a little off its line, and thickens toward the core
-  float bb = b - (pnoise(vec2(L * 14.0, 1.0), 14.0) - 0.5) * 5.0;
-  float w = mix(5.0, 10.0, exp(-al / 50.0)) * (0.8 + 0.4 * pnoise(vec2(L * 22.0, 4.0), 22.0));
-  float disk = exp(-bb * bb / (2.0 * w * w));
-  float halo = exp(-bb * bb / (18.0 * w * w)) * 0.16;
-  float bulge = exp(-l * l / (2.0 * 13.0 * 13.0) - bb * bb / (2.0 * 9.0 * 9.0));
+  float bb = b - (pnoise(vec2(L * 12.0, 1.0), 12.0) - 0.5) * 4.0;
+  float w = mix(3.6, 7.5, exp(-al / 40.0)) * (0.85 + 0.3 * pnoise(vec2(L * 20.0, 4.0), 20.0));
+  float x = bb / w;
+  float disk = exp(-0.5 * x * x);
+  float halo = exp(-x * x / 18.0) * 0.12;
+  float bulge = exp(-l * l / (2.0 * 11.0 * 11.0) - bb * bb / (2.0 * 7.5 * 7.5));
   stars = 0.0;
   if (disk + halo + bulge < 0.004) return vec3(0.0);
-  // its clouds of light, in brush patches, and the brush's drag along it
-  float n = pfbm(vec2(L * 36.0, bb * 0.3), 36.0);
-  float patches = smoothstep(0.36, 0.72, n);
-  float drag = pnoise(vec2(L * 110.0, bb * 1.3 + 7.0), 110.0);
-  float lit = (0.55 + 0.45 * exp(-al / 90.0)) * disk * (0.3 + 0.7 * patches) * (0.8 + 0.4 * drag) + halo * (0.5 + 0.5 * exp(-al / 90.0));
-  lit += bulge * (1.0 + 0.6 * n);
-  // the dust: the great rift from just short of the core out along one side, and lanes and knots everywhere in it
-  float riftC = 1.3 + (pnoise(vec2(L * 26.0, 9.0), 26.0) - 0.5) * 3.0;
-  float riftW = 0.8 + 1.4 * pnoise(vec2(L * 48.0, 13.0), 48.0);
-  float rift = exp(-pow((bb - riftC) / riftW, 2.0)) * smoothstep(-14.0, -3.0, l) * (1.0 - smoothstep(75.0, 115.0, l));
-  float lanes = smoothstep(0.56, 0.74, pfbm(vec2(L * 64.0, bb * 0.75 + 31.0), 64.0)) * (1.0 - smoothstep(0.3, 1.6, abs(bb) / w));
-  float dust = clamp(0.85 * rift * (0.55 + 0.45 * drag) + 0.6 * lanes, 0.0, 0.9);
+  // its star clouds: long along it, about its width across
+  float clouds = pfbm(vec2(L * 28.0, x * 0.55), 28.0);
+  float cl = smoothstep(0.3, 0.75, clouds);
+  float lit = disk * (0.25 + 1.1 * cl) * (0.55 + 0.45 * core) + halo * (0.5 + 0.5 * core) + bulge * (0.9 + 0.6 * clouds);
+  // the dust, along it
+  float riftC = 0.25 * w + (pnoise(vec2(L * 18.0, 9.0), 18.0) - 0.5) * 0.6 * w;
+  float riftW = (0.12 + 0.12 * pnoise(vec2(L * 30.0, 13.0), 30.0)) * w + 0.5;
+  float rift = exp(-pow((bb - riftC) / riftW, 2.0)) * smoothstep(-12.0, -2.0, l) * (1.0 - smoothstep(70.0, 120.0, l)) * (0.6 + 0.4 * pnoise(vec2(L * 10.0, 17.0), 10.0));
+  float lane1 = exp(-pow((bb + 0.55 * w + (pnoise(vec2(L * 24.0, 21.0), 24.0) - 0.5) * 0.5 * w) / (0.08 * w + 0.25), 2.0)) * smoothstep(0.45, 0.7, pnoise(vec2(L * 14.0, 23.0), 14.0));
+  float lane2 = exp(-pow((bb - 0.8 * w + (pnoise(vec2(L * 30.0, 27.0), 30.0) - 0.5) * 0.4 * w) / (0.06 * w + 0.2), 2.0)) * smoothstep(0.5, 0.75, pnoise(vec2(L * 16.0, 29.0), 16.0));
+  float dust = clamp(0.88 * rift + 0.6 * lane1 + 0.5 * lane2, 0.0, 0.92);
   lit *= 1.0 - dust;
-  // laid in a few soft tones, as the cloud is
-  float tq = lit * 4.0;
-  lit = mix(lit, (floor(tq) + smoothstep(0.3, 0.7, fract(tq))) / 4.0, 0.4);
-  stars = (0.7 * disk + bulge) * (1.0 - dust);
-  return mix(uBandArm, uBandCore, clamp(1.5 * bulge + 0.35 * patches * exp(-al / 60.0), 0.0, 1.0)) * lit;
+  // the grain: light made of stars too many to tell apart (mottled at a quarter and an eighth of a degree)
+  float gr = pnoise(vec2(L * 1440.0, b * 4.0), 1440.0) * 0.6 + pnoise(vec2(L * 2880.0, b * 8.0 + 3.0), 2880.0) * 0.4;
+  lit *= 0.45 + 1.1 * gr * gr;
+  stars = (disk * (0.4 + 0.6 * cl) + bulge) * (1.0 - dust);
+  vec3 warm = mix(uBandCore, uBandRose, smoothstep(0.55, 0.8, clouds) * 0.6);
+  return mix(uBandArm, warm, clamp(1.3 * bulge + 0.8 * core, 0.0, 1.0)) * lit;
 }
 
 // a direction's place on the faces of a cube round the heavens: (across, up, which face)
@@ -350,7 +355,7 @@ vec3 starsAt(vec3 g, float el, float pix, float inBand) {
     if (K < 0.004) continue;
     float fk = float(k);
     float N = k == 0 ? 18.0 : (k == 1 ? 50.0 : (k == 2 ? 120.0 : 260.0));
-    float pr = (k == 0 ? 0.016 : (k == 1 ? 0.03 : (k == 2 ? 0.03 : 0.008))) * J * (1.0 + (k > 1 ? 5.0 : 0.6) * inBand);
+    float pr = (k == 0 ? 0.016 : (k == 1 ? 0.03 : (k == 2 ? 0.03 : 0.006))) * J * (1.0 + (k == 0 ? 0.0 : (k == 1 ? 0.6 : (k == 2 ? 2.0 : 8.0))) * inBand);
     vec2 cell = floor(fc.xy * N);
     vec3 key = vec3(cell, fc.z * 7.0 + fk * 101.0);
     float h = hash13(key);
@@ -403,19 +408,29 @@ vec3 aurLight(float s, vec2 dir, float tanE, float t, float ph) {
   float x = s * dir.x;
   float h = s * tanE + s * s / 12742.0;
   float up = h - (98.0 + 14.0 * (vnoise(vec2(x / 70.0 - t * 0.05, ph)) - 0.5));
-  if (up < -6.0) return vec3(0.0);
+  // (looked at from under it, the rays would close on one point like a shell's ribs and the folds' edges would be
+  // lines: there the rays soften into an even glow, as a corona's do, and the edges soften with them)
+  float steep = smoothstep(0.4, 1.8, tanE);
+  if (up < -6.0 - 14.0 * steep) return vec3(0.0);
   // its rays: bright and dark streaks along it, drifting, each its own height
-  float r1 = vnoise(vec2(x / 2.3 + t * 0.45, ph + 3.0));
-  float r2 = vnoise(vec2(x / 0.8 - t * 0.7, ph + 5.0));
+  // (each ray the wider the nearer it stands overhead: they close on the zenith softly)
+  float r1 = vnoise(vec2(x / (2.3 + 7.0 * steep) + t * 0.45, ph + 3.0));
+  float r2 = mix(vnoise(vec2(x / 0.8 - t * 0.7, ph + 5.0)), 0.5, smoothstep(0.3, 1.2, tanE));
   // (streaks finer than a pixel far off are not drawn: the curtain is evenly lit there)
   float ray = mix(0.45, 0.2 + 0.8 * r1 * r1 * mix(0.8, 0.55 + 0.45 * r2, 1.0 - smoothstep(150.0, 400.0, s)), 1.0 - smoothstep(400.0, 1100.0, s));
+  ray = mix(ray, 0.5, steep * 0.6);
   float tall = 35.0 + 110.0 * vnoise(vec2(x / 6.0 + t * 0.12, ph + 9.0));
+  tall = mix(tall, 90.0, steep);
   // brighter in stretches that travel along it
   float wave = 0.35 + 0.65 * smoothstep(0.25, 0.8, vnoise(vec2(x / 55.0 - t * 0.18, ph + 11.0)));
   // edge-on it is brightest: the folds that turn toward the eye
   vec2 tng = normalize(vec2(1.0, aurSlope(x, s, t, ph)));
-  float path = 1.0 / max(abs(tng.x * dir.y - tng.y * dir.x), 0.22);
-  float g = smoothstep(-6.0, 2.0, up) * exp(-max(up, 0.0) / tall);
+  // (where a fold turns away out of sight its two crossings meet and go: they fade out just before they meet, so its
+  // edge-on line keeps its brightness and has no edge that jumps from pixel to pixel as the folds drift; overhead they
+  // fade out sooner)
+  float sinT = abs(tng.x * dir.y - tng.y * dir.x);
+  float path = mix(smoothstep(0.0, 0.1, sinT) / max(sinT, 0.22), 1.3 * smoothstep(0.0, 0.5, sinT), steep);
+  float g = smoothstep(-6.0 - 14.0 * steep, 2.0, up) * exp(-max(up, 0.0) / tall);
   float v = smoothstep(tall * 0.6, tall * 1.1, up) * exp(-max(up - tall, 0.0) / 50.0);
   float r = smoothstep(90.0, 150.0, up) * exp(-max(up - 150.0, 0.0) / 90.0);
   // (all of it gone before the top of the stretch followed, so no curtain ends in a line)
@@ -452,6 +467,10 @@ vec3 aurCurtain(vec2 dir, float tanE, float Y, float ph, float t) {
 // north: the canyon's own wall hides most of the northern sky from inside)
 const vec2 AUR_ALONG = vec2(0.9563, -0.2924);
 const vec2 AUR_NORTH = vec2(0.2924, 0.9563);
+// (the arc in the east: a curtain running north-north-west to south-south-east some 400 km east of the eye, so it stands
+// low over the far range from the north round into the east, highest toward the east-north-east)
+const vec2 ARC_ALONG = vec2(0.3420, -0.9397);
+const vec2 ARC_OUT = vec2(0.9397, 0.3420);
 vec3 aurora(vec3 m) {
   if (uAur.x < 0.004 || m.z < -0.02) return vec3(0.0);
   float c = max(length(m.xy), 1e-4);
@@ -459,6 +478,8 @@ vec3 aurora(vec3 m) {
   float tanE = max(m.z, 0.0) / c;
   float t = uAur.y;
   vec3 a = aurCurtain(dir, tanE, uAur.z, 0.0, t) + 0.6 * aurCurtain(dir, tanE, uAur.z + 120.0, 2.1, t * 0.8 + 40.0);
+  // (seen face-on from the house, it has none of the near curtains' edge-on brightness: it is given its own)
+  if (uAur.w > 0.004) a += uAur.w * 2.4 * aurCurtain(vec2(dot(m.xy, ARC_ALONG), dot(m.xy, ARC_OUT)) / c, tanE, 400.0, 4.2, t * 0.9 + 80.0);
   return a * uAur.x * 0.08 * smoothstep(-1.0, 6.0, elOf(m));
 }
 
@@ -468,9 +489,38 @@ vec3 heavensSoft(vec3 m) {
   if (uHeavK.w > 0.003) {
     vec3 g = uHeav * m;
     float st;
-    c += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, st) * uHeavK.w * 0.048;
+    c += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, st) * uHeavK.w * 0.065;
   }
   return c * HEAV_LIFT;
+}
+
+// the brightest stars on the water: short upright glints, drawn out by the ripples and coming and going slowly with
+// them (the two brightest layers of stars, found where the water's ray meets the heavens)
+vec3 starGlints(vec3 r) {
+  vec3 g = uHeav * r;
+  vec3 fc = cubeFace(g);
+  float J = pow(1.0 + dot(fc.xy, fc.xy), -1.5) / 0.5236;
+  vec3 acc = vec3(0.0);
+  for (int k = 0; k < 2; k++) {
+    float K = k == 0 ? uHeavK.x : uHeavK.y;
+    if (K < 0.004) continue;
+    float N = k == 0 ? 18.0 : 50.0;
+    float pr = (k == 0 ? 0.016 : 0.03) * J;
+    vec2 cell = floor(fc.xy * N);
+    vec3 key = vec3(cell, fc.z * 7.0 + float(k) * 101.0);
+    float h = hash13(key);
+    if (h >= pr) continue;
+    vec2 at = (cell + 0.5 + (vec2(hash13(key + 1.7), hash13(key + 3.1)) - 0.5) * 0.6) / N;
+    // (the star in map space: the heavens' turn undone)
+    vec3 dd = r - fromFace(at, fc.z) * uHeav;
+    float b = hash13(key + 7.3);
+    float rad = 0.0009 * (k == 0 ? 1.3 : 1.0);
+    float pt = exp(-dot(dd.xy, dd.xy) / (rad * rad) - dd.z * dd.z / (36.0 * rad * rad));
+    float shimmer = 0.35 + 0.65 * smoothstep(0.3, 0.7, vnoise(vec2(h * 977.0, uTime * 0.5 * (1.0 - uReduced))));
+    vec3 tint = mix(uStarCol, mix(uStarCold, uStarWarm, hash13(key + 11.1)), k == 0 ? 0.6 : 0.35);
+    acc += tint * pt * (k == 0 ? 0.8 + 3.0 * b * b * b : 0.22 + 0.35 * b * b) * shimmer * K;
+  }
+  return acc;
 }
 
 // ---- the sun, the moon and the stars
@@ -506,7 +556,7 @@ vec3 bodies(vec3 col, vec3 m) {
     vec3 g = uHeav * m;
     vec3 heav = vec3(0.0);
     float inBand = 0.0;
-    if (uHeavK.w > 0.003 && abs(g.z) < 0.8) heav += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, inBand) * uHeavK.w * 0.048;
+    if (uHeavK.w > 0.003 && abs(g.z) < 0.8) heav += galaxy(atan(g.y, g.x) / DEG, asin(clamp(g.z, -1.0, 1.0)) / DEG, inBand) * uHeavK.w * 0.065;
     heav += starsAt(g, el, pix, inBand);
     heav += meteorAt(m, pix);
     col += heav * fade * HEAV_LIFT;
@@ -585,6 +635,7 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   col += alb * uHaze * 1.5 * night * (0.2 + 0.8 * skyward);
   // water: the sky turned over and darker, and the sun's and the moon's paths on it
   vec3 heavR = vec3(0.0);
+  vec3 mirror = vec3(0.0);
   if (water > 0.01) {
     float rough = 0.012 + 0.05 * uWeather2.x + 0.04 * uWeather.y;
     vec3 r = vec3(m.xy, -m.z);
@@ -608,14 +659,23 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     float spath = exp(-dsz * dsz / (2.0 * ws * ws)) * smoothstep(-1.5, 1.0, ds) * (1.0 - smoothstep(14.0, 40.0, ds));
     wc += uGlowCore * spath * sparkle * uSunK * 0.9;
     col = mix(col, wc, water);
-    // (the heavens in it are added after the deep has darkened the land: they are not darkened with it)
-    // (broken by the ripples into long level strokes)
-    heavR = heavensSoft(r) * water * (0.06 + 0.12 * graze) * (0.35 + 0.65 * smoothstep(0.3, 0.7, vnoise(uv * vec2(140.0, 700.0) + vec2(0.0, uTime * 0.15 * (1.0 - uReduced)))));
+    // by the deep of the night the lake is a second sky: the night sky turned over (the land's dark is not on it), the
+    // far range's black mirrored where the water's ray meets the land, the heavens in it broken by the ripples into long
+    // level strokes, and the brightest stars as short glints. (The water's ray meets the land as the house sees it:
+    // from the water the range stands a little higher.)
+    // (before the deep, a faint broken reflection of the heavens only; the deep brings the rest in with it)
+    float hit = uDeep > 0.01 ? texture2D(uL2, panoUV(r, uPano)).b : 0.0;
+    float shown = (0.4 + 0.45 * graze) * (1.0 - 0.9 * hit);
+    mirror = refl * shown;
+    float strokes = smoothstep(0.3, 0.7, vnoise(uv * vec2(140.0, 700.0) + vec2(0.0, uTime * 0.15 * (1.0 - uReduced))));
+    heavR = heavensSoft(r) * water * mix((0.06 + 0.12 * graze) * (0.35 + 0.65 * strokes), shown * 2.0 * (0.7 + 0.3 * strokes), uDeep);
+    if (uDeep > 0.01) heavR += starGlints(r) * smoothstep(-1.0, 10.0, elOf(r)) * water * shown * 2.0 * uDeep * HEAV_LIFT;
   }
   // the deep of the night: the land nearly black, the far range's faces toward the moon keeping a faint cool rim
   // (a strike brings the valley back for its beat, as fully as at eleven: the reveal follows the flash's own rise)
   float deepK = mix(1.0 - 0.94 * uDeep, FLASH_LIFT, REVEAL);
   col *= deepK;
+  col = mix(col, mirror, water * uDeep * (1.0 - REVEAL));
   col += uDeep * alb * uMoonCol * 0.035 * uMoonK * smoothstep(0.3, 0.8, dot(n, uMoonMap)) * smoothstep(2500.0, 8000.0, d) * (1.0 - uOvercast);
   col += heavR;
   // strong northern lights: the faintest green on snow and on the far range's faces toward the north

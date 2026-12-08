@@ -8,7 +8,9 @@
 // arch across the zenith. Under cloud they are seen only through its gaps (the dome draws them under the cloud); none
 // in rain, storm, snow or fog. Their folds drift by a clock of their own that runs with the wall's time, never the
 // sky's hour (the hour can be run fast; they must not race); under reduced motion that clock stops and they hang still
-// at a middling strength.
+// at a middling strength. When they are strong, now and then a further curtain stands far off in the east, an arc over
+// the far range from the north round into the east, where the lounge's glass looks: it comes and goes by a slower
+// curve of its own, with spells when it is not there.
 
 import type { Rng } from './land/noise.ts';
 
@@ -22,9 +24,11 @@ export interface AuroraNow {
   t: number;
   /** km: how far north of the eye the nearer curtain's foot runs (below zero it has come past the zenith) */
   y: number;
+  /** 0..1 how strong the arc in the east is (never more than they are) */
+  arc: number;
 }
 
-export const NO_AURORA: AuroraNow = { k: 0, t: 0, y: 200 };
+export const NO_AURORA: AuroraNow = { k: 0, t: 0, y: 200, arc: 0 };
 
 /** The development switch (the sky's control: off, as the night has it, strong), one for every sky on the page; a
  *  visitor's page never moves it from the night's own. */
@@ -44,6 +48,7 @@ const TAU = Math.PI * 2;
 export class Aurora {
   private t = 0;
   private k = 0;
+  private arc = 0;
   private readonly ph: number[];
   /** the first step takes its strength at once (a page opening on two in the morning opens on the lights) */
   private fresh = true;
@@ -61,6 +66,15 @@ export class Aurora {
     return x * x * (3 - 2 * x);
   }
 
+  /** The arc in the east (0..1) at a time on their clock, as far as their strength allows it: slower surges than
+   *  theirs, and spells without it. */
+  arcActivity(t: number): number {
+    const p = this.ph;
+    const v = 0.5 + 0.35 * Math.sin((TAU * t) / 190 + p[3]!) + 0.2 * Math.sin((TAU * t) / 83 + p[0]! * 1.7);
+    const x = Math.max(0, Math.min(1, (v - 0.35) / 0.45));
+    return x * x * (3 - 2 * x);
+  }
+
   /** One step. `deep` 0..1 is how far into the deep of the night it is, `dark` how dark the hour alone makes it (they
    *  are a hint before the deep, and when asked for strong, out all night), `open` 0..1 how much of the sky the
    *  weather leaves open to them. */
@@ -73,9 +87,13 @@ export class Aurora {
     if (mode === 'strong') want = dark * dark * open;
     else if (mode === 'night') want = (reduced ? 0.6 : this.activity(t)) * (0.12 * dark + 0.88 * deep) * open;
     want = Math.max(0, Math.min(1, Number.isFinite(want) ? want : 0));
-    this.k = this.fresh ? want : this.k + (want - this.k) * (1 - Math.exp(-dt / EASE));
-    this.fresh = false;
+    const ease = 1 - Math.exp(-dt / EASE);
+    this.k = this.fresh ? want : this.k + (want - this.k) * ease;
     const k = this.k;
-    return { k, t, y: AURORA_REACH.faint + (AURORA_REACH.strong - AURORA_REACH.faint) * Math.pow(k, 1.3) };
+    const g = Math.max(0, Math.min(1, (k - 0.45) / 0.4));
+    const arcWant = g * g * (3 - 2 * g) * this.arcActivity(t);
+    this.arc = this.fresh ? arcWant : this.arc + (arcWant - this.arc) * ease;
+    this.fresh = false;
+    return { k, t, y: AURORA_REACH.faint + (AURORA_REACH.strong - AURORA_REACH.faint) * Math.pow(k, 1.3), arc: this.arc };
   }
 }

@@ -535,7 +535,7 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   (u.uMetP!.value as Vector3).set(...mt.from);
   (u.uMetT!.value as Vector3).set(...mt.along);
   (u.uMet!.value as Vector4).set(mt.head, mt.trail, mt.light, 0);
-  (u.uAur!.value as Vector4).set(k.aurora.k, k.aurora.t, k.aurora.y, 0);
+  (u.uAur!.value as Vector4).set(k.aurora.k, k.aurora.t, k.aurora.y, k.aurora.arc);
   const b2 = k.bolt2;
   (u.uBoltB!.value as Vector4).set(b2.az, b2.elTop, b2.elBottom, b2.channel);
   (u.uBoltB2!.value as Vector4).set(b2.seed, b2.kind, b2.power, b2.distance);
@@ -547,7 +547,7 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
     ['uWallCool', k.wallCool], ['uWaterDark', k.waterDark], ['uFogCol', k.fogCol], ['uOverCloud', k.overCloud],
     ['uOverCloudDark', k.overCloudDark], ['uRainCol', k.rainCol], ['uSnowCol', k.snowCol], ['uFlashCol', k.flashCol],
     ['uSunDisc', k.sunDisc], ['uMoonCol', k.moonCol], ['uMoonDark', k.moonDark], ['uStarCol', k.starCol],
-    ['uStarWarm', k.starWarm], ['uStarCold', k.starCold], ['uBandCore', k.bandCore], ['uBandArm', k.bandArm],
+    ['uStarWarm', k.starWarm], ['uStarCold', k.starCold], ['uBandCore', k.bandCore], ['uBandRose', k.bandRose], ['uBandArm', k.bandArm],
     ['uAurGreen', k.auroraGreen], ['uAurViolet', k.auroraViolet], ['uAurRed', k.auroraRed], ['uMeteorCol', k.meteorCol],
   ];
   for (const [n, c] of pairs) setV(u, n, c);

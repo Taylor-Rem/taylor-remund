@@ -208,6 +208,7 @@ export interface Look extends KeyColours {
   starWarm: Rgb;
   starCold: Rgb;
   bandCore: Rgb;
+  bandRose: Rgb;
   bandArm: Rgb;
   auroraGreen: Rgb;
   auroraViolet: Rgb;
@@ -474,6 +475,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     starWarm: linHex(HEAVENS.starWarm),
     starCold: linHex(HEAVENS.starCold),
     bandCore: linHex(HEAVENS.bandCore),
+    bandRose: linHex(HEAVENS.bandRose),
     bandArm: linHex(HEAVENS.bandArm),
     auroraGreen: linHex(HEAVENS.auroraGreen),
     auroraViolet: linHex(HEAVENS.auroraViolet),

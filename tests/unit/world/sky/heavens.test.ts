@@ -129,10 +129,13 @@ describe('shooting stars', () => {
 describe('the northern lights', () => {
   const run = (seconds: number, deep: number, dark: number, open: number, reduced = false, dt = 1 / 30) => {
     const a = new Aurora(rng(8));
-    const ks: number[] = [], ys: number[] = [];
+    const ks: number[] = [], ys: number[] = [], arcs: number[] = [];
     for (let t = 0; t < seconds; t += dt) {
       const n = a.step(dt, deep, dark, open, reduced);
-      for (const x of [n.k, n.t, n.y]) expect(Number.isFinite(x)).toBe(true);
+      for (const x of [n.k, n.t, n.y, n.arc]) expect(Number.isFinite(x)).toBe(true);
+      expect(n.arc).toBeGreaterThanOrEqual(0);
+      expect(n.arc).toBeLessThanOrEqual(1);
+      arcs.push(n.arc);
       expect(n.k).toBeGreaterThanOrEqual(0);
       expect(n.k).toBeLessThanOrEqual(1);
       expect(n.y).toBeGreaterThanOrEqual(AURORA_REACH.strong - 1e-9);
@@ -140,7 +143,7 @@ describe('the northern lights', () => {
       ks.push(n.k);
       ys.push(n.y);
     }
-    return { ks, ys };
+    return { ks, ys, arcs };
   };
 
   it('out for most of the deep hour, with quiet spells, surging slowly', () => {
@@ -157,6 +160,24 @@ describe('the northern lights', () => {
     expect(longest / 30).toBeGreaterThan(20);
     // slow: never more than a tenth of its range in a second
     for (let i = 30; i < ks.length; i += 30) expect(Math.abs(ks[i]! - ks[i - 30]!)).toBeLessThan(0.1);
+  });
+
+  it('strong, an arc in the east now and then: it comes and goes slowly, with spells without it', () => {
+    try {
+      setAuroraMode('strong');
+      const { arcs } = run(1800, 1, 1, 1);
+      const up = arcs.filter((x) => x > 0.3).length / arcs.length;
+      expect(up).toBeGreaterThan(0.2);
+      expect(up).toBeLessThan(0.9);
+      expect(Math.max(...arcs)).toBeGreaterThan(0.8);
+      expect(Math.min(...arcs.slice(300))).toBeLessThan(0.05);
+      for (let i = 30; i < arcs.length; i += 30) expect(Math.abs(arcs[i]! - arcs[i - 30]!)).toBeLessThan(0.1);
+      // and none while they are weak
+      setAuroraMode('night');
+      expect(Math.max(...run(600, 0, 1, 1).arcs)).toBe(0);
+    } finally {
+      setAuroraMode('night');
+    }
   });
 
   it('a hint before the deep, none in closed weather, none when switched off; strong when asked', () => {
