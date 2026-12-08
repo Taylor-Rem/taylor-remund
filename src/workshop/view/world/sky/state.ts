@@ -213,6 +213,9 @@ export interface Look extends KeyColours {
   meteor: MeteorView;
   starWarm: Rgb;
   starCold: Rgb;
+  /** 0..1 how far a fog lies down in the valley, below the house, as a morning's does (its top under the house's floor,
+   *  the ridges and the sky standing out of it); none by day or by night */
+  fogLie: number;
   bandCore: Rgb;
   bandRose: Rgb;
   bandArm: Rgb;
@@ -337,6 +340,13 @@ export class SkyModel {
 /** How much of the heavens shows (the look's `heavK`): the brightest stars whenever the stars are out at all; the
  *  middling, the faint and the band with its dust of stars thinned by the moon while it is up (the more the fainter),
  *  whole once it is down (it sets before the deep), and fuller again as the deep comes in. */
+/** How far a fog lies in the valley at an hour (0..1, times how much fog there is): a morning's, from before dawn until
+ *  the middle of the morning, when it lifts and is the day's fog again. */
+export const fogLieAt = (hour: number): number => {
+  const h = ((hour % 24) + 24) % 24;
+  return smooth(4.5, 6, h) * (1 - smooth(8.5, 10.5, h));
+};
+
 export function heavensShown(stars: number, deep: number, moonK: number): [number, number, number, number] {
   return [stars, stars * (0.8 + 0.2 * deep) * (1 - 0.3 * moonK), stars * (0.5 + 0.5 * deep) * (1 - 0.6 * moonK), stars * (0.55 + 0.45 * deep) * (1 - 0.75 * moonK)];
 }
@@ -494,6 +504,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     meteor: NO_METEOR,
     starWarm: linHex(HEAVENS.starWarm),
     starCold: linHex(HEAVENS.starCold),
+    fogLie: fogLieAt(hour) * w.fog,
     bandCore: linHex(HEAVENS.bandCore),
     bandRose: linHex(HEAVENS.bandRose),
     bandArm: linHex(HEAVENS.bandArm),

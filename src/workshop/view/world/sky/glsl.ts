@@ -116,6 +116,7 @@ uniform vec3 uMetT;
 uniform vec4 uMet;
 // the northern lights: (strength, their own clock s, the nearer curtain's distance north km, -)
 uniform vec4 uAur;
+uniform float uFogLie;
 uniform vec3 uStarWarm;
 uniform vec3 uStarCold;
 uniform vec3 uBandCore;
@@ -852,6 +853,13 @@ vec3 fallVeil(vec3 lc, vec3 u, float d, float lit) {
   return mix(lc, water, a);
 }
 
+// the sun's warmth in a fog, low over the horizon toward it, round sunrise and sunset
+vec3 fogSun(vec3 m) {
+  if (uWeather.w < 0.01) return vec3(0.0);
+  float da = angDiff(azOf(m), uBodies.x);
+  return uGlow * uWeather.w * 0.4 * exp(-da * da / (2.0 * 45.0 * 45.0)) * smoothstep(-9.0, -1.0, uBodies.y) * (1.0 - smoothstep(6.0, 22.0, uBodies.y)) * (1.0 - smoothstep(-2.0, 25.0, elOf(m)) * 0.6);
+}
+
 // ---- the land in a direction from the camera (map space), from one panorama: found by its depth (so it shifts with
 // the camera as a real place does), coloured for the hour, then the fog and the veil of rain or snow
 vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 off, out float cov, out float d) {
@@ -903,8 +911,14 @@ vec3 landAt(sampler2D L0, sampler2D L1, sampler2D L2, vec4 pano, vec3 m, vec3 of
   vec3 lc = shadeLand(L0, L1, L2, panoUV(u, pano), u, cov, d, lit);
   lc = fallVeil(lc, u, d, lit);
   float fa = 1.0 - exp(-d / uFogDist);
+  // (a morning's fog lies in the valley: the lake and the valley floor in it, its top a little under the house's floor,
+  // the near wall above the house and the ridges standing out of it)
+  if (uFogLie > 0.001) {
+    float zl = uZ.x + texture2D(L1, panoUV(u, pano)).a * (uZ.y - uZ.x);
+    fa *= 1.0 - uFogLie * 0.92 * smoothstep(uLake + 90.0, uLake + 260.0, zl);
+  }
   // (the air between holds the night's dark, and a flash's light)
-  return mix(lc, mix(uHaze, uFogCol, max(uWeather.w, 0.5)) * mix(1.0 - 0.9 * uDeep, FLASH_LIFT, REVEAL) + uFlashCol * uFlash * 0.12 * FLASH_LIFT, fa);
+  return mix(lc, (mix(uHaze, uFogCol, max(uWeather.w, 0.5)) + fogSun(u)) * mix(1.0 - 0.9 * uDeep, FLASH_LIFT, REVEAL) + uFlashCol * uFlash * 0.12 * FLASH_LIFT, fa);
 }
 
 // ---- spray: a soft wash where the fall strikes the rock, taller than wide, its edge broken; hidden by nearer land
@@ -1026,7 +1040,8 @@ vec3 outsideAt(vec3 dHouse, vec3 camHouse, float withAir) {
   if (uBoltB.w > 0.01) col += boltLight(m, landD, uBoltB, uBoltB2, boltPix);
   // fog over the sky too
   // (the land has had its fog by its distance: this is for the sky)
-  col = mix(col, uFogCol * (1.0 - 0.85 * uDeep), uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov));
+  // (a fog lying in the valley leaves the sky above it open)
+  col = mix(col, (uFogCol + fogSun(m)) * (1.0 - 0.85 * uDeep), uWeather.w * 0.85 * (1.0 - smoothstep(-5.0, 30.0, elOf(m)) * 0.5) * (1.0 - landCov) * (1.0 - uFogLie * 0.85 * smoothstep(-1.0, 5.0, elOf(m))));
   if (uDebug > 0.5) return col;
   if (withAir > 0.5) col = air(col, m, landD);
   // the grain of the paper it is painted on

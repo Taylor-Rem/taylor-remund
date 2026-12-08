@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { WEATHERS, type SkyState, type Weather } from '../../../../src/workshop/view/world/contract.ts';
-import { CALM, deepAt, Gusts, SkyModel, coloursAt, compose, defaultSkyline, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
+import { CALM, deepAt, fogLieAt, Gusts, SkyModel, coloursAt, compose, defaultSkyline, moonAt, sunAt, WEATHER_TARGETS } from '../../../../src/workshop/view/world/sky/state.ts';
 import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
 import { DEFAULT_PRESENTATION } from '../../../../src/workshop/view/world/contract.ts';
 import { brighteningCurve, SEEN } from '../../../../src/workshop/view/world/sky/lightning.ts';
@@ -19,6 +19,26 @@ const run = (m: SkyModel, seconds: number, dt = 1 / 60): SkyState => {
   for (let t = 0; t < seconds; t += dt) s = m.step(dt).state;
   return s;
 };
+
+describe('a morning fog lies in the valley', () => {
+  it('from before dawn to the middle of the morning, and not by day or by night', () => {
+    expect(fogLieAt(6)).toBeCloseTo(1, 6);
+    expect(fogLieAt(8)).toBeCloseTo(1, 6);
+    expect(fogLieAt(12)).toBe(0);
+    expect(fogLieAt(2)).toBe(0);
+    expect(fogLieAt(30)).toBeCloseTo(fogLieAt(6), 9);
+    for (let h = 0; h < 24; h += 0.25) {
+      expect(fogLieAt(h)).toBeGreaterThanOrEqual(0);
+      expect(fogLieAt(h)).toBeLessThanOrEqual(1);
+    }
+  });
+  it('only in fog, and only in the morning', () => {
+    const look = (hour: number, weather: Weather) => new SkyModel({ hour, weather }, { reducedMotion: false }).step(0).look;
+    expect(look(6, 'fog').fogLie).toBeGreaterThan(0.9);
+    expect(look(6, 'clear').fogLie).toBe(0);
+    expect(look(12, 'fog').fogLie).toBe(0);
+  });
+});
 
 describe('the sun by hour', () => {
   it('rises in the east-north-east before five, stands south at noon, sets west-north-west after seven', () => {

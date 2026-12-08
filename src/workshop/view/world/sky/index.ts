@@ -536,6 +536,7 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   (u.uMetT!.value as Vector3).set(...mt.along);
   (u.uMet!.value as Vector4).set(mt.head, mt.trail, mt.light, 0);
   (u.uAur!.value as Vector4).set(k.aurora.k, k.aurora.t, k.aurora.y, k.aurora.arc);
+  u.uFogLie!.value = k.fogLie;
   const b2 = k.bolt2;
   (u.uBoltB!.value as Vector4).set(b2.az, b2.elTop, b2.elBottom, b2.channel);
   (u.uBoltB2!.value as Vector4).set(b2.seed, b2.kind, b2.power, b2.distance);
