@@ -56,7 +56,13 @@ export const moonAt = (hour: number): { az: number; el: number } => {
   const u = (h - MOON.rise) / (MOON.set - MOON.rise);
   // up between rise and set; below the horizon either side, as deep as the arc is high at most
   const el = u >= 0 && u <= 1 ? MOON.top * Math.sin(Math.PI * u) : -MOON.top * Math.sin(Math.PI * Math.min(0.5, u < 0 ? -u : u - 1));
-  const az = MOON.riseAz + (MOON.setAz - MOON.riseAz) * u;
+  // (its bearing: along the arc while it is up, and on round under the horizon from where it set to where it rises, so
+  // it turns once a day with no jump at any hour)
+  const up = MOON.set - MOON.rise;
+  const since = (((hour - MOON.rise) % 24) + 24) % 24;
+  const az = since <= up
+    ? MOON.riseAz + ((MOON.setAz - MOON.riseAz) * since) / up
+    : MOON.setAz + ((MOON.riseAz + 360 - MOON.setAz) * (since - up)) / (24 - up);
   return { az: ((az % 360) + 360) % 360, el };
 };
 
@@ -245,6 +251,9 @@ export class SkyModel {
   private w: WeatherMix;
   private wet = 0;
   private snowCover = 0;
+  /** hours a wall second the hour has lately moved, smoothed; and how far the stars' points are dimmed for it (0..1) */
+  private hourRate = 0;
+  private racing = 0;
   private readonly lightning: Lightning;
   private readonly gusts: Gusts;
   private readonly aurora: Aurora;
@@ -288,6 +297,7 @@ export class SkyModel {
     // (NaN, a negative or an infinite step is no step: a NaN let in here would stay in every number after it)
     dt = dt >= 0 && Number.isFinite(dt) ? Math.min(dt, 0.5) : 0;
     // the hour: the short way round the clock
+    const before = this.hour;
     let dh = this.target.hour - this.hour;
     if (dh > 12) dh -= 24;
     if (dh < -12) dh += 24;
@@ -310,6 +320,16 @@ export class SkyModel {
     const open = (1 - lk.overcast) * (1 - w.fog) * (1 - w.rain) * (1 - w.snow) * (1 - w.storm);
     lk.aurora = this.aurora.step(dt, lk.deep, lk.night, open, this.reduced);
     lk.meteor = this.meteors.step(dt, lk.stars * (0.35 + 0.65 * lk.deep), this.reduced);
+    // (while the hour races, as the development clock can make it, the heavens turn faster than an eye can follow and
+    // their points would blink across the window's bars: they dim until it rests, then come back)
+    if (dt > 0) {
+      const moved = Math.abs(((this.hour - before + 36) % 24) - 12);
+      this.hourRate += (moved / dt - this.hourRate) * (1 - Math.exp(-dt / 0.4));
+      const want = smooth(0.12, 0.6, this.hourRate);
+      this.racing += (want - this.racing) * (1 - Math.exp(-dt / (want > this.racing ? 0.25 : 1.5)));
+    }
+    const dim = 1 - 0.9 * this.racing;
+    lk.heavK = [lk.heavK[0] * dim, lk.heavK[1] * dim, lk.heavK[2] * dim, lk.heavK[3]];
     return out;
   }
 }

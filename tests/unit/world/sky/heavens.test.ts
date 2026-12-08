@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { angleBetween, apply, bandAt, BAND_AT_TWO, CORE_AT_TWO, dirOf, heavensMatrix, LATITUDE, Meteors, POLE, toHeavens, transpose, type MeteorView } from '../../../../src/workshop/view/world/sky/heavens.ts';
-import { Aurora, AURORA_REACH, auroraMode, setAuroraMode } from '../../../../src/workshop/view/world/sky/aurora.ts';
+import { Aurora, AURORA_MODES, AURORA_RATE, AURORA_REACH, AURORA_Y_RATE, auroraMode, setAuroraMode } from '../../../../src/workshop/view/world/sky/aurora.ts';
 import { LATITUDE as SUN_LATITUDE, SkyModel, defaultSkyline, heavensShown } from '../../../../src/workshop/view/world/sky/state.ts';
 import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
 
@@ -126,6 +126,36 @@ describe('shooting stars', () => {
   });
 });
 
+describe('the stars while the hour races', () => {
+  // (the development clock at its fastest turns the heavens fifteen degrees a second: their points would blink across
+  // the window's bars, so they dim while it races and come back when it rests; the band is left)
+  const runAt = (m: SkyModel, from: number, hps: number, seconds: number, dt = 1 / 60): number[] => {
+    const ks: number[] = [];
+    let h = from;
+    for (let t = 0; t < seconds; t += dt) {
+      h += hps * dt;
+      m.set({ hour: h, weather: 'clear' });
+      ks.push(m.step(dt).look.heavK[0]);
+    }
+    return ks;
+  };
+
+  it('dim while it runs an hour a second and come back when it rests; the slower clocks leave them', () => {
+    const m = new SkyModel({ hour: 0.5, weather: 'clear' }, { reducedMotion: false });
+    const rest = m.step(1 / 60).look.heavK[0];
+    expect(rest).toBeGreaterThan(0.9);
+    const racing = runAt(m, 0.5, 1, 2);
+    expect(racing.at(-1)!).toBeLessThan(rest * 0.3);
+    // never a jump: it fades both ways
+    for (let i = 1; i < racing.length; i++) expect(Math.abs(racing[i]! - racing[i - 1]!)).toBeLessThan(0.1);
+    const after = runAt(m, 2.5, 0, 6);
+    expect(after.at(-1)!).toBeGreaterThan(rest * 0.97);
+    for (let i = 1; i < after.length; i++) expect(Math.abs(after[i]! - after[i - 1]!)).toBeLessThan(0.05);
+    const slow = new SkyModel({ hour: 0.5, weather: 'clear' }, { reducedMotion: false });
+    expect(Math.min(...runAt(slow, 0.5, 1 / 20, 10))).toBeGreaterThan(rest * 0.97);
+  });
+});
+
 describe('the northern lights', () => {
   const run = (seconds: number, deep: number, dark: number, open: number, reduced = false, dt = 1 / 30) => {
     const a = new Aurora(rng(8));
@@ -192,6 +222,89 @@ describe('the northern lights', () => {
       expect(run(60, 0, 1, 1).ys.at(-1)).toBeLessThan(0);
       setAuroraMode('nonsense' as never);
       expect(auroraMode()).toBe('strong');
+    } finally {
+      setAuroraMode('night');
+    }
+  });
+
+  // the times at which a value turns back, a turn counting once it has come back from its extreme by `by`
+  const turns = (xs: number[], dt: number, by: number): number[] => {
+    const at: number[] = [];
+    let dir = 0, hi = xs[0]!, lo = xs[0]!;
+    xs.forEach((x, i) => {
+      hi = Math.max(hi, x);
+      lo = Math.min(lo, x);
+      if (dir !== -1 && x < hi - by) {
+        if (dir === 1) at.push(i * dt);
+        dir = -1;
+        lo = hi = x;
+      } else if (dir !== 1 && x > lo + by) {
+        if (dir === -1) at.push(i * dt);
+        dir = 1;
+        lo = hi = x;
+      }
+    });
+    return at;
+  };
+
+  it('the switch pressed as fast as a hand can never makes them flicker, nor under reduced motion', () => {
+    try {
+      for (const every of [0.15, 0.4])
+        for (const reduced of [false, true])
+          for (const dt of [1 / 60, 1 / 30, 0.083])
+            for (const seed of [1, 8, 13]) {
+              setAuroraMode('night');
+              const a = new Aurora(rng(seed));
+              for (let t = 0; t < 5; t += dt) a.step(dt, 1, 1, 1, reduced);
+              let p = a.step(dt, 1, 1, 1, reduced);
+              const ks: number[] = [], ys: number[] = [], arcs: number[] = [];
+              let next = 0, i = 0;
+              for (let t = 0; t < 60; t += dt) {
+                if (t >= next) {
+                  i = (i + 1) % AURORA_MODES.length;
+                  setAuroraMode(AURORA_MODES[i]!);
+                  next += every;
+                }
+                const n = a.step(dt, 1, 1, 1, reduced);
+                expect(Math.abs(n.k - p.k)).toBeLessThanOrEqual(AURORA_RATE * dt + 1e-12);
+                expect(Math.abs(n.arc - p.arc)).toBeLessThanOrEqual(AURORA_RATE * dt + 1e-12);
+                expect(Math.abs(n.y - p.y)).toBeLessThanOrEqual(AURORA_Y_RATE * dt + 1e-9);
+                // under reduced motion the curtains never move: the switch is only a slow fade
+                if (reduced) expect(n.y).toBe(p.y);
+                ks.push(n.k);
+                ys.push(n.y);
+                arcs.push(n.arc);
+                p = n;
+              }
+              // nothing turns back faster than once a second (by a hundredth of its range; the curtain by 50 m)
+              for (const at of [turns(ks, dt, 0.01), turns(arcs, dt, 0.01), turns(ys, dt, 0.05)])
+                for (let j = 1; j < at.length; j++) expect(at[j]! - at[j - 1]!).toBeGreaterThan(1);
+            }
+    } finally {
+      setAuroraMode('night');
+    }
+  });
+
+  it('whatever moves them (the night, the switch, the weather, the hour), never faster than their limits, at any frame time', () => {
+    try {
+      for (const dt of [1 / 60, 1 / 30, 0.083, 0.25])
+        for (const seed of [1, 2, 3, 8, 13])
+          for (const mode of ['night', 'strong'] as const) {
+            setAuroraMode(mode);
+            const a = new Aurora(rng(seed));
+            const r = rng(seed + 100);
+            let p = a.step(dt, 1, 1, 1, false);
+            for (let t = 0; t < 900; t += dt) {
+              // (now and then the hour or the weather jumps)
+              const jump = r() < 0.01;
+              const n = a.step(dt, jump ? r() : 1, jump ? r() : 1, jump ? r() : 1, false);
+              expect(Math.abs(n.k - p.k)).toBeLessThanOrEqual(AURORA_RATE * dt + 1e-12);
+              expect(Math.abs(n.arc - p.arc)).toBeLessThanOrEqual(AURORA_RATE * dt + 1e-12);
+              expect(Math.abs(n.y - p.y)).toBeLessThanOrEqual(AURORA_Y_RATE * dt + 1e-9);
+              p = n;
+            }
+          }
+      expect(AURORA_RATE).toBeLessThanOrEqual(0.1);
     } finally {
       setAuroraMode('night');
     }

@@ -8,6 +8,7 @@ import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
 import { DEFAULT_PRESENTATION } from '../../../../src/workshop/view/world/contract.ts';
 import { brighteningCurve, SEEN } from '../../../../src/workshop/view/world/sky/lightning.ts';
 import { bearingOf } from '../../../../src/workshop/view/world/sky/space.ts';
+import { readFileSync } from 'node:fs';
 
 const at = (hour: number, weather: (typeof WEATHERS)[number] = 'clear'): SkyState => {
   const m = new SkyModel({ hour, weather }, { reducedMotion: false });
@@ -90,6 +91,39 @@ describe('the sun by hour', () => {
     // and it rises after it, over the lake
     expect(moonAt(20.5).el).toBeGreaterThan(0);
     expect(moonAt(20.5).az).toBeLessThan(110);
+  });
+
+  it('turns its bearing once a day with no jump at any hour, noon and midnight too', () => {
+    let p = moonAt(0).az;
+    for (let h = 0.01; h <= 24.0001; h += 0.01) {
+      const az = moonAt(h % 24).az;
+      const d = Math.abs(((az - p + 540) % 360) - 180);
+      expect(d).toBeLessThan(0.5);
+      p = az;
+    }
+  });
+
+  // The approved dusk is held: the whole state the house is told at the default hour, in every weather, as recorded
+  // when the night sky came (checked then against main before it, every field equal), but for the moon's direction,
+  // which the painted arc moved while the moon is down and gives no light.
+  it('the default dusk is the one approved, in every weather, but for where the moon is while it is down', () => {
+    const DUSK = JSON.parse(readFileSync(new URL('./dusk-state.json', import.meta.url), 'utf8')) as Record<Weather, unknown>;
+    const same = (a: unknown, b: unknown, path: string): void => {
+      if (typeof b === 'number') {
+        expect(typeof a, path).toBe('number');
+        expect(Math.abs((a as number) - b), path).toBeLessThan(1e-9);
+      } else if (b && typeof b === 'object') {
+        expect(a && typeof a === 'object', path).toBe(true);
+        expect(Object.keys(a as object).filter((k) => !(path === '.moon' && k === 'dir')).sort(), path).toEqual(Object.keys(b).sort());
+        for (const k of Object.keys(b)) same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
+      } else expect(a ?? null, path).toEqual(b);
+    };
+    expect(DEFAULT_PRESENTATION.hour).toBe(18.25);
+    for (const weather of WEATHERS) {
+      const s = at(DEFAULT_PRESENTATION.hour, weather);
+      expect(s.moon.strength).toBe(0);
+      same(JSON.parse(JSON.stringify(s)), DUSK[weather], '');
+    }
   });
 });
 

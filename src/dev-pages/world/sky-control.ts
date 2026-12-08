@@ -180,6 +180,11 @@ export function mountSkyControl(host: HTMLElement, outside: { set(p: Presentatio
       const i = WEATHERS.indexOf(p.weather);
       apply({ weather: WEATHERS[(i + (e.shiftKey ? WEATHERS.length - 1 : 1)) % WEATHERS.length]! });
     } else if (e.key === 'l' || e.key === 'L') {
+      // (a key held down switches once: the lights are never cycled at the key's repeat)
+      if (e.repeat) {
+        e.preventDefault();
+        return;
+      }
       const i = AURORA_MODES.indexOf(auroraMode());
       setAurora(AURORA_MODES[(i + (e.shiftKey ? AURORA_MODES.length - 1 : 1)) % AURORA_MODES.length]!);
     } else return;

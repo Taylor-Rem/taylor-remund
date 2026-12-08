@@ -11,6 +11,11 @@
 // at a middling strength. When they are strong, now and then a further curtain stands far off in the east, an arc over
 // the far range from the north round into the east, where the lounge's glass looks: it comes and goes by a slower
 // curve of its own, with spells when it is not there.
+//
+// Nothing makes them flicker: whatever moves their strength (the development switch pressed as fast as a hand can, the
+// weather closing, the hour jumping, a surge), it is smoothed twice and can change by no more than a small part of its
+// range in a second, and the curtains' place has a limit of its own, so a curtain can only turn back over seconds. Under
+// reduced motion the curtains stand in one place and a change of strength is only a slow fade.
 
 import type { Rng } from './land/noise.ts';
 
@@ -40,15 +45,33 @@ export const auroraMode = (): AuroraMode => switched;
 
 /** The nearer curtain's distance north (km) when faint and when strongest. */
 export const AURORA_REACH = { faint: 190, strong: -30 } as const;
-/** Seconds their strength takes to follow (a switch of mode, the weather closing, the hour moving). */
+/** Seconds their strength takes to follow (a switch of mode, the weather closing, the hour moving): first the
+ *  target is smoothed, then the strength follows the smoothed target. */
+const SMOOTH = 2;
 const EASE = 3;
+/** The most their strength, and the arc's, may change in a second, whatever the cause. */
+export const AURORA_RATE = 0.08;
+/** The most the nearer curtain may move in a second, km; the seconds it takes to follow their strength; and how far
+ *  (km) their strength may ask it to move before it moves at all, so a small swing of their strength never sways it. */
+export const AURORA_Y_RATE = 10;
+const Y_EASE = 2;
+const Y_SLACK = 3;
+/** Under reduced motion the curtains stand where they would at this strength. */
+export const AURORA_STILL_K = 0.6;
+
+const reachAt = (k: number): number => AURORA_REACH.faint + (AURORA_REACH.strong - AURORA_REACH.faint) * Math.pow(k, 1.3);
+/** x moved toward `to` by the share `e` of the way, but never by more than `most`. */
+const follow = (x: number, to: number, e: number, most: number): number => x + Math.max(-most, Math.min(most, (to - x) * e));
 
 const TAU = Math.PI * 2;
 
 export class Aurora {
   private t = 0;
   private k = 0;
+  private kW = 0;
   private arc = 0;
+  private arcW = 0;
+  private y: number = AURORA_REACH.faint;
   private readonly ph: number[];
   /** the first step takes its strength at once (a page opening on two in the morning opens on the lights) */
   private fresh = true;
@@ -87,13 +110,27 @@ export class Aurora {
     if (mode === 'strong') want = dark * dark * open;
     else if (mode === 'night') want = (reduced ? 0.6 : this.activity(t)) * (0.12 * dark + 0.88 * deep) * open;
     want = Math.max(0, Math.min(1, Number.isFinite(want) ? want : 0));
+    const smooth = 1 - Math.exp(-dt / SMOOTH);
     const ease = 1 - Math.exp(-dt / EASE);
-    this.k = this.fresh ? want : this.k + (want - this.k) * ease;
+    const most = AURORA_RATE * dt;
+    if (this.fresh) this.kW = this.k = want;
+    else {
+      this.kW += (want - this.kW) * smooth;
+      this.k = follow(this.k, this.kW, ease, most);
+    }
     const k = this.k;
     const g = Math.max(0, Math.min(1, (k - 0.45) / 0.4));
-    const arcWant = g * g * (3 - 2 * g) * this.arcActivity(t);
-    this.arc = this.fresh ? arcWant : this.arc + (arcWant - this.arc) * ease;
+    // (never more than they are)
+    const arcWant = Math.min(k, g * g * (3 - 2 * g) * this.arcActivity(t));
+    if (this.fresh) this.arcW = this.arc = arcWant;
+    else {
+      this.arcW += (arcWant - this.arcW) * smooth;
+      this.arc = Math.min(1, Math.max(0, follow(this.arc, this.arcW, ease, most)));
+    }
+    const yWant = reachAt(reduced ? AURORA_STILL_K : k);
+    const yTo = Math.max(yWant - Y_SLACK, Math.min(yWant + Y_SLACK, this.y));
+    this.y = this.fresh || reduced ? yWant : follow(this.y, yTo, 1 - Math.exp(-dt / Y_EASE), AURORA_Y_RATE * dt);
     this.fresh = false;
-    return { k, t, y: AURORA_REACH.faint + (AURORA_REACH.strong - AURORA_REACH.faint) * Math.pow(k, 1.3), arc: this.arc };
+    return { k, t, y: this.y, arc: this.arc };
   }
 }
