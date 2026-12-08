@@ -219,6 +219,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     (u.uPano!.value as Vector4).set(b.pano.w, b.pano.h, b.pano.e0, b.pano.e1);
     u.uMix!.value = mixK;
     u.uLake!.value = b.lakeLevel;
+    u.uEyeUp!.value = eyeMap.z - b.lakeLevel;
     placeThings(b);
     const at = performance.now() - born;
     if (full) stats = { ...stats, bakeMs: b.ms.map + b.ms.survey + b.ms.layIn + b.ms.marks, paintMs, marks: b.counts.marks, gpuBytes: b.pano.w * b.pano.h * 4 * 3, fullMs: at, fullBake: b.ms };

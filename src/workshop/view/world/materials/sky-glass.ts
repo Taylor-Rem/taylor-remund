@@ -241,7 +241,18 @@ void main() {
   col = mix(col, frostCol, fa);
   // (the snow lying over it: by day the light through it, less where it is thick; by night dark, the room's warmth on it)
   vec3 lyingCol = uFrost * mix(0.95, 0.5, lyingThick) * (0.05 + 0.95 * (1.0 - uDark)) + uRoom * uDark * 0.05;
-  col = mix(col, lyingCol, lying * 0.95);
+  // (seen from outside, from above the roof, it is snow in the outside's light as the land's snow is: the sky's, the
+  // sun's and the moon's on it, so by night dark and cold; the room's warmth is only seen from under it)
+  float lyingW = lying * 0.95;
+  if (dot(V, uPN) < 0.0) {
+    vec3 nM = toMap(uPN);
+    vec3 outLight = uAmbCol * uAmbK * 2.0 + uSunCol * uSunK * clamp(dot(nM, uSunMap) * 1.4, 0.0, 1.0) + uMoonCol * 0.35 * uMoonK * clamp(dot(nM, uMoonMap) * 1.4, 0.0, 1.0);
+    lyingCol = uSnowCol * mix(0.82, 0.7, lyingThick) * outLight * (1.0 - 0.9 * uDeep);
+    // (laid over the pane as it is, so where the snow thins it is the snow fading and not the room's warm light that
+    // the bare glass carries from outside: that made a tan band round every patch)
+    lyingW = lyingW / max(lyingW + max(a, fa) * (1.0 - lyingW), 1e-4);
+  }
+  col = mix(col, lyingCol, lyingW);
   a = max(a, max(fa, lying * 0.95));
   // the glass itself: a breath of tint by day; by night the room's warm light comes back off it
   float fres = pow(1.0 - abs(dot(V, uPN)), 3.0);

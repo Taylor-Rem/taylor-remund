@@ -58,6 +58,7 @@ export function outsideUniforms(): Uniforms {
     uDepthMin: { value: 2 },
     uZ: { value: new Vector2(1500, 4700) },
     uLake: { value: 1909 },
+    uEyeUp: { value: 300 },
     uSunMap: v3(),
     uMoonMap: v3(),
     uBodies: { value: new Vector4() },
