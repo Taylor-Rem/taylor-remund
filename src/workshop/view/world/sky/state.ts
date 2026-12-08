@@ -9,7 +9,7 @@ import { houseDir } from './space.ts';
 import { rng, type Rng } from './land/noise.ts';
 import { Lightning, NO_BOLT, type BoltView, type LightningFrame } from './lightning.ts';
 import { WORKSHOP_Z } from './land/geo.ts';
-import { Aurora, NO_AURORA, type AuroraNow } from './aurora.ts';
+import { Aurora, AuroraLight, NO_AURORA, type AuroraNow } from './aurora.ts';
 import { Meteors, NO_METEOR, type MeteorView } from './heavens.ts';
 
 const RAD = Math.PI / 180;
@@ -260,6 +260,7 @@ export class SkyModel {
   private readonly lightning: Lightning;
   private readonly gusts: Gusts;
   private readonly aurora: Aurora;
+  private readonly auroraLight = new AuroraLight();
   private readonly meteors: Meteors;
   private readonly r: Rng;
   private readonly reduced: boolean;
@@ -322,6 +323,16 @@ export class SkyModel {
     const lk = out.look, w = lk.weather;
     const open = (1 - lk.overcast) * (1 - w.fog) * (1 - w.rain) * (1 - w.snow) * (1 - w.storm);
     lk.aurora = this.aurora.step(dt, lk.deep, lk.night, open, this.reduced);
+    // the lights as the rooms feel them: from where they stand, mostly their green, as strong as they are and as open
+    // and dark as the sky is, and slower than the sky (never null: strength 0 when there are none)
+    // (none until the dusk is over: the default dusk has none, whatever the faint hint in the sky then)
+    const al = this.auroraLight.step(dt, lk.aurora, open, smooth(0.9, 1, lk.night), this.reduced);
+    const g = lk.auroraGreen, v = lk.auroraViolet;
+    out.state.aurora = {
+      dir: houseDir((((Math.atan2(al.dir[0], al.dir[1]) / RAD) % 360) + 360) % 360, Math.asin(Math.max(-1, Math.min(1, al.dir[2]))) / RAD),
+      colour: [0.85 * g[0] + 0.15 * v[0], 0.85 * g[1] + 0.15 * v[1], 0.85 * g[2] + 0.15 * v[2]],
+      strength: al.strength,
+    };
     lk.meteor = this.meteors.step(dt, lk.stars * (0.35 + 0.65 * lk.deep), this.reduced);
     // (while the hour races, as the development clock can make it, the heavens turn faster than an eye can follow and
     // their points would blink across the window's bars: they dim until it rests, then come back)

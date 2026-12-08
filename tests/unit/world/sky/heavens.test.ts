@@ -6,7 +6,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { angleBetween, apply, bandAt, BAND_AT_TWO, CORE_AT_TWO, dirOf, heavensMatrix, LATITUDE, Meteors, POLE, toHeavens, transpose, type MeteorView } from '../../../../src/workshop/view/world/sky/heavens.ts';
-import { Aurora, AURORA_MODES, AURORA_RATE, AURORA_REACH, AURORA_Y_RATE, auroraMode, setAuroraMode } from '../../../../src/workshop/view/world/sky/aurora.ts';
+import { Aurora, AURORA_LIGHT_RATE, AURORA_LIGHT_TURN, AURORA_MODES, AURORA_RATE, AURORA_REACH, AURORA_Y_RATE, auroraMode, auroraWhere, setAuroraMode } from '../../../../src/workshop/view/world/sky/aurora.ts';
+import { DEFAULT_PRESENTATION, WEATHERS, type SkyLight, type V3 } from '../../../../src/workshop/view/world/contract.ts';
+import { readFileSync } from 'node:fs';
 import { LATITUDE as SUN_LATITUDE, SkyModel, defaultSkyline, heavensShown } from '../../../../src/workshop/view/world/sky/state.ts';
 import { rng } from '../../../../src/workshop/view/world/sky/land/noise.ts';
 
@@ -331,5 +333,115 @@ describe('the northern lights', () => {
     const clear = new SkyModel({ hour: 2, weather: 'clear' }, { reducedMotion: true });
     expect(clear.step(1 / 30).look.aurora.k).toBeGreaterThan(0.3);
     expect(clear.step(1 / 30).look.meteor.light).toBe(0);
+  });
+});
+
+// The northern lights as the rooms feel them (SkyState.aurora, the coordinator's acceptance line in contract.ts): from
+// where they stand, mostly their green, as strong as they are and as open and dark as the sky is, and slower than the
+// sky, so a wash on what faces the glass can never flicker where the sky does not.
+describe('the northern lights as the rooms feel them', () => {
+  const DEG = 180 / Math.PI;
+  const angle = (a: V3, b: V3): number => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * DEG;
+  const told = (m: SkyModel, dt: number): SkyLight => {
+    const a = m.step(dt).state.aurora;
+    expect(a).toBeTruthy();
+    return a!;
+  };
+  const sane = (a: SkyLight): void => {
+    for (const x of [...a.dir, ...a.colour, a.strength]) expect(Number.isFinite(x)).toBe(true);
+    expect(Math.hypot(...a.dir)).toBeCloseTo(1, 9);
+    for (const c of a.colour) {
+      expect(c).toBeGreaterThanOrEqual(0);
+      expect(c).toBeLessThanOrEqual(1);
+    }
+    expect(a.strength).toBeGreaterThanOrEqual(0);
+    expect(a.strength).toBeLessThanOrEqual(1);
+    // mostly their green
+    expect(a.colour[1]).toBeGreaterThan(Math.max(a.colour[0], a.colour[2]));
+  };
+
+  it('never null (strength 0 when there are none); finite, a unit direction and in range at every hour and weather', () => {
+    for (const weather of WEATHERS)
+      for (let hour = 0; hour < 24; hour += 0.25) {
+        const m = new SkyModel({ hour, weather }, { reducedMotion: false });
+        sane(told(m, 0));
+        for (let i = 0; i < 20; i++) sane(told(m, 1 / 30));
+      }
+  });
+
+  it('none by day, at the default dusk in all six weathers, or in rain, storm, fog or snow; under cloud only what its gaps let through', () => {
+    for (const weather of WEATHERS) {
+      expect(told(new SkyModel({ hour: DEFAULT_PRESENTATION.hour, weather }, { reducedMotion: false }), 0).strength).toBe(0);
+      expect(told(new SkyModel({ hour: 13, weather }, { reducedMotion: false }), 0).strength).toBe(0);
+    }
+    for (const weather of ['rain', 'storm', 'fog', 'snow'] as const) {
+      const m = new SkyModel({ hour: 2, weather }, { reducedMotion: false });
+      let most = 0;
+      for (let i = 0; i < 600; i++) most = Math.max(most, told(m, 1 / 30).strength);
+      expect(most).toBe(0);
+    }
+    try {
+      setAuroraMode('strong');
+      const clear = told(new SkyModel({ hour: 2, weather: 'clear' }, { reducedMotion: false }), 0).strength;
+      const cloudy = told(new SkyModel({ hour: 2, weather: 'cloudy' }, { reducedMotion: false }), 0).strength;
+      expect(clear).toBeGreaterThan(0.9);
+      expect(cloudy).toBeLessThan(clear * 0.35);
+    } finally {
+      setAuroraMode('night');
+    }
+  });
+
+  it('as slow as the sky whatever moves it: the switch every 0.15 s and 0.4 s, the hour and the weather jumping, at any frame time', () => {
+    const r = rng(77);
+    try {
+      for (const dt of [1 / 60, 1 / 30, 0.083, 0.25])
+        for (const how of ['L0.15', 'L0.4', 'jumps'] as const)
+          for (const reduced of [false, true]) {
+            setAuroraMode('strong');
+            const m = new SkyModel({ hour: 2, weather: 'clear' }, { reducedMotion: reduced });
+            let p = told(m, 0);
+            const first = p;
+            let next = 0, i = 0, lo = p.strength, hi = p.strength;
+            for (let t = 0; t < 40; t += dt) {
+              if (how !== 'jumps' && t >= next) {
+                i = (i + 1) % AURORA_MODES.length;
+                setAuroraMode(AURORA_MODES[i]!);
+                next += how === 'L0.15' ? 0.15 : 0.4;
+              }
+              if (how === 'jumps' && r() < 0.02) m.set({ hour: r() < 0.5 ? 2 : 24 * r(), weather: WEATHERS[Math.floor(r() * WEATHERS.length)]! });
+              const n = told(m, dt);
+              expect(Math.abs(n.strength - p.strength)).toBeLessThanOrEqual(AURORA_LIGHT_RATE * dt + 1e-12);
+              expect(angle(n.dir, p.dir)).toBeLessThanOrEqual(AURORA_LIGHT_TURN * dt + 1e-6);
+              // under reduced motion it only fades: where they stand does not move
+              if (reduced) expect(angle(n.dir, first.dir)).toBeLessThan(1e-6);
+              lo = Math.min(lo, n.strength);
+              hi = Math.max(hi, n.strength);
+              p = n;
+            }
+            // (and it did move: the limits were tried)
+            expect(hi - lo).toBeGreaterThan(0.2);
+          }
+      expect(AURORA_LIGHT_RATE).toBeLessThanOrEqual(0.1);
+    } finally {
+      setAuroraMode('night');
+    }
+  });
+
+  it('from where the dome draws them: north-north-east when far off, overhead and beyond when strong, the arc drawing it east', () => {
+    const src = readFileSync(new URL('../../../../src/workshop/view/world/sky/glsl.ts', import.meta.url), 'utf8');
+    expect(src).toContain('const vec2 AUR_NORTH = vec2(0.2924, 0.9563);');
+    expect(src).toContain('const vec2 ARC_OUT = vec2(0.9397, 0.3420);');
+    expect(src).toContain('uAur.z + 120.0');
+    expect(src).toContain('tanE, 400.0,');
+    const bearing = (d: [number, number, number]) => ({ az: ((Math.atan2(d[0], d[1]) * DEG) % 360 + 360) % 360, el: Math.asin(d[2]) * DEG });
+    const far = bearing(auroraWhere(AURORA_REACH.faint, 0));
+    expect(far.az).toBeCloseTo(17, 0);
+    expect(far.el).toBeGreaterThan(20);
+    expect(far.el).toBeLessThan(45);
+    const strong = bearing(auroraWhere(AURORA_REACH.strong, 0));
+    expect(strong.el).toBeGreaterThan(60);
+    const arc = bearing(auroraWhere(AURORA_REACH.strong, 1));
+    expect(arc.az).toBeGreaterThan(30);
+    expect(arc.az).toBeLessThan(80);
   });
 });
