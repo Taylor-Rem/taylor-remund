@@ -84,6 +84,13 @@ export interface SkyState {
    *  the glass is not shown then, the wind is still heard. Optional only until the sky fills it; without it the
    *  sound makes gusts of its own. */
   gust?: Gust | null;
+  /** The northern lights as the rooms feel them, or null when there are none: a faint light of their own colour
+   *  from where they stand in the sky, for a wash on what faces the glass (Taylor, 2026-12-07: "don't be afraid of
+   *  making the night sky magnificent"). `strength` is 0..1 and already slow: the sky lets it change by no more than
+   *  a tenth of its range in a second whatever moves it, so nothing lit from it can flicker, and a reader adds no
+   *  quicker movement of its own. It is 0 under cloud that hides them and by day. Given under reduced motion too,
+   *  where it only fades. Optional only until the sky fills it; without it the rooms take no light from them. */
+  aurora?: SkyLight | null;
 }
 
 /** One gust, as the sky made it. */
