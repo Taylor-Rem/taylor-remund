@@ -383,9 +383,17 @@ describe('the northern lights as the rooms feel them', () => {
     try {
       setAuroraMode('strong');
       const clear = told(new SkyModel({ hour: 2, weather: 'clear' }, { reducedMotion: false }), 0).strength;
-      const cloudy = told(new SkyModel({ hour: 2, weather: 'cloudy' }, { reducedMotion: false }), 0).strength;
+      const m = new SkyModel({ hour: 2, weather: 'cloudy' }, { reducedMotion: false });
+      const r = m.step(0);
+      const cloudy = r.state.aurora!.strength;
       expect(clear).toBeGreaterThan(0.9);
       expect(cloudy).toBeLessThan(clear * 0.35);
+      // the open sky counted once: the rooms' light is the lights' own, which is already as open as the sky
+      const w = r.look.weather;
+      const open = (1 - r.look.overcast) * (1 - w.fog) * (1 - w.rain) * (1 - w.snow) * (1 - w.storm);
+      expect(open).toBeGreaterThan(0.1);
+      expect(cloudy).toBeCloseTo(r.look.aurora.k, 9);
+      expect(cloudy).toBeCloseTo(clear * open, 2);
     } finally {
       setAuroraMode('night');
     }
@@ -398,10 +406,12 @@ describe('the northern lights as the rooms feel them', () => {
         for (const how of ['L0.15', 'L0.4', 'jumps'] as const)
           for (const reduced of [false, true]) {
             setAuroraMode('strong');
-            const m = new SkyModel({ hour: 2, weather: 'clear' }, { reducedMotion: reduced });
+            // (seed 10: a clock whose arc is up, so under reduced motion the arc is there to be left out; with the
+            // default seed it stays at 0 and the direction would stand still whether or not it were counted)
+            const m = new SkyModel({ hour: 2, weather: 'clear' }, { reducedMotion: reduced, seed: 10 });
             let p = told(m, 0);
             const first = p;
-            let next = 0, i = 0, lo = p.strength, hi = p.strength;
+            let next = 0, i = 0, lo = p.strength, hi = p.strength, arcLo = 1, arcHi = 0;
             for (let t = 0; t < 40; t += dt) {
               if (how !== 'jumps' && t >= next) {
                 i = (i + 1) % AURORA_MODES.length;
@@ -409,7 +419,10 @@ describe('the northern lights as the rooms feel them', () => {
                 next += how === 'L0.15' ? 0.15 : 0.4;
               }
               if (how === 'jumps' && r() < 0.02) m.set({ hour: r() < 0.5 ? 2 : 24 * r(), weather: WEATHERS[Math.floor(r() * WEATHERS.length)]! });
-              const n = told(m, dt);
+              const step = m.step(dt);
+              const n = step.state.aurora!;
+              arcLo = Math.min(arcLo, step.look.aurora.arc);
+              arcHi = Math.max(arcHi, step.look.aurora.arc);
               expect(Math.abs(n.strength - p.strength)).toBeLessThanOrEqual(AURORA_LIGHT_RATE * dt + 1e-12);
               expect(angle(n.dir, p.dir)).toBeLessThanOrEqual(AURORA_LIGHT_TURN * dt + 1e-6);
               // under reduced motion it only fades: where they stand does not move
@@ -418,8 +431,13 @@ describe('the northern lights as the rooms feel them', () => {
               hi = Math.max(hi, n.strength);
               p = n;
             }
-            // (and it did move: the limits were tried)
+            // (and it did move: the limits were tried; and under reduced motion the arc was up and moving, so a
+            // direction that counted it would have turned)
             expect(hi - lo).toBeGreaterThan(0.2);
+            if (reduced && how !== 'jumps') {
+              expect(arcHi).toBeGreaterThan(0.5);
+              expect(arcHi - arcLo).toBeGreaterThan(0.2);
+            }
           }
       expect(AURORA_LIGHT_RATE).toBeLessThanOrEqual(0.1);
     } finally {

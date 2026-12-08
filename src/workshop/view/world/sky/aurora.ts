@@ -176,14 +176,14 @@ export class AuroraLight {
   private s = 0;
   private fresh = true;
 
-  /** One step: `now` the lights (Aurora.step), `open` 0..1 how much of the sky the weather leaves open, `night` 0..1
-   *  how far into the night it is (0 until the dusk is over). Returns a map direction (east, north, up) and the
+  /** One step: `now` the lights (Aurora.step: their strength already as open as the weather leaves the sky), `night`
+   *  0..1 how far into the night it is (0 until the dusk is over). Returns a map direction (east, north, up) and the
    *  strength 0..1. Under reduced motion the arc is not counted, so the direction stands still (the curtains do) and
    *  the light only fades. */
-  step(dt: number, now: AuroraNow, open: number, night: number, reduced: boolean): { dir: Dir; strength: number } {
+  step(dt: number, now: AuroraNow, night: number, reduced: boolean): { dir: Dir; strength: number } {
     dt = dt >= 0 && Number.isFinite(dt) ? Math.min(dt, 0.5) : 0;
     const clamp = (x: number): number => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
-    const want = clamp(now.k) * clamp(open) * clamp(night);
+    const want = clamp(now.k) * clamp(night);
     const to = auroraWhere(now.y, reduced ? 0 : now.arc);
     if (this.fresh) {
       this.s = want;

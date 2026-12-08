@@ -9,6 +9,7 @@ import { DEFAULT_PRESENTATION } from '../../../../src/workshop/view/world/contra
 import { brighteningCurve, SEEN } from '../../../../src/workshop/view/world/sky/lightning.ts';
 import { bearingOf } from '../../../../src/workshop/view/world/sky/space.ts';
 import { readFileSync } from 'node:fs';
+import { fingerprint } from './fingerprint.ts';
 
 const at = (hour: number, weather: (typeof WEATHERS)[number] = 'clear'): SkyState => {
   const m = new SkyModel({ hour, weather }, { reducedMotion: false });
@@ -105,21 +106,25 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
     }
   });
 
-  // The fog's colour is the look's alone: the house's light through the evening in fog is as recorded at 2b7abd2a,
-  // before the evening's change, every quarter hour from five to half past nine.
-  it('the house\'s light through the evening in fog is as it was', () => {
-    const EVE = JSON.parse(readFileSync(new URL('./fog-evening-state.json', import.meta.url), 'utf8')) as Record<string, unknown>;
-    expect(Object.keys(EVE).length).toBe(19);
-    const same = (a: unknown, b: unknown, path: string): void => {
-      if (typeof b === 'number') expect(Math.abs((a as number) - b), path).toBeLessThan(1e-9);
-      else if (b && typeof b === 'object') {
-        expect(Object.keys(a as object).sort(), path).toEqual(Object.keys(b).sort());
-        for (const k of Object.keys(b)) same((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`);
-      } else expect(a ?? null, path).toEqual(b);
-    };
-    for (const [hour, rec] of Object.entries(EVE)) {
-      same(JSON.parse(JSON.stringify(new SkyModel({ hour: Number(hour), weather: 'fog' }, { reducedMotion: false }).step(0).state)), rec, hour);
+});
+
+// The house's light is held whole: the fingerprint of the entire SkyState (the northern lights' field included, at the
+// values a page opening at that hour takes) in every weather at every quarter hour, recorded at the fix round on top of
+// a4ae2f37 (equal to a4ae2f37's but for cloudy's lights, counted once there). A change to the look alone (the fog's
+// colour, the morning's palettes) must leave every one of them; a change meant to move the house's light records them
+// again (fingerprint.ts) and says so.
+describe('the house\'s light', () => {
+  it('is as recorded in every weather at every quarter hour', () => {
+    const PRINTS = JSON.parse(readFileSync(new URL('./sky-state-prints.json', import.meta.url), 'utf8')) as Record<Weather, string[]>;
+    const moved: string[] = [];
+    for (const weather of WEATHERS) {
+      expect(PRINTS[weather]).toHaveLength(96);
+      for (let q = 0; q < 96; q++) {
+        const s = new SkyModel({ hour: q / 4, weather }, { reducedMotion: false }).step(0).state;
+        if (fingerprint(JSON.parse(JSON.stringify(s))) !== PRINTS[weather][q]) moved.push(`${weather} ${q / 4}`);
+      }
     }
+    expect(moved).toEqual([]);
   });
 });
 

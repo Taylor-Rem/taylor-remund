@@ -323,10 +323,11 @@ export class SkyModel {
     const lk = out.look, w = lk.weather;
     const open = (1 - lk.overcast) * (1 - w.fog) * (1 - w.rain) * (1 - w.snow) * (1 - w.storm);
     lk.aurora = this.aurora.step(dt, lk.deep, lk.night, open, this.reduced);
-    // the lights as the rooms feel them: from where they stand, mostly their green, as strong as they are and as open
-    // and dark as the sky is, and slower than the sky (never null: strength 0 when there are none)
+    // the lights as the rooms feel them: from where they stand, mostly their green, as strong as they are (which is
+    // already as open as the sky is: counted once) and as dark as the night is, and slower than the sky (never null:
+    // strength 0 when there are none)
     // (none until the dusk is over: the default dusk has none, whatever the faint hint in the sky then)
-    const al = this.auroraLight.step(dt, lk.aurora, open, smooth(0.9, 1, lk.night), this.reduced);
+    const al = this.auroraLight.step(dt, lk.aurora, smooth(0.9, 1, lk.night), this.reduced);
     const g = lk.auroraGreen, v = lk.auroraViolet;
     out.state.aurora = {
       dir: houseDir((((Math.atan2(al.dir[0], al.dir[1]) / RAD) % 360) + 360) % 360, Math.asin(Math.max(-1, Math.min(1, al.dir[2]))) / RAD),
