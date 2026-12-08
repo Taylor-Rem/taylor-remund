@@ -165,7 +165,8 @@ float hazeOf(float d) { return min(${f(AIR.top)}, (1.0 - exp(-d / ${f(AIR.far)})
  *  land, the cable, the cabin and the lights (the shaders take it as a uniform). */
 export function fogDistance(w: { fog: number; rain: number; snow: number }): number {
   let d = 200000 + (240 - 200000) * Math.pow(w.fog, 0.6);
-  d = Math.min(d, 1e6 + (2600 - 1e6) * w.rain, 1e6 + (2200 - 1e6) * w.snow);
+  // (a snowfall hides the far range and keeps the near forest and the lake's shore)
+  d = Math.min(d, 1e6 + (2600 - 1e6) * w.rain, 1e6 + (3800 - 1e6) * w.snow);
   return d;
 }
 
@@ -530,7 +531,8 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   n = normalize(n);
   float tree = c.a;
   // snow lying, and the land wet in rain
-  float snowy = uSnowCover * smoothstep(0.5, 0.82, n.z) * (tree > 0.5 ? 0.55 : 1.0) * (1.0 - water);
+  // (a forest under snow stays dark: the snow is on its tops, the needles and the shade under them show)
+  float snowy = uSnowCover * smoothstep(0.5, 0.82, n.z) * (tree > 0.5 ? 0.3 : 1.0) * (1.0 - water);
   alb = mix(alb, uSnowCol * 0.82, snowy);
   amb = mix(amb, max(amb, 0.72), snowy);
   alb *= 1.0 - 0.3 * uWet * (1.0 - snowy) * (1.0 - water);
@@ -548,6 +550,9 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   float mk = mix(0.5, 0.32, smoothstep(150.0, 1500.0, d));
   float upright = smoothstep(0.08, 0.3, length(n.xy));
   col *= (1.0 - mk * 0.62) + mk * smoothstep(-0.3, 0.3, side) * upright + mk * 0.5 * (1.0 - upright);
+  // under a grey sky by day the light comes from above: what faces up is lighter and a face that stands is darker, so
+  // rock and forest keep their shapes with no sun on them
+  col *= mix(1.0, 0.62 + 0.6 * smoothstep(0.15, 0.85, n.z), uOvercast * (1.0 - uDark) * 0.7);
   // the sun: on what stands above its edge, a face turned to it the more
   float face = dot(n, uSunMap);
   float wander = (vnoise(uv * vec2(70.0, 40.0)) - 0.5) * 2.0 * uLitEdge + (vnoise(uv * vec2(300.0, 170.0)) - 0.5) * uLitEdge * 0.6;
@@ -590,7 +595,8 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
     refl = mix(refl, rc.rgb, rc.a);
     float graze = 1.0 - smoothstep(1.0, 14.0, -elOf(m));
     // at a glancing angle water is nearly a mirror: the far lake glows with the low sky
-    vec3 wc = mix(refl * (1.0 + 0.12 * graze), uWaterDark, 0.48 - 0.4 * graze + 0.2 * uWeather.y);
+    // (under falling snow the lake keeps its dark: the flakes vanish into it, and it is the darkest thing in the white)
+    vec3 wc = mix(refl * (1.0 + 0.12 * graze), uWaterDark, 0.48 - 0.4 * graze + 0.2 * uWeather.y + 0.32 * uWeather.z);
     float az = azOf(m), rEl = -elOf(m);
     float sparkle = 0.35 + 0.65 * step(0.55, vnoise(uv * vec2(9000.0, 2600.0) + vec2(uTime * 0.7 * (1.0 - uReduced), 0.0)));
     float dm = uBodies.w - rEl, daz = angDiff(az, uBodies.z);
@@ -626,7 +632,14 @@ vec3 shadeLand(sampler2D L0, sampler2D L1, sampler2D L2, vec2 uv, vec3 m, out fl
   col += uFlashCol * 0.75 * alb * (0.21 * uFlash + 0.65 * min(dirA + dirB, 1.0)) * FLASH_LIFT;
   // the planes: our near land warm, the far wall cool
   float pale = smoothstep(0.35, 0.7, bright);
-  col = mix(col, uNearWarm, 0.15 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale));
+  // (under a grey sky all of it is out of the sun: the warmth is the sun's shade's, and goes with the sun)
+  col = mix(col, uNearWarm, 0.15 * (1.0 - smoothstep(250.0, 700.0, d)) * (1.0 - lit) * (1.0 - water) * (1.0 - pale) * (1.0 - 0.8 * uOvercast));
+  // under a grey sky the near rock shows its water stains: dark streaks down its standing faces (in the sun they are
+  // lost in its light and shade)
+  if (uOvercast > 0.01 && d < 2500.0) {
+    float stain = smoothstep(0.45, 0.8, vnoise(uv * vec2(1400.0, 25.0))) * 0.6 + smoothstep(0.5, 0.85, vnoise(uv * vec2(3600.0, 60.0) + 7.3)) * 0.4;
+    col *= 1.0 - 0.4 * stain * upright * (1.0 - smoothstep(600.0, 2500.0, d)) * (1.0 - water) * (1.0 - snowy) * (1.0 - tree) * uOvercast;
+  }
   float wallK = smoothstep(900.0, 1800.0, d) * (1.0 - smoothstep(5500.0, 9000.0, d)) * smoothstep(uLake + 150.0, uLake + 550.0, z);
   col = mix(col, uWallCool * (0.7 + 0.3 * tone), 0.3 * wallK * (1.0 - lit * 0.6));
   // the air: thicker low down far away; what is in the sun keeps more of its colour

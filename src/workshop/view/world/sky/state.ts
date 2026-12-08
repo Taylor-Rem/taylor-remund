@@ -406,7 +406,9 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const overCloud = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloud), linHex(WEATHER.overcastDay.cloud), day), mixRgb(linHex(WEATHER.stormNight.cloud), linHex(WEATHER.stormDay.cloud), day), overStorm);
   const overCloudDark = mixRgb(mixRgb(linHex(WEATHER.overcastNight.cloudDark), linHex(WEATHER.overcastDay.cloudDark), day), mixRgb(linHex(WEATHER.stormNight.cloudDark), linHex(WEATHER.stormDay.cloudDark), day), overStorm);
   // the veil of rain is the cloud's grey, not the fog's white
-  const fogCol = mixRgb(fogBase, overLow, clamp(w.storm * 0.75 + w.rain * 0.35));
+  // (and a snowfall's is a grey a little darker than its sky, so the white land stands in front of it)
+  const snowVeil = mixRgb(linHex(WEATHER.snowVeilNight), linHex(WEATHER.snowVeilDay), day);
+  const fogCol = mixRgb(mixRgb(fogBase, overLow, clamp(w.storm * 0.75 + w.rain * 0.35)), snowVeil, w.snow * 0.6);
   // snow's sky is paler than rain's
   const snowSky = mixRgb(linHex(WEATHER.snowSkyNight), linHex(WEATHER.snowSkyDay), day);
 

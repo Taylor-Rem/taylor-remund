@@ -204,6 +204,9 @@ export const WEATHER = {
   fogNight: '#2a3040',
   snowSkyDay: '#c9ced6',
   snowSkyNight: '#242a3a',
+  /** what a snowfall's distance goes to: a grey a little darker than its sky, so the white land stands in front of it */
+  snowVeilDay: '#a8b0ba',
+  snowVeilNight: '#1e2432',
   rain: '#c4d0dc',
   snowflake: '#f6f8fc',
   lightning: '#dde6ff',
