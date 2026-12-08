@@ -124,6 +124,8 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>): Wash {
           continue;
         }
         const inward = g.inNear + (g.inFar - g.inNear) * lean;
+        // (never reaching back past the glass onto the sill or out of the house)
+        const deep = Math.min(g.depth, inward - 0.4);
         // (east walls: the line is x and the pool runs along z; north and south: the line is z, along x)
         const east = g.normal[0] !== 0;
         const sign = east ? g.normal[0] : g.normal[2];
@@ -131,10 +133,10 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>): Wash {
         const y = g.floor + 0.25;
         if (east) {
           p.mesh.position.set(across, y, g.along);
-          p.mesh.scale.set(g.depth, 1, g.half);
+          p.mesh.scale.set(deep, 1, g.half);
         } else {
           p.mesh.position.set(g.along, y, across);
-          p.mesh.scale.set(g.half, 1, g.depth);
+          p.mesh.scale.set(g.half, 1, deep);
         }
         p.material.color.fromArray(c).multiplyScalar(k);
         p.mesh.visible = true;

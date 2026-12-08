@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import type { Mesh, MeshBasicMaterial, Object3D } from 'three';
 import { WEATHERS, type SkyLight, type SkyState, type V3 } from '../../../../src/workshop/view/world/contract.ts';
 import { SKY_LIGHT, TURN_DOWN, TURN_EASE, nightShare, turnDown, type Turned } from '../../../../src/workshop/view/world/house/light.ts';
+import { WALL_GLASS } from '../../../../src/workshop/view/world/house/wash.ts';
 import { RIG_VIEWS, house, rigAt, rigOf, skyAt } from './rig-snapshot.ts';
 
 const RECORDED = JSON.parse(readFileSync(new URL('./rig-before-night.json', import.meta.url), 'utf8')) as Record<string, Record<string, unknown>>;
@@ -208,6 +209,17 @@ describe('the northern lights\' wash', () => {
     expect(h.get('north-east')!.c[1]!).toBeGreaterThan(w.get('north-east')!.c[1]!);
     // and its pool reaches further in from the north wall
     expect(h.get('north-east')!.at[2]!).toBeGreaterThan(w.get('north-east')!.at[2]!);
+    // every wall's pool lies inside its glass, whatever their lean
+    for (const dir of [STRONG, HALF, REST, [1, 0.2, 0] as V3, [0, 0.2, 1] as V3, [0, 0.2, -1] as V3]) {
+      rigOf(H, lit, withAurora(skyAt(2), lights(1, dir)), 'loft');
+      H.object.traverse((o) => {
+        const g = WALL_GLASS.find((x) => o.name === `house-wash:${x.name}`);
+        if (!g || !o.visible) return;
+        const east = g.normal[0] !== 0, sign = east ? g.normal[0] : g.normal[2];
+        const reach = east ? o.position.x + sign * o.scale.x : o.position.z + sign * o.scale.z;
+        expect(sign * (g.line - reach), `${g.name} ${dir}`).toBeGreaterThan(0.3);
+      });
+    }
   });
 
   it('follows their strength and adds no movement of its own', () => {
