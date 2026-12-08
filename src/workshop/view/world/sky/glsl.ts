@@ -449,7 +449,9 @@ vec3 aurLight(float s, vec2 dir, float tanE, float t, float ph, float pix) {
   tall = mix(tall, 90.0, steep);
   // brighter in stretches that travel along it
   float wave = 0.35 + 0.65 * smoothstep(0.25, 0.8, vnoise(vec2(x / 55.0 - t * 0.18, ph + 11.0)));
-  float path = mix(smoothstep(0.0, 0.1, sinT) / max(sinT, 0.22), 1.3 * smoothstep(0.0, 0.5, sinT), steep);
+  // (the fade is wide enough that two crossings close enough to fall between two of the samples below are already
+  // faint: missed together, they make no pop)
+  float path = mix(smoothstep(0.0, 0.25, sinT) / max(sinT, 0.22), 1.3 * smoothstep(0.0, 0.5, sinT), steep);
   float g = smoothstep(-6.0 - 14.0 * steep, 2.0, up) * exp(-max(up, 0.0) / tall);
   float v = smoothstep(tall * 0.6, tall * 1.1, up) * exp(-max(up - tall, 0.0) / 50.0);
   float r = smoothstep(90.0, 150.0, up) * exp(-max(up - 150.0, 0.0) / 90.0);

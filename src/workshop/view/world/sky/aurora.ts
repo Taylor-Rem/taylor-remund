@@ -53,7 +53,7 @@ const EASE = 3;
 export const AURORA_RATE = 0.08;
 /** The most the nearer curtain may move in a second, km; the seconds it takes to follow their strength; and how far
  *  (km) their strength may ask it to move before it moves at all, so a small swing of their strength never sways it. */
-export const AURORA_Y_RATE = 10;
+export const AURORA_Y_RATE = 3;
 const Y_EASE = 2;
 const Y_SLACK = 3;
 /** Under reduced motion the curtains stand where they would at this strength. */
