@@ -76,8 +76,11 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
   // gives the land's fog (glsl.ts landAt: the air and the fog's colour, the fog's share at least half), lifted. Every
   // colour of it moves along a straight way, but the land is several of them together, so where the two weathers show
   // it nearly alike it may swell a little on the way: snow and fog at five in the morning (0.33 and 0.32 of the day's
-  // at 10 km and beyond) go by 0.011 out of their way, every other pair by 0.006 at most (storm and fog at five went by
-  // 0.028 before the morning's greys came by the sun); that is what is held, under 0.03, with the rate.
+  // at 10 km and beyond) and fog and the other weathers at ten at night (0.13 to 0.17) go by 0.011 at most out of their
+  // way; that is what is held, under 0.03, with the rate. (This takes the land under the fog as the air's colour: in
+  // the browser the lake at dusk is darker than the air, and with the air's and the fog's colours moving with the rest,
+  // into fog at 19:00 the sea swelled by 7 of 255 before it dimmed: LOOK_WEATHER.colours is for that, which only a
+  // browser trace shows.)
   it('a change of weather to or from fog comes in over seconds: never faster than about a tenth of the day\'s a second, never turning back', () => {
     const day = shown(12).fog;
     const DS = [1000, 3000, 10000, 30000];
@@ -159,7 +162,16 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
   });
 
   // Recorded: noon, the night and the afternoon before the morning was changed; the morning (half past three to a
-  // quarter to twelve) as 2b7abd2a left it; and of the evening, 18:15, 19:00 and 20:00 as the evening's change moved them.
+  // quarter to twelve) as 2b7abd2a left it; and of the evening, 18:15, 19:00 and 20:00 as the fix round's sooner fade
+  // (SUN_FULL) moved them.
+  // (the reviewer, 2026-12-07: the Vibe Corner's round window in fog at 18:30, the sun 6 degrees up and the lamps coming
+  // on, was a bright even disc, 205 of 255 against the day's 237: the fog then still had 60% of the day's light)
+  it('in the evening goes down with the sun from about 20 degrees: at half past six well under half the day\'s', () => {
+    const day = shown(12).fog;
+    expect(shown(18.5).fog / day).toBeLessThan(0.42);
+    expect(shown(18.5).fog / day).toBeGreaterThan(0.25);
+    expect(shown(17).fog / day).toBeGreaterThan(0.95);
+  });
   it('noon, the night and the morning in fog as recorded, and the evening as the evening\'s change left it', () => {
     const REST = JSON.parse(readFileSync(new URL('./fog-at-rest.json', import.meta.url), 'utf8')) as Record<string, { fogCol: number[]; haze: number[]; fogLie: number }>;
     expect(Object.keys(REST).length).toBe(44);
