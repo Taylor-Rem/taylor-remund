@@ -33,11 +33,33 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
       expect(fogLieAt(h)).toBeLessThanOrEqual(1);
     }
   });
-  it('only in fog, and only in the morning', () => {
+  // (the reviewer, 2026-12-07: 6bb26eaa said "only in fog", and rain, storm, snow and cloudy lay theirs as far as they
+  // held fog; the lying-low is fog weather's alone)
+  it('only in fog weather, and only in the morning: none at any hour in the other five', () => {
     const look = (hour: number, weather: Weather) => new SkyModel({ hour, weather }, { reducedMotion: false }).step(0).look;
     expect(look(6, 'fog').fogLie).toBeGreaterThan(0.9);
-    expect(look(6, 'clear').fogLie).toBe(0);
     expect(look(12, 'fog').fogLie).toBe(0);
+    for (const weather of WEATHERS.filter((w) => w !== 'fog'))
+      for (let h = 0; h < 24; h += 0.25) expect(look(h, weather).fogLie, `${weather} ${h}`).toBe(0);
+  });
+
+  it('comes in while the weather eases into fog in the morning, and goes as it eases out: never a pop', () => {
+    for (const other of WEATHERS.filter((w) => w !== 'fog')) {
+      const m = new SkyModel({ hour: 6, weather: other }, { reducedMotion: false });
+      let p = m.step(0).look.fogLie;
+      expect(p).toBe(0);
+      for (const [to, rising] of [['fog', true], [other, false]] as const) {
+        m.set({ hour: 6, weather: to });
+        for (let t = 0; t < 45; t += 1 / 30) {
+          const f = m.step(1 / 30).look.fogLie;
+          expect(Math.abs(f - p) * 30, `${other} ${to} ${t}`).toBeLessThan(0.1);
+          if (rising) expect(f).toBeGreaterThanOrEqual(p - 1e-12);
+          else expect(f).toBeLessThanOrEqual(p + 1e-12);
+          p = f;
+        }
+        expect(p).toBeCloseTo(rising ? fogLieAt(6) : 0, 9);
+      }
+    }
   });
 
   const lum = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
@@ -47,6 +69,45 @@ describe('fog by the hour: a morning\'s lying in the valley, and its light comin
     const lift = 1 + 2 * l.night * (1 - l.deep);
     return { fog: lum(l.fogCol) * lift, haze: lum(l.haze) * lift };
   };
+
+  // (the reviewer, 2026-12-07, from the lounge at 19:00: leaving fog the sea came a third brighter in under two seconds
+  // where the fog's own fade took 25; coming into it, it brightened before it dimmed) The land as the picture shows it
+  // at a distance: the air before it, and the fog as thick as how far one sees makes it there, in the colour the shader
+  // gives the land's fog (glsl.ts landAt: the air and the fog's colour, the fog's share at least half), lifted.
+  it('a change of weather to or from fog comes in over seconds: never faster than about a tenth of the day\'s a second, never turning back', () => {
+    const day = shown(12).fog;
+    const DS = [1000, 3000, 10000, 30000];
+    for (const hour of [5, 19])
+      for (const other of WEATHERS.filter((w) => w !== 'fog'))
+        for (const [a, b] of [['fog', other], [other, 'fog']] as const) {
+          const m = new SkyModel({ hour, weather: a }, { reducedMotion: false });
+          m.step(0);
+          m.set({ hour, weather: b });
+          const seen = (): number[] => {
+            const l = m.step(1 / 30).look;
+            const lift = 1 + 2 * l.night * (1 - l.deep);
+            const air = lum(l.haze), k = Math.max(l.fogSeen, 0.5), landFog = air * (1 - k) + lum(l.fogCol) * k;
+            return DS.map((d) => {
+              const fa = 1 - Math.exp(-d / l.fogDist);
+              return (((1 - fa) * air + fa * landFog) * lift) / day;
+            });
+          };
+          let p = seen();
+          const way = DS.map(() => 0);
+          for (let t = 0; t < 40; t += 1 / 30) {
+            const n = seen();
+            n.forEach((v, i) => {
+              const d = v - p[i]!;
+              expect(Math.abs(d) * 30, `${hour} ${a} to ${b} at ${DS[i]} m, ${t.toFixed(2)} s`).toBeLessThan(0.14);
+              if (Math.abs(d) > 1e-9) {
+                if (way[i] === 0) way[i] = Math.sign(d);
+                expect(Math.sign(d), `${hour} ${a} to ${b} at ${DS[i]} m turned back at ${t.toFixed(2)} s`).toBe(way[i]);
+              }
+            });
+            p = n;
+          }
+        }
+  });
 
   // (the coordinator, 2026-12-07, from the lounge in real Chrome: from half past four to half past five a fog was a
   // blank bright wall, the lift for a lit room laid on a fog already given the day's colour)

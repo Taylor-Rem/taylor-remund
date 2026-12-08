@@ -20,7 +20,7 @@ import { cabinMesh, cableLine, coverQuad, domeMesh, lightPoints, marksMesh } fro
 import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, softMaterial, type Uniforms } from '../materials/sky.ts';
 import { glassMaterial } from '../materials/sky-glass.ts';
 import type { LandBake } from './land/bake.ts';
-import { fogDistance, hazeOf } from './glsl.ts';
+import { hazeOf } from './glsl.ts';
 import { DEPTH_LOG, DEPTH_MIN, MARK_FLOATS, Z0, Z1 } from './land/paint.ts';
 import { houseDir, houseToMap, mapToHouse } from './space.ts';
 import { SkyModel, linHex, type Look } from './state.ts';
@@ -379,7 +379,8 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     // (the lights brighten as the land fades in; the cable and the cabin wait until it is mostly there)
     things.visible = landK > 0.25;
     cabin.visible = landK > 0.6 && cablePts !== null;
-    const fogD = fogDistance(lk.weather);
+    // (how far one sees, as the sky moves it evenly while the weather changes: Look.fogDist)
+    const fogD = lk.fogDist;
     u.uFogDist!.value = fogD;
     const pc = camera as PerspectiveCamera;
     const far = typeof pc.far === 'number' ? pc.far : 1000;
@@ -399,7 +400,7 @@ export function createOutside(o: OutsideOptions): OutsideDev {
     lightsMat.uniforms.uPix!.value = o.renderer.getPixelRatio();
     // the colour fog closes in with, as on the land
     hazeC.set(...lk.haze);
-    fogC.set(...lk.fogCol).lerp(hazeC, 1 - Math.max(lk.weather.fog, 0.5));
+    fogC.set(...lk.fogCol).lerp(hazeC, 1 - Math.max(lk.fogSeen, 0.5));
     setV(cableMat.uniforms as Uniforms, 'uHaze', lk.haze);
     (cableMat.uniforms.uFogC!.value as Vector3).copy(fogC);
     setV(cableMat.uniforms as Uniforms, 'uAmb', lk.amb.map((c) => c * lk.ambK) as unknown as Rgb);
@@ -515,7 +516,8 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   u.uStars!.value = k.stars;
   u.uMist!.value = k.mist;
   u.uOvercast!.value = k.overcast;
-  u.uWeather!.value.set(k.weather.cloud, k.weather.rain, k.weather.snow, k.weather.fog);
+  // (the fog as it is seen: the mix's at rest, moved evenly while the weather changes)
+  u.uWeather!.value.set(k.weather.cloud, k.weather.rain, k.weather.snow, k.fogSeen);
   u.uWeather2!.value.set(k.weather.wind, k.weather.storm);
   (u.uGust!.value as Vector3).set(k.gust.n, k.gust.age, k.gust.k);
   u.uWet!.value = k.wet;

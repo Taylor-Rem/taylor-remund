@@ -11,6 +11,7 @@ import { Lightning, NO_BOLT, type BoltView, type LightningFrame } from './lightn
 import { WORKSHOP_Z } from './land/geo.ts';
 import { Aurora, AuroraLight, NO_AURORA, type AuroraNow } from './aurora.ts';
 import { Meteors, NO_METEOR, type MeteorView } from './heavens.ts';
+import { fogDistance } from './glsl.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
@@ -214,8 +215,11 @@ export interface Look extends KeyColours {
   starWarm: Rgb;
   starCold: Rgb;
   /** 0..1 how far a fog lies down in the valley, below the house, as a morning's does (its top under the house's floor,
-   *  the ridges and the sky standing out of it); none by day or by night */
+   *  the ridges and the sky standing out of it); none by day or by night, and in fog weather alone */
   fogLie: number;
+  /** the fog as it is seen (FogSeen): how much is in the air and the sky (0..1), and how far one sees (metres) */
+  fogSeen: number;
+  fogDist: number;
   bandCore: Rgb;
   bandRose: Rgb;
   bandArm: Rgb;
@@ -264,6 +268,14 @@ export class SkyModel {
   private readonly meteors: Meteors;
   private readonly r: Rng;
   private readonly reduced: boolean;
+  /** the weather as it is seen (LOOK_WEATHER): the mix the picture is drawn from, the way it is on (from, to, 0..1 how
+   *  far along, and how far one saw at its start), and the fog as seen (FogSeen) */
+  private wl!: WeatherMix;
+  private seenFrom!: WeatherMix;
+  private seenTo!: Weather;
+  private seenP = 1;
+  private seenFromFog!: FogSeen;
+  private seen!: FogSeen;
   skyline: (az: number) => number;
 
   constructor(initial: Presentation, o: ModelOptions) {
@@ -272,6 +284,7 @@ export class SkyModel {
     this.w = { ...WEATHER_TARGETS[initial.weather] };
     this.wet = this.w.rain > 0 ? 0.8 : 0;
     this.snowCover = this.w.snow > 0 ? 0.9 : 0;
+    this.restSeen();
     this.reduced = o.reducedMotion;
     this.skyline = o.skyline ?? defaultSkyline;
     this.r = rng(o.seed ?? 9);
@@ -291,6 +304,17 @@ export class SkyModel {
     this.w = { ...WEATHER_TARGETS[this.target.weather] };
     this.wet = this.w.rain > 0 ? 0.8 : 0;
     this.snowCover = this.w.snow > 0 ? 0.9 : 0;
+    this.restSeen();
+  }
+
+  /** The weather as seen at rest on the target's (the mix's, which is at rest there too). */
+  private restSeen(): void {
+    this.seenTo = this.target.weather;
+    this.wl = { ...WEATHER_TARGETS[this.seenTo] };
+    this.seenFrom = { ...this.wl };
+    this.seenP = 1;
+    this.seen = fogAtRest(this.wl);
+    this.seenFromFog = { ...this.seen };
   }
 
   get presentation(): Presentation {
@@ -315,7 +339,40 @@ export class SkyModel {
     this.snowCover += (this.w.snow - this.snowCover) * (1 - Math.exp(-dt / (this.w.snow > this.snowCover ? EASE.snowUp : EASE.snowDown)));
     // lightning in a storm (now and then a far one in rain): its strikes for the thunder, its light and its bolt
     const light = this.lightning.step(dt, this.w.storm, this.w.rain, this.reduced);
-    const out = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    // the weather as it is seen (LOOK_WEATHER): on a change, the picture goes from how it was toward how the new weather
+    // is, each colour of it along a straight way, so none turns back on the way; how far one sees evenly in its
+    // logarithm; the fog's own colour ahead of the fog coming in and behind it going out. The house is told the mix
+    // itself (its timing is the sound's and the rooms'); the picture is the same at rest
+    if (this.target.weather !== this.seenTo) {
+      // (from the weather as it is seen now: its mix and its fog; a change made while one is on its way starts from
+      // that mix, so it may step a little)
+      this.seenFrom = { ...this.wl };
+      this.seenFromFog = { ...this.seen };
+      this.seenTo = this.target.weather;
+      this.seenP = 0;
+    }
+    this.seenP = Math.min(1, this.seenP + dt / LOOK_WEATHER.seconds);
+    const told = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
+    const toSeen = fogAtRest(tw);
+    const to = compose(this.hour, tw, this.wet, this.snowCover, light, this.skyline, deepAt(this.hour), toSeen).look;
+    let look = to;
+    if (this.seenP >= 1) {
+      this.wl = { ...tw };
+      this.seen = toSeen;
+    } else {
+      const p = this.seenP, e = p * p * (3 - 2 * p);
+      const from = compose(this.hour, this.seenFrom, this.wet, this.snowCover, light, this.skyline, deepAt(this.hour), this.seenFromFog).look;
+      look = lerpLook(from, to, e);
+      // the fog's own colour: coming into more fog, in over the first part of the way (before the fog is thick
+      // anywhere); going out of it, only over the last part (once it is far off)
+      const into = toSeen.fog > this.seenFromFog.fog;
+      const eF = into ? Math.min(1, p / LOOK_WEATHER.fogIn) : Math.max(0, (p - LOOK_WEATHER.fogOut) / (1 - LOOK_WEATHER.fogOut));
+      look.fogCol = mixRgb(from.fogCol, to.fogCol, eF);
+      look.fogDist = Math.exp(Math.log(from.fogDist) + (Math.log(to.fogDist) - Math.log(from.fogDist)) * p);
+      for (const k of Object.keys(tw) as Array<keyof WeatherMix>) this.wl[k] = this.seenFrom[k] + (tw[k] - this.seenFrom[k]) * e;
+      this.seen = { fog: look.fogSeen, tint: this.seenFromFog.tint + (toSeen.tint - this.seenFromFog.tint) * eF, dist: look.fogDist };
+    }
+    const out = { state: told.state, look };
     out.look.gust = this.gusts.step(dt, this.w.storm, this.w.rain);
     out.state.gust = this.gusts.told();
     // the heavens by night: the northern lights where the weather leaves the sky open, a shooting star when the stars are
@@ -349,9 +406,45 @@ export class SkyModel {
   }
 }
 
-/** How far a fog lies in the valley at an hour (0..1, times how much fog there is): a morning's, settling from first
- *  light (after half past three) until it lies whole by a quarter past four, well before sunrise, then lifting in the
- *  middle of the morning into the day's fog again. */
+/** The fog as it is seen (plan WD2: a change of weather comes in over some seconds, never a snap; how far one sees is
+ *  steep in the mix's fog near 1, so on the mix's own ease the land cleared in a second on leaving fog): `fog` how much
+ *  is in the air and the sky (0..1), `tint` how far the fog has its own colour by the sun (fogBySun; 1 in fog weather
+ *  at rest, 0 in the others, whose share of fog keeps the colour it had), `dist` how far one sees (metres). */
+export interface FogSeen {
+  fog: number;
+  tint: number;
+  dist: number;
+}
+
+/** The fog as it is seen when the weather is at rest. */
+export const fogAtRest = (w: WeatherMix): FogSeen => ({ fog: w.fog, tint: smooth(0.5, 0.95, w.fog), dist: fogDistance(w) });
+
+/** How the picture's weather changes (SkyModel): in `seconds`, every colour of the picture along a straight way from
+ *  how it was to how the new weather is (a smoothstep in time), so none turns back on the way; how far one sees evenly
+ *  in its logarithm (240 m to 200 km then moves the fog's thickness at any distance by at most a tenth a second); the
+ *  fog's own colour, coming into more fog, over the first `fogIn` of the way (before the fog is thick anywhere), and
+ *  going out of it, only after `fogOut` of it (once it is off beyond 70 km), so it is never seen to brighten while
+ *  thick. The house is told the mix itself, on its own ease. */
+export const LOOK_WEATHER = { seconds: 30, fogIn: 0.25, fogOut: 0.85 } as const;
+
+/** a look along the straight way from `a` to `b` (every number and colour of it; what is not a number is b's) */
+function lerpLook(a: Look, b: Look, e: number): Look {
+  const walk = (x: unknown, y: unknown): unknown => {
+    if (typeof y === 'number' && typeof x === 'number') return x + (y - x) * e;
+    if (Array.isArray(y) && Array.isArray(x)) return y.map((v, i) => walk(x[i], v));
+    if (y && typeof y === 'object' && x && typeof x === 'object') {
+      const o: Record<string, unknown> = {};
+      for (const k of Object.keys(y)) o[k] = walk((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k]);
+      return o;
+    }
+    return y;
+  };
+  return walk(a, b) as Look;
+}
+
+/** How far a fog lies in the valley at an hour (0..1; in fog weather alone, the look's fogLie): a morning's, settling
+ *  from first light (after half past three) until it lies whole by a quarter past four, well before sunrise, then
+ *  lifting in the middle of the morning into the day's fog again. */
 export const fogLieAt = (hour: number): number => {
   const h = ((hour % 24) + 24) % 24;
   return smooth(3.5, 4.25, h) * (1 - smooth(8.5, 10.5, h));
@@ -435,7 +528,7 @@ export class Gusts {
 /** The whole state for an hour, a weather mix and the water and snow lying. */
 /** The state and the look of one moment. `deep` is the deep of the night outside (deepAt, by the hour, unless given):
  *  only the look takes it, never the state the house lights itself by. */
-export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number, deep = deepAt(hour)): { state: SkyState; look: Look } {
+export function compose(hour: number, w: WeatherMix, wet: number, snowCover: number, lit: LightningFrame, skyline: (az: number) => number, deep = deepAt(hour), seen: FogSeen = fogAtRest(w)): { state: SkyState; look: Look } {
   const flash = lit.flash;
   const sun = sunAt(hour), moon = moonAt(hour);
   const cols = coloursAt(hour);
@@ -454,9 +547,11 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const moonShowing = smooth(mSky - 0.6, mSky + 0.6, moon.el);
 
   // (in fog, its own colour comes and goes with the sun, not with the hour's darkness, morning and evening alike: see
-  // fogBySun; by day and in the night it is as it was, and any other weather takes it as far as it has fog in it)
+  // fogBySun; by day and in the night it is as it was, and any other weather takes it as far as it has fog in it;
+  // while the weather changes, as far as the fog seen has it, FogSeen)
   const lift = 1 + 2 * darkOfSun(sun.el) * (1 - deep);
-  const fogBase = mixRgb(mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day), fogBySun(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), sun.el, lift), w.fog);
+  const ownK = Math.max(seen.fog, seen.tint);
+  const fogBase = mixRgb(mixRgb(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), day), fogBySun(linHex(WEATHER.fogNight), linHex(WEATHER.fogDay), sun.el, lift), ownK);
   const overStorm = w.storm;
   const overZenith = mixRgb(mixRgb(linHex(WEATHER.overcastNight.zenith), linHex(WEATHER.overcastDay.zenith), day), mixRgb(linHex(WEATHER.stormNight.zenith), linHex(WEATHER.stormDay.zenith), day), overStorm);
   const overLow = mixRgb(mixRgb(linHex(WEATHER.overcastNight.low), linHex(WEATHER.overcastDay.low), day), mixRgb(linHex(WEATHER.stormNight.low), linHex(WEATHER.stormDay.low), day), overStorm);
@@ -475,8 +570,8 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const twilight = smooth(14, 4, sun.el) * (1 - smooth(-10, -16, sun.el)) * (1 - overcast * 0.8);
   const stops: [number, number] = [4 + 2 * smooth(8, -2, sun.el), 13 + 9 * smooth(8, -2, sun.el)];
   const ambK = 0.32 + 0.68 * smooth(-14, 20, sun.el);
-  const stars = smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog);
-  const mist = (0.15 + 0.55 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + w.fog * 0.6;
+  const stars = smooth(-4, -12, sun.el) * (1 - overcast) * (1 - seen.fog);
+  const mist = (0.15 + 0.55 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + seen.fog * 0.6;
 
   const look: Look = {
     ...cols,
@@ -486,7 +581,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     zenith: mixRgb(mixRgb(cols.zenith, overZenith, overcast), snowSky, w.snow * overcast * 0.4),
     // (in fog while the sun is low the air is the fog's own, not the brighter grey of a cloud lit as by day: from first
     // light until the sun is well up, and from when it is low in the evening until the dusk is over)
-    haze: mixRgb(cols.haze, mixRgb(mixRgb(overLow, fogCol, 0.5), fogCol, w.fog * smooth(-12, -8, sun.el) * (1 - smooth(10, 16, sun.el))), Math.max(overcast * 0.7, w.fog)),
+    haze: mixRgb(cols.haze, mixRgb(mixRgb(overLow, fogCol, 0.5), fogCol, ownK * smooth(-12, -8, sun.el) * (1 - smooth(10, 16, sun.el))), Math.max(overcast * 0.7, seen.fog)),
     amb: mixRgb(cols.amb, mixRgb(overLow, cols.amb, 0.5), overcast * 0.6),
     hour,
     sunAz: sun.az,
@@ -532,7 +627,10 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     meteor: NO_METEOR,
     starWarm: linHex(HEAVENS.starWarm),
     starCold: linHex(HEAVENS.starCold),
-    fogLie: fogLieAt(hour) * w.fog,
+    // (fog weather's alone: none in the other five, whose share of fog stays in the air; coming in as the fog seen does)
+    fogLie: fogLieAt(hour) * smooth(0.5, 0.95, seen.fog),
+    fogSeen: seen.fog,
+    fogDist: seen.dist,
     bandCore: linHex(HEAVENS.bandCore),
     bandRose: linHex(HEAVENS.bandRose),
     bandArm: linHex(HEAVENS.bandArm),
