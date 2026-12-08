@@ -50,6 +50,9 @@ const GLASS_RATE_MOST = 2.7;
 const TURN_SECONDS_LEAST = 6;
 /** A lamp left on by day in the Vibe Corner (a quarter of its light): its shade's glow at any hour, at least. */
 const DAY_LAMP_GLOW = 0.625;
+/** The northern lights' wash under the skylight, at full overhead: its brightest channel, at most (it was 0.19 at
+ *  77a4e75d, where the loft read mint: the review of 2026-12-07 asked for about half). */
+const WASH_SKY_MOST = 0.1;
 
 /** Every number within a millionth (the snapshot rounds to millionths), every key the same. */
 function same(a: unknown, b: unknown, path: string): void {
@@ -311,29 +314,6 @@ describe('the low moon', () => {
     }
   });
 
-  it('paints the moon\'s soft trace on the west gable where its hard slab through the skylight would be, faint, only with the moon', () => {
-    const trace = (hour: number, w: (typeof WEATHERS)[number] = 'clear'): { v: boolean; c: number[]; at: number[] } => {
-      const { house: H, lit } = house();
-      rigOf(H, lit, skyAt(hour, w), 'loft');
-      let out = { v: false, c: [0, 0, 0], at: [0, 0, 0] };
-      H.lights.root.traverse((o) => {
-        if (o.name === 'house-moon-trace') out = { v: o.visible, c: ((o as Mesh).material as MeshBasicMaterial).color.toArray(), at: o.position.toArray() };
-      });
-      return out;
-    };
-    for (const h of [21, 22, 23]) {
-      const t = trace(h);
-      expect(t.v, `${h}`).toBe(true);
-      expect(t.at[0]).toBeCloseTo(HALL.x0 + 0.06, 6);
-      expect(t.at[1]!).toBeGreaterThan(LOFT);
-      expect(t.at[1]!).toBeLessThan(roofY(t.at[2]!));
-      // faint, and of the moon's blue
-      expect(Math.max(...t.c), `${h}`).toBeLessThanOrEqual(0.35);
-      expect(t.c[2]).toBe(Math.max(...t.c));
-    }
-    for (const [h, w] of [[13, 'clear'], [1, 'clear'], [18.25, 'clear'], [22, 'storm']] as const) expect(trace(h, w).v, `${h} ${w}`).toBe(false);
-  });
-
   it('gives the Vibe Corner its cool answer from the round window: by night, more with the moon before it, none at dusk', () => {
     const pool = (sky: SkyState): { v: boolean; c: number[] } => {
       const { house: H, lit } = house();
@@ -438,7 +418,23 @@ describe('the northern lights\' wash', () => {
     // (the pool's rim wavers out to 1.08 of its radius)
     expect(Math.abs(top.at[0]! - bed.placement.at[0]) + top.s[0]! * 1.08).toBeLessThanOrEqual(half[0]! + 1e-6);
     expect(Math.abs(top.at[2]! - bed.placement.at[2]) + top.s[2]! * 1.08).toBeLessThanOrEqual(half[1]! + 1e-6);
-    for (const [id, p] of w) if (!id.startsWith('skylight')) expect(p.c[1]!, id).toBeLessThan(sky.c[1]!);
+    // the boards' patch beside the bed on the room's side (east, toward the loft's open edge), none of it under the bed
+    expect(sky.at[0]!).toBeGreaterThan(bed.placement.at[0]);
+    expect(sky.at[0]! - sky.s[0]! * 1.08).toBeGreaterThanOrEqual(bed.placement.at[0] + half[0]!);
+    expect(sky.at[0]! + sky.s[0]! * 1.08).toBeLessThanOrEqual(-13);
+    // a broad faint spill, fainter than the bed's top
+    expect(sky.c[1]!).toBeLessThan(top.c[1]! * 0.75);
+    // a touch of cool green: at most about half of what it was; cooler and less saturated than their own colour (a
+    // share of the way toward the night sky's blue), and still green, not aqua
+    const sat = (c: readonly number[]): number => (Math.max(...c) - Math.min(...c)) / Math.max(...c);
+    const theirs = lights(1, STRONG).colour;
+    for (const p of [sky, top]) {
+      expect(Math.max(...p.c)).toBeLessThanOrEqual(WASH_SKY_MOST);
+      expect(sat(p.c)).toBeLessThan(sat(theirs));
+      expect(p.c[2]! / p.c[1]!).toBeGreaterThan(theirs[2] / theirs[1] + 0.1);
+      expect(p.c[2]!).toBeLessThan(p.c[1]! * 0.85);
+    }
+    for (const [id, p] of w) if (!id.startsWith('skylight')) expect(p.c[1]!, id).toBeLessThan(top.c[1]!);
     // leaning toward the north-east and lower, the skylight's share falls and the north window's rises
     rigOf(H, lit, withAurora(skyAt(2), lights(1, HALF)), 'loft');
     const h = washOf(H);

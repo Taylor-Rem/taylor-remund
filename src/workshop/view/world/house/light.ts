@@ -157,22 +157,6 @@ export interface SkySpec {
   pool?: { at: V3; radius: number };
 }
 
-/**
- * Where the moon's light through one glass would fall hard on a wall and read as a fault (WD1c: the skylight's slab on
- * the loft's west gable, a bright hard parallelogram): the glass is screened from the moon's shadowed light and this
- * faint soft trace is painted there instead, as the pools are, where its light would land. `from` the glass's middle,
- * `normal` its outward normal, `wall` the x of the wall (one facing east), `floor` and `top(z)` the wall's lowest and
- * highest y, `size` the trace's half height and half width.
- */
-export interface MoonTrace {
-  from: V3;
-  normal: V3;
-  wall: number;
-  floor: number;
-  top: (z: number) => number;
-  size: [number, number];
-}
-
 /** How many real point lights the house keeps (`views`): the count never changes, they move between sources. */
 export const SLOTS = 4;
 /** A lamp's shade reads as on long before its light is at full: the shades' glow is its light's share times this. */
@@ -183,9 +167,6 @@ const SHADE_TURN = 0.5;
 const POOL_GAIN = 0.42;
 /** How bright a window's painted pool is at night (more with the moon, as its light is more). */
 const WINDOW_POOL = 0.07;
-/** How bright the moon's trace is (`MoonTrace`) with a clear full moon square to its glass: a third or so of the hard
- *  light it stands for. */
-const MOON_TRACE = 0.5;
 /** The sun's shadow is drawn again when its direction has turned this far (radians), or at least this often (s). */
 const SHADOW_STEP = (0.4 * Math.PI) / 180;
 const SHADOW_EVERY = 2;
@@ -258,8 +239,6 @@ export class HouseLights {
   private blend: { a: ViewId; b: ViewId; k: number } = { a: 'room', b: 'room', k: 0 };
   /** what keeps the moon's shadowed light out where it should not fall (cast only while the moon gives it) */
   private readonly screens: Mesh[] = [];
-  /** the moon's faint soft trace where its light through a glass would fall hard on one wall (`MoonTrace`) */
-  private readonly trace: { spec: MoonTrace; mesh: Mesh; material: MeshBasicMaterial } | null;
   /** the sun's and the moon's light through the glass, eased by the wall's time (`LIGHT_EASE`) */
   private sunEased: Eased | null = null;
   private moonEased: Eased | null = null;
@@ -282,9 +261,8 @@ export class HouseLights {
     skies?: readonly SkySpec[];
     reducedMotion: boolean;
     views?: Readonly<Record<ViewId, readonly string[]>> | null;
-    /** boxes the moon's shadowed light does not pass (each min and max corner), and its trace instead */
+    /** boxes the moon's shadowed light does not pass (each min and max corner) */
     moonScreens?: ReadonlyArray<{ min: V3; max: V3 }>;
-    moonTrace?: MoonTrace;
     shadow?: 'static' | 'live';
   }) {
     this.root.name = 'house-lights';
@@ -353,14 +331,6 @@ export class HouseLights {
       this.screens.push(mesh);
       this.root.add(mesh);
     }
-    if (o.moonTrace) {
-      const material = lightPoolMaterial();
-      const mesh = lightPoolMesh(material, 1, 131);
-      mesh.name = 'house-moon-trace';
-      mesh.visible = false;
-      this.root.add(mesh);
-      this.trace = { spec: o.moonTrace, mesh, material };
-    } else this.trace = null;
     this.nightPool.fromArray(houseLinear('night-pool'));
     this.nightPool.multiplyScalar(1 / Math.max(this.nightPool.r, this.nightPool.g, this.nightPool.b));
     this.byId = new Map([...this.sources, ...this.skies.map((s) => s.src)].map((s) => [s.id, s]));
@@ -415,7 +385,6 @@ export class HouseLights {
     // only when the light passes between the two, when its direction turns and its shadow is drawn again anyway)
     const moonLit = by === sky.moon && this.sun.intensity > 0;
     for (const m of this.screens) m.visible = moonLit;
-    if (this.trace) this.placeTrace(moonLit ? d : null, by.colour, moonK * w);
     if (this.staticShadow) {
       // its shadow is drawn again only when it has turned, or now and then for what moved under it; never while dark
       this.shadowAge += dt;
@@ -525,26 +494,6 @@ export class HouseLights {
     }
   }
 
-
-  /** The moon's trace this frame: where its light through the glass lands on the wall, as much as the glass faces it. */
-  private placeTrace(d: V3 | null, colour: Rgb, moonK: number): void {
-    const { spec, mesh, material } = this.trace!;
-    const facing = d ? Math.max(0, d[0] * spec.normal[0] + d[1] * spec.normal[1] + d[2] * spec.normal[2]) : 0;
-    const k = (moonK / SKY_LIGHT.moon) * facing * MOON_TRACE;
-    // (the light goes away from the moon: from the glass's middle back along its direction to the wall's plane)
-    const t = d && d[0] > 0.05 ? (spec.from[0] - spec.wall) / d[0] : -1;
-    const y = d ? spec.from[1] - t * d[1] : 0, z = d ? spec.from[2] - t * d[2] : 0;
-    if (!d || t <= 0 || k < 0.002 || y < spec.floor + spec.size[0] * 0.5 || y > spec.top(z) - spec.size[0] * 0.5) {
-      mesh.visible = false;
-      return;
-    }
-    mesh.position.set(spec.wall + 0.06, y, z);
-    mesh.rotation.set(0, 0, -Math.PI / 2);
-    mesh.scale.set(spec.size[0], 1, spec.size[1]);
-    const m = Math.max(1e-4, colour[0], colour[1], colour[2]);
-    material.color.fromArray(colour).multiplyScalar(k / m);
-    mesh.visible = true;
-  }
 
   /** The sky's light for the hemisphere: its colours and its strength (with a lightning flash's cold added). */
   ambient(sky: SkyState, sky0: Color, ground0: Color): { sky: Color; ground: Color; intensity: number } {

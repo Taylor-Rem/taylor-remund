@@ -50,22 +50,14 @@ const SKIES: readonly SkySpec[] = [
  * of its own wall and out past its front: the low moon through the east glass falls across the bench's wall from the
  * south-east, and the bench seen from the hall must look as it always did; the hall's floor, the loft above and the
  * lounge keep their panes (the box's own shadow falls west, under the loft, where the loft already shades the floor).
- * And the skylight, from its glass down: through it the moon lays a hard bright slab on the west gable, read as a fault,
- * so the house paints its faint soft trace there instead (`MOON_TRACE`).
+ * And the skylight, from its glass down: through it the moon lays a hard bright slab on the west gable, read as a fault
+ * (a soft painted trace in its place read as a smudge on the lens, the coordinator's review of 2026-12-07: nothing is
+ * painted there).
  */
 const MOON_SCREENS: ReadonlyArray<{ min: V3; max: V3 }> = [
   { min: [SERVICE.x0 - 0.5, F - 0.3, HALL.z0 - 0.5], max: [SERVICE.x1 + 0.5, SERVICE.top + 0.3, 5.9] },
   { min: [SKYLIGHT.x0 - 0.3, roofY(SKYLIGHT.z1 + 0.3) - 1, SKYLIGHT.z0 - 0.3], max: [SKYLIGHT.x1 + 0.3, roofY(SKYLIGHT.z0 - 0.3) + 0.3, SKYLIGHT.z1 + 0.3] },
 ];
-/** The moon's soft trace through the skylight on the west gable, where its slab would be. */
-const MOON_TRACE = {
-  from: [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY((SKYLIGHT.z0 + SKYLIGHT.z1) / 2) - 0.5, (SKYLIGHT.z0 + SKYLIGHT.z1) / 2] as V3,
-  normal: [0, Math.cos((PITCH * Math.PI) / 180), Math.sin((PITCH * Math.PI) / 180)] as V3,
-  wall: HALL.x0,
-  floor: LOFT,
-  top: (z: number): number => roofY(z) - 0.3,
-  size: [1.6, 2.6] as [number, number],
-};
 
 export { POSES, poseFor, fovFor, LEAN, APPROACH, HUB } from './views.ts';
 export { travel, smoother } from './travel.ts';
@@ -393,7 +385,6 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
     reducedMotion: o.reducedMotion,
     views: speed.lights === 'views' ? VIEW_LIGHTS : null,
     moonScreens: MOON_SCREENS,
-    moonTrace: MOON_TRACE,
     shadow: speed.shadow,
   });
   object.add(lights.root);

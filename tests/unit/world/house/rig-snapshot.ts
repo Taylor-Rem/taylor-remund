@@ -46,7 +46,7 @@ export function rigOf(H: MountedHouse, lit: { v: number }, sky: SkyState, view: 
   const L = H.lights;
   const points = L.points.map((p: PointLight) => ({ i: r(p.intensity), c: rgb(p.color), at: [r(p.position.x), r(p.position.y), r(p.position.z)], d: r(p.distance) }));
   const pools: Array<{ v: boolean; c: number[] }> = [];
-  // (the lamps' pools only; the windows' night pools, the moon's screens and its trace, which came with WD1c, apart)
+  // (the lamps' pools only; the windows' night pools and the moon's screens, which came with WD1c, apart)
   L.root.traverse((o) => {
     const m = o as Mesh;
     if (m.isMesh && m.name === 'house-light-pool') pools.push({ v: m.visible, c: rgb((m.material as MeshBasicMaterial).color) });
