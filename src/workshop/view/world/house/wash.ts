@@ -4,21 +4,24 @@
  *
  * They are a broad, soft light of the sky's upper half centred on where they stand (`SkyState.aurora.dir`: overhead
  * when they are strong, leaning north-east and lower as they weaken), so it does not ask whether that one direction
- * passes through a glass. Under the skylight it is most when they stand high (the glass faces up), falling as the
- * glass's square falls: on the daybed if it lands there, else on the loft's boards. Before the walls' tall glass (the
- * lounge's east and south, the hall's gable and its north-east window) it is sky light on the floor near the glass, a
- * little more of it, and a little further into the room, the more they lean toward that glass.
+ * passes through a glass. Under the skylight it is most when they stand high (the glass faces up): one patch in one
+ * place, the glass's square straight below it, on the daybed (where it moved with their direction it popped on by the
+ * south wall at a fifth of their strength, slid five metres across the loft as they rose, and jumped from the boards
+ * under the bed onto the mattress). Before the walls' tall glass (the lounge's east and south, the hall's gable and its
+ * north-east window) it is sky light on the floor near the glass, a little more of it, and a little further into the
+ * room, the more they lean toward that glass (a metre at most, at the degree or two a second the sky turns them).
  *
  * It follows their strength and adds no movement of its own: no easing, nothing in time; the sky already lets their
- * strength change by no more than a tenth of its range a second, and where they stand turns a degree or two a second at
- * most, which moves the patches as slowly. Absent, null or 0 (dusk, day, cloud, rain, storm, fog, snow): every patch is
- * hidden and the house is as it was without them. Fades with the house's share (none in the bench's view).
+ * strength change by no more than a tenth of its range a second. Under reduced motion nothing of it moves at all (the
+ * walls' pools keep the place they have with no lean); it only fades. Absent, null or 0 (dusk, day, cloud, rain, storm,
+ * fog, snow): every patch is hidden and the house is as it was without them. Fades with the house's share (none in the
+ * bench's view).
  */
 import { Group, type Mesh, type MeshBasicMaterial } from 'three';
 import type { SkyState, V3 } from '../contract.ts';
 import { lightPoolMesh } from '../kit/house-light.ts';
 import { lightPoolMaterial } from '../materials/house.ts';
-import { BAY, FB, F, HALL, LOFT, LOFT_X, OPENINGS, PITCH, SKYLIGHT, roofY } from './layout.ts';
+import { BAY, FB, F, HALL, LOFT, OPENINGS, PITCH, SKYLIGHT } from './layout.ts';
 import type { HouseBuild } from './index.ts';
 
 /** How bright the wash is with the lights at full: under the skylight with them straight over it, and before a wall's
@@ -79,16 +82,14 @@ export interface Wash {
   update(sky: SkyState, share: number): void;
 }
 
-export function auroraWash(build: Pick<HouseBuild, 'things'>): Wash {
+export function auroraWash(build: Pick<HouseBuild, 'things'>, o: { reducedMotion: boolean } = { reducedMotion: false }): Wash {
   const object = new Group();
   object.name = 'house-wash';
   const walls = WALL_GLASS.map((g, i) => ({ g, p: patch(object, 1, 61 + i, g.name) }));
   const sky = patch(object, 1, 67, 'skylight');
 
-  // the skylight: its corners, its middle, the slope's outward normal (it is in the south slope: up and south)
-  const corners: V3[] = [];
-  for (const x of [SKYLIGHT.x0, SKYLIGHT.x1]) for (const z of [SKYLIGHT.z0, SKYLIGHT.z1]) corners.push([x, roofY(z), z]);
-  const mid: V3 = [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, roofY((SKYLIGHT.z0 + SKYLIGHT.z1) / 2), (SKYLIGHT.z0 + SKYLIGHT.z1) / 2];
+  // the skylight: its middle and the slope's outward normal (it is in the south slope: up and south)
+  const mid = [(SKYLIGHT.x0 + SKYLIGHT.x1) / 2, (SKYLIGHT.z0 + SKYLIGHT.z1) / 2] as const;
   const pitch = (PITCH * Math.PI) / 180;
   const up: V3 = [0, Math.cos(pitch), Math.sin(pitch)];
   // the daybed under it: its top (the mattress) and its footprint, turned with it
@@ -97,6 +98,10 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>): Wash {
   const turned = bed ? Math.abs(Math.sin((bed.placement.yaw * Math.PI) / 180)) > 0.7 : false;
   const half = bed ? (turned ? [bed.thing.size[2] / 2, bed.thing.size[0] / 2] : [bed.thing.size[0] / 2, bed.thing.size[2] / 2]) : [0, 0];
   const onBed = (x: number, z: number): boolean => !!bed && Math.abs(x - bed.placement.at[0]) < half[0]! && Math.abs(z - bed.placement.at[2]) < half[1]!;
+  // its one place: the glass's square straight below it (a little smaller, its edge soft), on the daybed's top if the
+  // middle falls there, else on the loft's boards
+  sky.mesh.position.set(mid[0], onBed(mid[0], mid[1]) ? bedTop : LOFT + 0.05, mid[1]);
+  sky.mesh.scale.set((SKYLIGHT.x1 - SKYLIGHT.x0) * 0.62, 1, (SKYLIGHT.z1 - SKYLIGHT.z0) * 0.62);
 
   const hideAll = (): void => {
     for (const w of walls) w.p.mesh.visible = false;
@@ -123,7 +128,7 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>): Wash {
           p.mesh.visible = false;
           continue;
         }
-        const inward = g.inNear + (g.inFar - g.inNear) * lean;
+        const inward = g.inNear + (g.inFar - g.inNear) * (o.reducedMotion ? 0 : lean);
         // (never reaching back past the glass onto the sill or out of the house)
         const deep = Math.min(g.depth, inward - 0.4);
         // (east walls: the line is x and the pool runs along z; north and south: the line is z, along x)
@@ -142,39 +147,10 @@ export function auroraWash(build: Pick<HouseBuild, 'things'>): Wash {
         p.mesh.visible = true;
       }
 
-      // under the skylight: the glass's square falling along their light, as much as the glass faces them
-      const facing = Math.max(0, d[0] * up[0] + d[1] * up[1] + d[2] * up[2]);
-      const k = strength * WASH.sky * facing;
-      // (their light falls from where they stand; never flatter than straight down leaning a little, so a low field
-      // never throws the patch off the loft)
-      const len = Math.hypot(d[0], Math.max(d[1], 0.6), d[2]);
-      const fall: V3 = [d[0] / len, Math.max(d[1], 0.6) / len, d[2] / len];
-      const land = (p: V3, y: number): [number, number] => {
-        const t = (p[1] - y) / fall[1];
-        return [p[0] - fall[0] * t, p[2] - fall[2] * t];
-      };
-      let y = bedTop;
-      let [cx, cz] = land(mid, y);
-      if (!onBed(cx, cz)) {
-        y = LOFT + 0.05;
-        [cx, cz] = land(mid, y);
-      }
-      if (k < HIDE || cx > LOFT_X - 0.6 || cx < HALL.x0 + 0.3 || cz < HALL.z0 + 0.3 || cz > HALL.z1 - 0.3) {
-        sky.mesh.visible = false;
-        return;
-      }
-      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const q of corners) {
-        const [x, z] = land(q, y);
-        x0 = Math.min(x0, x);
-        x1 = Math.max(x1, x);
-        z0 = Math.min(z0, z);
-        z1 = Math.max(z1, z);
-      }
-      sky.mesh.position.set(cx, y, cz);
-      sky.mesh.scale.set(Math.max(0.5, (x1 - x0) * 0.62), 1, Math.max(0.5, (z1 - z0) * 0.62));
+      // under the skylight: as much as the glass faces them
+      const k = strength * WASH.sky * Math.max(0, d[0] * up[0] + d[1] * up[1] + d[2] * up[2]);
       sky.material.color.fromArray(c).multiplyScalar(k);
-      sky.mesh.visible = true;
+      sky.mesh.visible = k >= HIDE;
     },
   };
 }

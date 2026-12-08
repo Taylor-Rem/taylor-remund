@@ -7,6 +7,7 @@ import type { Mesh, MeshBasicMaterial, Object3D } from 'three';
 import { WEATHERS, type SkyLight, type SkyState, type V3 } from '../../../../src/workshop/view/world/contract.ts';
 import { SKY_LIGHT, TURN_DOWN, TURN_EASE, nightShare, turnDown, type Turned } from '../../../../src/workshop/view/world/house/light.ts';
 import { WALL_GLASS } from '../../../../src/workshop/view/world/house/wash.ts';
+import { LOFT } from '../../../../src/workshop/view/world/house/layout.ts';
 import { RIG_VIEWS, house, rigAt, rigOf, skyAt } from './rig-snapshot.ts';
 
 const RECORDED = JSON.parse(readFileSync(new URL('./rig-before-night.json', import.meta.url), 'utf8')) as Record<string, Record<string, unknown>>;
@@ -166,7 +167,7 @@ function washOf(H: { object: Object3D }): Map<string, { v: boolean; c: number[];
 }
 
 // (the sky's own values, read from its fill of the field on the page: strong, about half, at rest)
-const STRONG: V3 = [0.02, 1, -0.08], HALF: V3 = [0.09, 0.95, -0.3], REST: V3 = [0.26, 0.49, -0.83];
+const STRONG: V3 = [0.02, 1, -0.08], HALF: V3 = [0.09, 0.95, -0.3], REST: V3 = [0.26, 0.49, -0.83], OVER = STRONG;
 const unit = (d: V3): V3 => {
   const n = Math.hypot(...d);
   return [d[0] / n, d[1] / n, d[2] / n];
@@ -185,7 +186,7 @@ describe('the northern lights\' wash', () => {
   });
 
   it('washes under the skylight most when they stand overhead, and before the walls\' glass, faintly, in their colour', () => {
-    const { house: H, lit } = house();
+    const { house: H, lit } = house({ reducedMotion: false });
     rigOf(H, lit, withAurora(skyAt(2), lights(1, STRONG)), 'loft');
     const w = washOf(H);
     expect([...w.keys()].sort()).toEqual(['bay-east', 'bay-south', 'east-gable', 'north-east', 'skylight']);
@@ -206,6 +207,9 @@ describe('the northern lights\' wash', () => {
     rigOf(H, lit, withAurora(skyAt(2), lights(1, HALF)), 'loft');
     const h = washOf(H);
     expect(h.get('skylight')!.c[1]!).toBeLessThan(sky.c[1]!);
+    // in the same place: the daybed's top under the glass, whatever their lean
+    expect(h.get('skylight')!.at).toEqual(sky.at);
+    expect(sky.at[1]!).toBeGreaterThan(LOFT + 1);
     expect(h.get('north-east')!.c[1]!).toBeGreaterThan(w.get('north-east')!.c[1]!);
     // and its pool reaches further in from the north wall
     expect(h.get('north-east')!.at[2]!).toBeGreaterThan(w.get('north-east')!.at[2]!);
@@ -242,6 +246,33 @@ describe('the northern lights\' wash', () => {
         }
       }
       prev = now;
+    }
+  });
+
+  it('along the sky\'s own path (rising from rest to overhead) the skylight\'s patch never moves and, once on, stays on', () => {
+    for (const reducedMotion of [false, true]) {
+      const { house: H, lit } = house({ reducedMotion });
+      const seen = new Map<string, number[]>();
+      let on = false;
+      for (let i = 1; i <= 40; i++) {
+        const s = i / 40, u = Math.min(1, s * 2), v = Math.max(0, s * 2 - 1);
+        const dir = [0, 1, 2].map((j) => (s < 0.5 ? REST[j]! + (HALF[j]! - REST[j]!) * u : HALF[j]! + (OVER[j]! - HALF[j]!) * v)) as unknown as V3;
+        rigOf(H, lit, withAurora(skyAt(2), lights(s, dir)), 'loft', 1);
+        for (const [id, p] of washOf(H)) {
+          if (id === 'skylight') {
+            if (on) expect(p.v, `${s}`).toBe(true);
+            on ||= p.v;
+          }
+          if (!p.v) continue;
+          // the skylight's patch always, and under reduced motion every patch, keeps one place
+          if (id === 'skylight' || reducedMotion) {
+            if (seen.has(id)) expect(p.at, `${id} ${s}`).toEqual(seen.get(id));
+            else seen.set(id, p.at);
+          }
+        }
+      }
+      expect(on).toBe(true);
+      expect(seen.size).toBe(reducedMotion ? 5 : 1);
     }
   });
 

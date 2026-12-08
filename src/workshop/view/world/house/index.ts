@@ -337,7 +337,7 @@ export function mountHouse(build: HouseBuild, realize: Realize, o: { reducedMoti
   object.add(glow);
   const glowColour = new Color(...houseLinear('fire-light'));
   // the northern lights' faint wash on the floors where their sky comes in (house/wash.ts)
-  const wash = auroraWash(build);
+  const wash = auroraWash(build, { reducedMotion: o.reducedMotion });
   object.add(wash.object);
   for (const t of build.things) {
     const obj = drawThing(t.piece, { castShadow: true });
