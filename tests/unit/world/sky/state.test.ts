@@ -68,6 +68,29 @@ describe('the sun by hour', () => {
     expect(at(23).moon.strength).toBeGreaterThan(0);
     expect(at(12).moon.strength).toBe(0);
   });
+
+  // (the coordinator, 2026-12-07: the deep of the night moonless under the stars, the evening's moonrise over the lake
+  // kept, the approved dusk without a moon)
+  it('rides a low arc and is down for the whole of the deep of the night, and not up at the default dusk', () => {
+    let top = -90;
+    for (let h = 12; h < 36; h += 1 / 60) {
+      const hour = h % 24;
+      const m = moonAt(hour);
+      top = Math.max(top, m.el);
+      if (deepAt(hour) > 0) {
+        expect(m.el).toBeLessThan(-1);
+        expect(at(hour).moon.strength).toBe(0);
+      }
+    }
+    expect(top).toBeGreaterThan(18);
+    expect(top).toBeLessThan(26);
+    const dusk = DEFAULT_PRESENTATION.hour;
+    for (let h = dusk - 1; h <= dusk + 1; h += 0.05) expect(moonAt(h).el).toBeLessThan(-5);
+    expect(at(dusk).moon.strength).toBe(0);
+    // and it rises after it, over the lake
+    expect(moonAt(20.5).el).toBeGreaterThan(0);
+    expect(moonAt(20.5).az).toBeLessThan(110);
+  });
 });
 
 describe('dark', () => {

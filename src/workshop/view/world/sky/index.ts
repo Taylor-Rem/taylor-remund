@@ -14,7 +14,7 @@
 // and the near land smears and stretches into the gaps. A second eye, or the land drawn as geometry near the house,
 // would be the way past it.
 
-import { Group, LinearFilter, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, Vector3, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector4 } from 'three';
+import { Group, LinearFilter, type Matrix3, ClampToEdgeWrapping, DataTexture, NoColorSpace, OrthographicCamera, RGBAFormat, RepeatWrapping, Scene, UnsignedByteType, Vector3, WebGLRenderTarget, type Camera, type Material, type PerspectiveCamera, type ShaderMaterial, type Texture, type Vector4 } from 'three';
 import { DEFAULT_PRESENTATION, UNIT_M, type Outside, type OutsideOptions, type PaneSpec, type Presentation, type Rgb, type SkyState } from '../contract.ts';
 import { cabinMesh, cableLine, coverQuad, domeMesh, lightPoints, marksMesh } from '../kit/sky.ts';
 import { cabinMaterial, cableMaterial, copyMaterial, inertMaterial, lightsMaterial, marksMaterial, outsideMaterial, outsideUniforms, softMaterial, type Uniforms } from '../materials/sky.ts';
@@ -26,6 +26,7 @@ import { houseDir, houseToMap, mapToHouse } from './space.ts';
 import { SkyModel, linHex, type Look } from './state.ts';
 import { FALL_FLOATS, FALL_SEGS, SPRAYS, SPRAY_FLOATS } from './land/fall.ts';
 import { LAND } from '../palette/sky.ts';
+import { heavensMatrix } from './heavens.ts';
 
 /** The panorama's resolution, pixels a degree; and the first, coarse picture's, made in about a second. */
 export const PPD = 10;
@@ -527,6 +528,14 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
   (u.uBolt!.value as Vector4).set(b.az, b.elTop, b.elBottom, b.channel);
   (u.uBolt2!.value as Vector4).set(b.seed, b.kind, b.power, b.distance);
   (u.uBolt3!.value as Vector4).set(b.glow, b.reach, 0, 0);
+  // the heavens: turned by the hour; how much of them shows; a shooting star; the northern lights
+  (u.uHeav!.value as Matrix3).set(...heavensMatrix(k.hour));
+  (u.uHeavK!.value as Vector4).set(...k.heavK);
+  const mt = k.meteor;
+  (u.uMetP!.value as Vector3).set(...mt.from);
+  (u.uMetT!.value as Vector3).set(...mt.along);
+  (u.uMet!.value as Vector4).set(mt.head, mt.trail, mt.light, 0);
+  (u.uAur!.value as Vector4).set(k.aurora.k, k.aurora.t, k.aurora.y, 0);
   const b2 = k.bolt2;
   (u.uBoltB!.value as Vector4).set(b2.az, b2.elTop, b2.elBottom, b2.channel);
   (u.uBoltB2!.value as Vector4).set(b2.seed, b2.kind, b2.power, b2.distance);
@@ -538,6 +547,8 @@ function writeLook(u: Uniforms, k: Look, time: number, land: number): void {
     ['uWallCool', k.wallCool], ['uWaterDark', k.waterDark], ['uFogCol', k.fogCol], ['uOverCloud', k.overCloud],
     ['uOverCloudDark', k.overCloudDark], ['uRainCol', k.rainCol], ['uSnowCol', k.snowCol], ['uFlashCol', k.flashCol],
     ['uSunDisc', k.sunDisc], ['uMoonCol', k.moonCol], ['uMoonDark', k.moonDark], ['uStarCol', k.starCol],
+    ['uStarWarm', k.starWarm], ['uStarCold', k.starCold], ['uBandCore', k.bandCore], ['uBandArm', k.bandArm],
+    ['uAurGreen', k.auroraGreen], ['uAurViolet', k.auroraViolet], ['uAurRed', k.auroraRed], ['uMeteorCol', k.meteorCol],
   ];
   for (const [n, c] of pairs) setV(u, n, c);
 }

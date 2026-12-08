@@ -7,6 +7,7 @@ import {
   BackSide,
   Color,
   DoubleSide,
+  Matrix3,
   FrontSide,
   MeshBasicMaterial,
   MeshStandardMaterial,
@@ -83,8 +84,14 @@ export function outsideUniforms(): Uniforms {
     uBoltB2: { value: new Vector4(0, 0, 0, 1e9) },
     uBoltB3: { value: new Vector4(0, 20, 0, 0) },
     uDebug: { value: 0 },
+    uHeav: { value: new Matrix3() },
+    uHeavK: { value: new Vector4() },
+    uMetP: { value: new Vector3(0, 0, 1) },
+    uMetT: { value: new Vector3(1, 0, 0) },
+    uMet: { value: new Vector4(0, 0.01, 0, 0) },
+    uAur: { value: new Vector4(0, 0, 200, 0) },
   };
-  for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol']) u[k] = v3();
+  for (const k of ['uZenith', 'uHigh', 'uMid', 'uLow', 'uGlow', 'uGlowCore', 'uBelt', 'uEarthShadow', 'uCloudCol', 'uCloudLit', 'uCloudDark', 'uSunCol', 'uAmbCol', 'uHaze', 'uShadowCool', 'uNearWarm', 'uWallCool', 'uWaterDark', 'uFogCol', 'uOverCloud', 'uOverCloudDark', 'uRainCol', 'uSnowCol', 'uFlashCol', 'uSunDisc', 'uMoonCol', 'uMoonDark', 'uStarCol', 'uStarWarm', 'uStarCold', 'uBandCore', 'uBandArm', 'uAurGreen', 'uAurViolet', 'uAurRed', 'uMeteorCol']) u[k] = v3();
   return u;
 }
 

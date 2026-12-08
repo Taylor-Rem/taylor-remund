@@ -221,6 +221,19 @@ export const LIGHTS = {
   lamp: '#ffd28a',
 } as const;
 
+/** The heavens by night: the stars' warm and cold, the galaxy's band (its core warm, its arms cool), the northern
+ *  lights (green at the foot, violet and red at the top), a shooting star. */
+export const HEAVENS = {
+  starWarm: '#ffcf9a',
+  starCold: '#b4caff',
+  bandCore: '#f2dfc0',
+  bandArm: '#c4d0ee',
+  auroraGreen: '#4cf59a',
+  auroraViolet: '#8c6cff',
+  auroraRed: '#e8405e',
+  meteor: '#eefff2',
+} as const;
+
 /** The gondola. */
 export const GONDOLA = {
   cable: '#cfc8d2',

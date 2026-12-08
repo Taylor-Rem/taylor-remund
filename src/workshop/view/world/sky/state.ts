@@ -4,11 +4,13 @@
 // followed at once, never snapped), the weather over seconds, the water on the glass slower still.
 
 import type { Gust, Presentation, Rgb, SkyLight, SkyState, V3, Weather } from '../contract.ts';
-import { KEYS_AM, KEYS_PM, LIGHTS, WEATHER, type SkyKey } from '../palette/sky.ts';
+import { HEAVENS, KEYS_AM, KEYS_PM, LIGHTS, WEATHER, type SkyKey } from '../palette/sky.ts';
 import { houseDir } from './space.ts';
 import { rng, type Rng } from './land/noise.ts';
 import { Lightning, NO_BOLT, type BoltView, type LightningFrame } from './lightning.ts';
 import { WORKSHOP_Z } from './land/geo.ts';
+import { Aurora, NO_AURORA, type AuroraNow } from './aurora.ts';
+import { Meteors, NO_METEOR, type MeteorView } from './heavens.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x));
@@ -40,15 +42,22 @@ function bodyAt(h: number, dec: number): { az: number; el: number } {
 
 export const sunAt = (hour: number): { az: number; el: number } => bodyAt(hour - 12, DECLINATION);
 
-/** The moon: a waning gibbous, rising in the east a little before eight in the evening and low over the lake for the
- *  first hours of the night (so its path lies on the water), highest at two, setting in the west after eight. */
-export const MOON_DEC = 2;
-export const MOON_TRANSIT = 26;
+/** The moon: a waning gibbous rising in the east a little before eight in the evening, over the lake, and riding a
+ *  low arc over it (so its path lies long on the water) to its highest, some twenty-two degrees, a little after ten,
+ *  then down in the south-south-east by twenty past twelve: the deep of the night is moonless, for the stars and the
+ *  band (the coordinator's call, 2026-12-07). It never rises before the default dusk is over. This is a painted arc,
+ *  not a body's: a real moon that climbed no higher would stay up eight hours or more, and could not both rise when
+ *  this one does and be gone by the deep. */
+export const MOON = { rise: 19.9, set: 24.33, riseAz: 88, setAz: 152, top: 22 } as const;
 export const moonAt = (hour: number): { az: number; el: number } => {
-  let h = hour - MOON_TRANSIT;
-  while (h < -12) h += 24;
-  while (h > 12) h -= 24;
-  return bodyAt(h, MOON_DEC);
+  // hours from noon to noon, so the night is one stretch
+  let h = ((hour % 24) + 24) % 24;
+  if (h < 12) h += 24;
+  const u = (h - MOON.rise) / (MOON.set - MOON.rise);
+  // up between rise and set; below the horizon either side, as deep as the arc is high at most
+  const el = u >= 0 && u <= 1 ? MOON.top * Math.sin(Math.PI * u) : -MOON.top * Math.sin(Math.PI * Math.min(0.5, u < 0 ? -u : u - 1));
+  const az = MOON.riseAz + (MOON.setAz - MOON.riseAz) * u;
+  return { az: ((az % 360) + 360) % 360, el };
 };
 
 /** A map direction (east, north, up) for a bearing and an elevation. */
@@ -190,6 +199,20 @@ export interface Look extends KeyColours {
   moonCol: Rgb;
   moonDark: Rgb;
   starCol: Rgb;
+  /** how much of the heavens shows: the brightest stars, the middling, the faint, the band and its dust of stars (the
+   *  faint and the band come with the deep of the night, and thin with the moon up before it) */
+  heavK: [number, number, number, number];
+  /** the northern lights now (aurora.ts), and a shooting star (heavens.ts) */
+  aurora: AuroraNow;
+  meteor: MeteorView;
+  starWarm: Rgb;
+  starCold: Rgb;
+  bandCore: Rgb;
+  bandArm: Rgb;
+  auroraGreen: Rgb;
+  auroraViolet: Rgb;
+  auroraRed: Rgb;
+  meteorCol: Rgb;
   windowCol: Rgb;
   windowCore: Rgb;
 }
@@ -223,6 +246,8 @@ export class SkyModel {
   private snowCover = 0;
   private readonly lightning: Lightning;
   private readonly gusts: Gusts;
+  private readonly aurora: Aurora;
+  private readonly meteors: Meteors;
   private readonly r: Rng;
   private readonly reduced: boolean;
   skyline: (az: number) => number;
@@ -238,6 +263,8 @@ export class SkyModel {
     this.r = rng(o.seed ?? 9);
     this.lightning = new Lightning(this.r, o.eyeZ ?? WORKSHOP_Z + 1.6, o.floorZ ?? WORKSHOP_Z - 211);
     this.gusts = new Gusts(rng((o.seed ?? 9) * 31 + 101));
+    this.aurora = new Aurora(rng((o.seed ?? 9) * 53 + 7));
+    this.meteors = new Meteors(rng((o.seed ?? 9) * 71 + 3));
   }
 
   set(p: Presentation): void {
@@ -276,8 +303,21 @@ export class SkyModel {
     const out = compose(this.hour, this.w, this.wet, this.snowCover, light, this.skyline);
     out.look.gust = this.gusts.step(dt, this.w.storm, this.w.rain);
     out.state.gust = this.gusts.told();
+    // the heavens by night: the northern lights where the weather leaves the sky open, a shooting star when the stars are
+    // out (both by the wall's time)
+    const lk = out.look, w = lk.weather;
+    const open = (1 - lk.overcast) * (1 - w.fog) * (1 - w.rain) * (1 - w.snow) * (1 - w.storm);
+    lk.aurora = this.aurora.step(dt, lk.deep, lk.night, open, this.reduced);
+    lk.meteor = this.meteors.step(dt, lk.stars * (0.35 + 0.65 * lk.deep), this.reduced);
     return out;
   }
+}
+
+/** How much of the heavens shows (the look's `heavK`): the brightest stars whenever the stars are out at all; the
+ *  middling, the faint and the band with its dust of stars thinned by the moon while it is up (the more the fainter),
+ *  whole once it is down (it sets before the deep), and fuller again as the deep comes in. */
+export function heavensShown(stars: number, deep: number, moonK: number): [number, number, number, number] {
+  return [stars, stars * (0.8 + 0.2 * deep) * (1 - 0.3 * moonK), stars * (0.5 + 0.5 * deep) * (1 - 0.6 * moonK), stars * (0.55 + 0.45 * deep) * (1 - 0.75 * moonK)];
 }
 
 /** The deep of the night: in from about half past midnight, deepest round two, out by about half past three. */
@@ -376,6 +416,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
   const twilight = smooth(14, 4, sun.el) * (1 - smooth(-10, -16, sun.el)) * (1 - overcast * 0.8);
   const stops: [number, number] = [4 + 2 * smooth(8, -2, sun.el), 13 + 9 * smooth(8, -2, sun.el)];
   const ambK = 0.32 + 0.68 * smooth(-14, 20, sun.el);
+  const stars = smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog);
   const mist = (0.15 + 0.55 * smooth(9, 5, hour) * smooth(3, 5, hour)) * (1 - overcast * 0.4) + w.fog * 0.6;
 
   const look: Look = {
@@ -400,7 +441,7 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     litEdge: 150,
     twilight,
     stops,
-    stars: smooth(-4, -12, sun.el) * (1 - overcast) * (1 - w.fog),
+    stars,
     mist,
     deep,
     night: darkSun,
@@ -425,6 +466,17 @@ export function compose(hour: number, w: WeatherMix, wet: number, snowCover: num
     moonCol: linHex(LIGHTS.moon),
     moonDark: linHex(LIGHTS.moonDark),
     starCol: linHex(LIGHTS.star),
+    heavK: heavensShown(stars, deep, moonK),
+    aurora: NO_AURORA,
+    meteor: NO_METEOR,
+    starWarm: linHex(HEAVENS.starWarm),
+    starCold: linHex(HEAVENS.starCold),
+    bandCore: linHex(HEAVENS.bandCore),
+    bandArm: linHex(HEAVENS.bandArm),
+    auroraGreen: linHex(HEAVENS.auroraGreen),
+    auroraViolet: linHex(HEAVENS.auroraViolet),
+    auroraRed: linHex(HEAVENS.auroraRed),
+    meteorCol: linHex(HEAVENS.meteor),
     windowCol: linHex(LIGHTS.window),
     windowCore: linHex(LIGHTS.windowCore),
   };
