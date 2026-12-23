@@ -8,7 +8,7 @@ const sm = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (6 * x - 15) + 1
 /** Where one can sit in the cabin, in order along the way through it. `v`: whose lamps light it. */
 export const PLACES = [
   { id: 'loft', pos: [-14.4, 15.7, 27.4], to: [-24.6, 13.3, 32.4], fov: 52, v: 'vibe', phone: { pos: [-13.9, 16.4, 28.4], fov: 80 } },
-  { id: 'bench', pos: [0.5, 2.5, 13.6], to: [0.3, -0.95, -1], fov: 44, v: 'room', phone: { pos: [0.4, 2.2, 18.5], fov: 62 } },
+  { id: 'bench', hold: 10.6, pos: [0.5, 2.5, 13.6], to: [0.3, -0.95, -1], fov: 44, v: 'room', phone: { pos: [0.4, 2.2, 18.5], fov: 62 } },
   { id: 'hall', pos: [14.6, 4.9, 28.4], to: [14.9, -2.0, 6], fov: 46, v: 'room', phone: { fov: 70 } },
   { id: 'fire', pos: [37.7, -1.2, 25.9], to: [41.2, -3.3, 12], fov: 48, v: 'relax', phone: { pos: [38.6, -1.2, 27.5], fov: 64 } },
 ];

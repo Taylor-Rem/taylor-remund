@@ -166,7 +166,7 @@ export function mind(E) {
       m.i = 0; P.act = at('Satisfied', { crouch: 0.6, lean: 0.6, paws: [[-0.5, 0.7, 0.3], [0.5, 0.5, -0.3]] }); yield* face(eyeYaw(), 0.3); yield* wait(1.4); M.needs.music = 0;
     }, leave(m, why) { if (m.i > 0 && m.i < TUNE.length) m.owed = why === 'call'; } },
     beside: { need: 'company', where: 'beside', *run() {
-      if (!M.mem.blanket && c.blankets?.length) { const b = c.blankets[1] ?? c.blankets[0]; yield* go(V(44.2, FB, 17.6)); M.carryMesh = b; M.mem.blanket = true; P.act = null; yield* run(yield* to(V(37.9, FB, 19.6)), 4, true); M.carryMesh = null; b.position.set(36.9, FB + 0.04, 19.4); b.rotation.y = 0.5; P.act = at('Rest', { lean: 0.6, crouch: 0.5, pitch: 0.4 }); snd()?.play('soft', 0.4, P.feet); yield* wait(0.8); }
+      if (!M.mem.blanket && c.blankets?.length) { const b = c.blankets[1] ?? c.blankets[0]; yield* go(V(44.2, FB, 17.6)); M.carryMesh = b; M.mem.blanket = true; P.act = null; yield* run(yield* to(V(38.5, FB, 17.4)), 4, true); M.carryMesh = null; b.position.set(37.4, FB + 0.04, 17.0); b.rotation.y = 0.5; P.act = at('Rest', { lean: 0.6, crouch: 0.5, pitch: 0.4 }); snd()?.play('soft', 0.4, P.feet); yield* wait(0.8); }
       yield* go('beside'); P.lookAt = c.cam.position; P.act = at('Content', sit()); yield* wait(1.6); P.lookAt = null; let t = 0; const long = rnd(18, 34);
       P.act = (a) => ({ face: 'Content', pose: sit({ turn: 0.2 * Math.sin(a * 0.2) }), tail: ROUND.map(([x, y, z]) => [-x * 0.9, y, z * 0.6]) });
       while (t < long) t += yield; M.needs.company = 0;
@@ -252,8 +252,12 @@ export function mind(E) {
   E.on('begin', (n) => { if (n !== 'recover' && n !== 'think') P.lookAt = null; });
   E.on('loud', ({ at: p, v }) => { if (P.mode !== 'self') return; if (M.asleep) { if (v > 0.8 && E.time - (M.stirred ?? -9) > 2) { M.stirred = E.time; M.woken = (M.woken ?? 0) + 1; if (M.woken > 2) { M.woken = 0; stop('noise'); start('grump', { at: p }); } } return; } if (E.time - (M.heard ?? -9) > 1.6 && p.distanceTo(P.feet) < 16 && !M.busyEyes) { M.heard = E.time; M.glance = { p: p.clone(), t: 1.1, was: P.lookAt }; P.lookAt = p.clone(); } });
   A.grump = { *run(m, a) { P.act = at('Annoyed', sit()); P.lookAt = a.at ?? c.cam.position; snd()?.speak('grumble', 0.8, P.feet); yield* wait(1.4); P.lookAt = c.cam.position; yield* wait(1.2); N.tired = 0.6; M.left = null; if (Math.random() < 0.6) return start('nap'); } };
+  // nothing is ever lost out of the world: what falls through a crack comes to rest on the nearest floor
+  let sweep = 0; const rescue = (dt) => { sweep += dt; if (sweep < 0.5) return; sweep = 0;
+    for (const o of props.list) { if (o.carried) continue; const t = o.body.translation(); if (t.y > FB - 2.5 && isFinite(t.y)) continue; const g = isFinite(t.x + t.z) ? nav.openAt(V(clamp(t.x, -24, 48), t.x > 31 ? FB : F, clamp(t.z, -3, 30))) : o.home.p; o.body.setTranslation({ x: g.x, y: g.y + 0.8, z: g.z }, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.body.setAngvel({ x: 0, y: 0, z: 0 }, true); say('rescued', o); }
+    if (P.mode === 'self' && P.feet.y < FB - 1.5) { stop('fell'); M.left = null; const g = nav.openAt(V(clamp(P.feet.x, -24, 48), P.feet.x > 31 ? FB : F, clamp(P.feet.z, -3, 30))); P.stand(g, P.yaw, 0.4); M.on = null; say('rescued', { id: 'patch' }); } };
   M.update = (dt) => {
-    M.t += dt;
+    M.t += dt; rescue(dt);
     N.work += dt * 0.017; N.warm += dt * 0.008; N.tired += dt * 0.0052; N.music += dt * 0.007; N.snow += dt * 0.006; N.company += dt * (you.want === 3 ? 0.012 : 0.001); N.hoard += dt * 0.006;
     for (const k in N) N[k] = Math.min(1.2, N[k]);
     P.mood += ((P.flings ? 0.45 : 0.3) - P.mood) * dt * 0.012;

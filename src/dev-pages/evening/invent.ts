@@ -5,7 +5,7 @@ import * as T from 'three';
 import { Flight, Search, build, axes, solidOf, SIZE, TIN, DT, BIN } from './engine.ts';
 import { box, cyl, ring, ball, helix, brass, gold, copper, iron, oak, maple, wine, ink, teal, nickel, tin } from '../works/metal.ts';
 import { MACHINE } from './phys.ts';
-import { F } from './cabin.ts';
+import { F, FB } from './cabin.ts';
 import { ease } from './patch.ts';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a);
 const KEY = 'evening-1';
@@ -55,7 +55,7 @@ export function invent(E) {
   const sp0 = () => { const b = spring.body, t = b.translation(), v = b.linvel(); return { x: t.x, y: t.y, z: t.z, vx: v.x, vy: v.y, vz: v.z }; };
   function launch(q, who) { const list = live(); spring.body.setBodyType(ph.R.RigidBodyType.KinematicPositionBased, true); me.flight = { f: new Flight(world(), list, q), list, q, who, spin: 0, trail: [] }; }
   me.launch = launch;
-  const end = () => { const k = me.flight; me.flight = null; const f = k.f, b = spring.body; b.setBodyType(ph.R.RigidBodyType.Dynamic, true); b.setTranslation({ x: f.x, y: f.y, z: f.z }, true); b.setLinvel({ x: f.ok ? 0 : f.vx * 0.5, y: 0, z: f.ok ? 0 : f.vz * 0.5 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); return k; };
+  const end = () => { const k = me.flight; me.flight = null; const f = k.f, b = spring.body; b.setBodyType(ph.R.RigidBodyType.Dynamic, true); if (!f.ok) { const g = E.nav.openAt(V(f.x, Math.max(f.y, FB + 0.3), f.z)); if (Math.hypot(g.x - f.x, g.z - f.z) > 1.2 || f.y < g.y) { f.x = g.x; f.z = g.z; f.y = g.y + 0.5; } } b.setTranslation({ x: f.x, y: f.y, z: f.z }, true); /* (his flight knows the walls by a rougher map than the room's: it must end where a paw can reach) */ b.setLinvel({ x: f.ok ? 0 : f.vx * 0.5, y: 0, z: f.ok ? 0 : f.vz * 0.5 }, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); return k; };
   E.on('threw', ({ prop, speed, v, at }) => {
     if (prop !== spring) return; spring.touched = E.time; if (speed < 3.2) return; const s = Math.min(1, 25 / speed); const z = at.x < 29 && at.y < 10; if (!z) { me.away = true; return; } launch({ ...at, vx: v.x * s, vy: v.y * s, vz: v.z * s }, 'you'); if (P.mode === 'self' && !M.asleep) { me.eyes = V(at.x, at.y, at.z); P.lookAt = me.eyes; snd()?.speak('oh', 0.8, P.pos()); } });
   E.on('hold', (g) => { if (g.prop === spring && me.flight) { const f = me.flight.f; me.flight = null; spring.body.setBodyType(ph.R.RigidBodyType.Dynamic, true); spring.body.setLinvel({ x: f.vx, y: f.vy, z: f.vz }, true); } if (g.prop?.part) return; });
@@ -133,7 +133,8 @@ export function invent(E) {
     else { P.lookAt = springAt(); P.act = at('Annoyed', { paws: [[0.26, 1.42, 0.62], [-0.24, 1.34, 0.7]] }); yield* wait(0.9); P.lookAt = c.cam.position; yield* turn(eyeYaw(), 0.2); yield* wait(1.0); if (!me.rev) { P.act = at('Curious', { paws: [[-0.4, 1.0, 0.6], [0.35, 1.85, 0.72]] }); snd()?.speak('hm', 0.8, P.feet); yield* wait(1.1); } P.lookAt = null; }
     begin(); me.pencil = false; const k = me.cases.at(-1); if (a.why !== 'robbed' && k) yield* measure(k);
     // he works it out on paper, in the air, where you can see it
-    yield* run(yield* to(E.nav.openAt(V(5.4, F, 6.2))), 6.5); yield* turn(V(8, 2, 14), 0.2); M.tool('clip', 0); me.pencil = true; let t = 0; const least = me.rev ? 2.6 : 4.2;
+    if (!spring.carried && springAt().distanceTo(V(5.4, F, 6.2)) > 5) { yield* reachIt(); if (E.carry.holding?.prop !== spring) P.clutchTo({ prop: spring, point: P.pos(), name: 'spring' }, 1); } // (the thing itself beside him while he draws)
+    yield* run(yield* to(E.nav.openAt(V(5.4, F, 6.2))), 6.5); if (P.taken?.prop === spring) { M.dropAt(spring, V(6.9, F + 0.5, 6.2)); snd()?.play('spring', 0.3, P.feet); } yield* turn(V(8, 2, 14), 0.2); M.tool('clip', 0); me.pencil = true; let t = 0; const least = me.rev ? 2.6 : 4.2;
     P.act = (g) => ({ face: g % 3.1 < 2 ? 'Concentrating' : 'Curious', pose: { pitch: g % 3.1 < 2 ? 0.45 : -0.25, turn: 0.25 * Math.sin(g * 0.9), paws: [[-0.28, 1.35, 0.75], [0.05 + 0.08 * Math.sin(g * 11), 1.45 + 0.04 * Math.sin(g * 17), 0.86]] } });
     while (t < least || (!me.think.best.ok && t < 17)) t += yield;
     const S = me.think; me.think = null; me.tries += S.tried; me.pencil = false; M.tool(null);
