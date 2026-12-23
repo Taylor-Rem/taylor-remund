@@ -16,6 +16,7 @@ import { invent } from './invent.ts';
 import { phone } from './phone.ts';
 import { hello } from './hello.ts';
 import { walking } from './walk.ts';
+import { bench } from './bench.ts';
 import { mountSkyControl, hourText, presentationFromUrl } from '../world/sky-control.ts';
 
 const q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
@@ -89,7 +90,7 @@ E.splat = (o) => {
 walking(E);
 
 // ---- the little there is on the glass: where to sit, the sky, the sound, the telephone
-ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">${PLACES.map((p) => `<button data-p="${p.id}">${p.name}</button>`).join('')}</nav><div id="more"><button id="sky" aria-expanded="false" aria-label="The hour and the weather"></button><button id="snd" aria-pressed="false">Sound off</button><button id="try" aria-expanded="false">Try</button></div><div id="skybox" hidden></div><div id="trybox" hidden><p>Not settled: things to try and compare.</p><label><input type="checkbox" id="t-walk"> <b>Walk about</b><span>W A S D to walk, drag to look. Any seat sits you down again.</span></label><button id="wipe">Start fresh</button><p>Clears what he has built and learnt, and that he has met you.</p></div><button id="aside" hidden aria-label="Look at Patch"></button><p id="tip" hidden>Drag to look round</p><div id="door"><h1>An evening<br>at the cabin</h1><p>Patch lives here. You can pick him up.</p><button id="in">Come in</button><button id="hush">Come in quietly</button></div>`);
+ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">${PLACES.map((p) => `<button data-p="${p.id}">${p.name}</button>`).join('')}</nav><div id="more"><button id="cards" hidden>Projects</button><button id="sky" aria-expanded="false" aria-label="The hour and the weather"></button><button id="snd" aria-pressed="false">Sound off</button><button id="try" aria-expanded="false">Try</button></div><div id="skybox" hidden></div><div id="trybox" hidden><p>Not settled: things to try and compare.</p><label><input type="checkbox" id="t-walk"> <b>Walk about</b><span>W A S D to walk, drag to look. Any seat sits you down again.</span></label><label><input type="checkbox" id="t-bench"> <b>Hands on the bench</b><span>Roll the wheel up or down. Tap a tray, the lever, the bell, a drawer. Pull on the hoist. Or text Patch: show me the ledger.</span></label><button id="wipe">Start fresh</button><p>Clears what he has built and learnt, and that he has met you.</p></div><button id="aside" hidden aria-label="Look at Patch"></button><p id="tip" hidden>Drag to look round</p><div id="door"><h1>An evening<br>at the cabin</h1><p>Patch lives here. You can pick him up.</p><button id="in">Come in</button><button id="hush">Come in quietly</button></div>`);
 const $ = (s) => ui.querySelector(s), seats = [...ui.querySelectorAll('#places button')];
 seats.forEach((b, i) => { b.onclick = () => { E.you.go(i); canvas.focus?.(); }; });
 $('#snd').onclick = () => { const on = E.sound.toggle(); $('#snd').textContent = on ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', on); };
@@ -99,6 +100,7 @@ canvas.addEventListener('pointerdown', () => { if (!$('#skybox').hidden && inner
 // the hour and the weather: the same control /dev/world/ has
 E.skies = mountSkyControl($('#skybox'), { set: (p) => { Object.assign(c.sky, p); c.outside.set(p); $('#sky').textContent = `${hourText(p.hour)} · ${p.weather}`; E.say('sky', p); } }, { ...c.sky });
 $('#wipe').onclick = () => { E.invent.forget(); E.hello.forget(); location.reload(); };
+bench(E, ui); $('#cards').onclick = () => E.bench.show(E.bench.card === 'all' ? null : 'all'); $('#t-bench').onchange = (e) => { E.bench.set(e.target.checked); if (e.target.checked && innerWidth < 640) $('#try').click(); }; if (q.has('bench')) { $('#t-bench').checked = true; E.bench.set(true); }
 $('#t-walk').onchange = (e) => E.walk.set(e.target.checked);
 const enter = (loud) => { $('#door').classList.add('gone'); E.inside = true; E.enteredAt = E.time; if (loud) $('#snd').click(); };
 $('#in').onclick = () => enter(true); $('#hush').onclick = () => enter(false);
@@ -121,6 +123,7 @@ E.extra.push((dt) => {
   const n = E.mind.cur?.name, z = E.zone(E.patch.feet), you = E.you; let to = null, w = 0.88;
   if (E.lean) { to = E.lean.p; w = E.lean.w; }
   else if (you.mine() || E.carry.holding) to = null;
+  else if (E.bench.card !== null && you.want === 1 && innerWidth > 900) { w = 0.7; to = E.bench.side; } // (the card is on the left: the bench moves over for it)
   else if (n === 'coffee' && E.patch.jet && z === you.want) { w = 0.22; to = E.phone.stage ?? E.patch.pos(); }
   else if ((n === 'invent' || n === 'fetch') && (you.want === 1 || you.want === 2) && (z === you.want || z === 1 || z === 2)) { w = 0.6; to = E.patch.pos(); }
   if (E.carry.watch > 0) E.glancing = false; else if (to) { you.focus = to; you.focusW = w; E.glancing = true; } else { if (E.glancing) { you.focus = null; E.glancing = false; } if (!you.focus && (you.focusK ?? 0) < 0.05) you.focusW = 0.88; }

@@ -20,3 +20,12 @@ export const LINES = {
   bye: ['Right.', 'Back to it.'], moved: ['You moved. I went to where you were.'], gone: ['Are you there.'],
 };
 export const say = (k) => { const l = LINES[k]; return Array.isArray(l) ? l[Math.floor(Math.random() * l.length)] : l; };
+/** The bench's own words, and his about what is on it. Provisional too; what a card says of Taylor's work is not here, it is the résumé's. */
+export const BENCH = {
+  wren: 'Patch is making a bird. It has wheels. He says it is nearly finished, and has said so for some time.',
+  blank: 'Taylor has not written this card yet. What it says about his work has to come from him.',
+  toy: 'On the bench is a toy of it.', coming: 'It is on its way up.',
+  trays: ['That one is mine. Mind the bird.', 'That one has a day job. Hold on.', 'He has not told me what to say about that one. Hold on.', 'Three of them. They argue. Hold on.'],
+  all: ['Top drawer. Real ones, all of them.', 'His, not mine. They are in the drawers.'], drawer: ['In the drawer. Here.', 'That one is on paper.'], midair: 'Something is on the hook already. One tray at a time.',
+  bell: ['WHAT.', 'I can hear the bell. Everyone can hear the bell.'], brake: ['I put the brake on. I am WORKING. (It is the red lever. I do not know who I think I am stopping.)'], finished: ['You finished it. Hm. Adequate.', 'I was going to do that.'],
+};

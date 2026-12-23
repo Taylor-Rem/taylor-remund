@@ -41,6 +41,7 @@ export function carry(E, canvas) {
     const part = E.invent?.pick(near); if (part) return { part };
     for (const o of props.lamps) { const t = o.body.translation(), p = V(t.x, t.y, t.z), d = near(p, o.r * 1.1 * k); if (d !== false && d < 1) return { lamp: o }; }
     for (const h of E.hot ?? []) { const d = near(h.at(), h.r * k); if (d !== false && d < 1) return { hot: h }; }
+    const b = E.bench?.over(); if (b) return { hot: b };
     return null;
   };
   let looking = null;
@@ -55,7 +56,7 @@ export function carry(E, canvas) {
     if (got?.snatch) { P.drop({ x: 0, y: 0, z: 0 }); E.mind.snatched?.(got.prop); }
     if (got?.prop || got?.lamp) { const o = got.prop ?? got.lamp, t = o.body.translation(); you.reachTo(0, c.cam.position.distanceTo(V(t.x, t.y, t.z))); me.holding = got; o.body.wakeUp(); if (got.prop) { got.prop.touched = E.time; got.prop.by = 'you'; } say('hold', got); cursor(); return; }
     if (got?.part) { const pr = E.invent.steal(got.part), t = pr.body.translation(); you.reachTo(0, c.cam.position.distanceTo(V(t.x, t.y, t.z))); me.holding = { prop: pr }; cursor(); return; }
-    if (got?.hot) { got.hot.press(); return; }
+    if (got?.hot) { got.hot.press(e); cursor(); return; }
     { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys' && h.normal.y > 0.3) { me.playing = -1; me.strum = true; const n = E.mind.noteAt(h.point.z); me.playing = n; E.sound.piano(n, 0.5, h.point); say('youplay', n); return; } if (h?.own?.works) say('knock', h.own.works); }
     looking = { x: e.clientX, y: e.clientY, t: e.timeStamp }; you.looking = true; you.spin.x = you.spin.y = 0; you.aim = null; cursor();
   };
@@ -67,6 +68,7 @@ export function carry(E, canvas) {
     say(caught ? 'catch' : 'grab', { where, caught }); cursor();
   };
   const up = (e) => {
+    if (E.bench?.up(e)) { you.down = false; cursor(); return; }
     you.down = false; me.strum = false; if (looking && e.timeStamp - looking.t > 90) you.spin.x = you.spin.y = 0; looking = null; you.looking = false; if (!me.holding) cursor();
     if (!me.holding) return;
     if (me.holding.patch) {
@@ -93,13 +95,13 @@ export function carry(E, canvas) {
   me.lose = () => { me.holding = null; you.down = false; cursor(); }; // (he has taken it back)
   me.shakeOff = (tap) => { say('shaken'); me.cling = 0; me.letGo(tap ? 1 : 1.2); };
   canvas.addEventListener('pointerdown', down);
-  canvas.addEventListener('pointermove', (e) => { move(e); if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { const k = (e.pointerType === 'touch' ? 1.75 : 1.5) * ((c.cam.fov * Math.PI) / 180) / canvas.clientHeight; you.look((e.clientX - looking.x) * k, (e.clientY - looking.y) * k, (e.timeStamp - looking.t) / 1000); looking.x = e.clientX; looking.y = e.clientY; looking.t = e.timeStamp; } });
+  canvas.addEventListener('pointermove', (e) => { move(e); { const b = E.bench?.move(e); if (b === 'look') { looking = { x: e.clientX, y: e.clientY, t: e.timeStamp }; you.looking = true; you.aim = null; cursor(); } else if (b) return; } if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { const k = (e.pointerType === 'touch' ? 1.75 : 1.5) * ((c.cam.fov * Math.PI) / 180) / canvas.clientHeight; you.look((e.clientX - looking.x) * k, (e.clientY - looking.y) * k, (e.timeStamp - looking.t) / 1000); looking.x = e.clientX; looking.y = e.clientY; looking.t = e.timeStamp; } });
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); you.zoomTo = clamp(you.zoomTo * Math.exp(-e.deltaY * 0.0011), 0.85, 2.6); }, { passive: false });
-  const cursor = () => { canvas.style.cursor = me.holding || me.cling || looking ? 'grabbing' : me.hover ? (me.hover.hot ? 'pointer' : 'grab') : 'default'; };
+  const cursor = () => { canvas.style.cursor = me.holding || me.cling || looking || E.bench?.drag?.moved ? 'grabbing' : me.hover ? (me.hover.hot && !me.hover.hot.grab ? 'pointer' : 'grab') : 'default'; };
 
   me.update = (dt) => {
-    if (!you.down && !me.cling && (me.hoverT = (me.hoverT ?? 0) + dt) > 0.08) { me.hoverT = 0; const h = me.pick(); if (!!h !== !!me.hover) { me.hover = h; cursor(); } me.hover = h; }
+    if (!you.down && !me.cling && (me.hoverT = (me.hoverT ?? 0) + dt) > 0.08) { me.hoverT = 0; const h = me.pick(); const was = me.hover; me.hover = h; if (!!h !== !!was || h?.hot?.grab !== was?.hot?.grab) cursor(); }
     if (me.holding || me.cling) {
       you.reachTo(dt);
       // carrying something to the edge of the picture takes you along
