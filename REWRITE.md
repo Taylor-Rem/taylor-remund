@@ -3492,6 +3492,31 @@ any, make entrances; the words every new control and sign will need.
 - **Gate G6 (Taylor).** § I is met and the cutover list is complete. He
   says to merge.
 
+**20. The cabin is the direction (Taylor, 2026-12-23).** Patch lives in the
+house. An evening with him was made in one night (`studies/evening/`), and
+after playing it Taylor called it "the foundation of the actual portfolio
+experience" and authorised bringing it into the main branch, with
+production kept separate. It is `/dev/cabin/` (`src/dev-pages/cabin/`),
+still a development page: no build ships it, and the page at `/` has not
+changed.
+
+- **Settled by Taylor that day:** fixed places with much more freedom to
+  turn one's head; the hour and the weather back in the visitor's hands,
+  with Patch's day answering to them; he introduces himself by telephone
+  ("Sup." first, "Bring me a coffee." offered as the reply); Patch is not a
+  mandatory intermediary for anything; "most quiet moments should have no
+  punchline".
+- **Not settled:** how one gets about, beyond that, and the workbench.
+  `studies/cabin/RECOMMENDATIONS.md` has the lead's recommendations. Two
+  experiments are on the page, off until switched on (Try): walking about,
+  and hands on the bench.
+- **Taylor's question, which the bench has to answer:** "When selecting a
+  project on the workbench for example, how are we communicating these are
+  actual projects I'm working on?"
+- Every line of Patch's (`src/dev-pages/cabin/words.ts`) is provisional.
+- **Ways back:** the tag `before-patch-2026-12-23` is `main` before any of
+  it; `first-evening-2026-12-23` is the evening as it was played.
+
 ## H. Risks and tradeoffs
 
 | risk | how it shows | response |

@@ -79,5 +79,5 @@ invention are worth moving into the workshop's layers one at a time. The page sh
 
 Branch `evening-at-the-cabin` in the worktree `.claude/worktrees/evening`, not pushed. The code is `src/dev-pages/evening/`.
 Astra's studies in the main checkout are untouched; this branch carries copies of the parts it uses.
-`studies/evening/serve.sh` starts it, `serve.sh stop` stops it, `serve.sh build` builds it again first.
+`studies/cabin/serve.sh` starts it (it was `studies/evening/serve.sh` then), `serve.sh stop` stops it, `serve.sh build` builds it again first.
 `portable.py` makes the one-folder copy that Patrick's page is.

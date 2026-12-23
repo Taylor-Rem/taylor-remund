@@ -1,27 +1,7 @@
 # An evening at the cabin: how to visit
 
-**On the desktop:** <https://claude.ai/artifact/3Re5A6tUPARysxdPXRrS2V> in Chrome, signed in as yourself. It is the whole
-thing in one private page, and it needs nothing running.
-**On the laptop:** <http://127.0.0.1:4470/dev/evening/>
-**On the phone or the MacBook** (on the tailnet): <http://100.124.43.125:4470/dev/evening/>
-
-If the laptop's page does not open (after a restart, say), run this on the laptop:
-
-```bash
-/home/tweenson/work/projects/taylorremund.com/.claude/worktrees/evening/studies/evening/serve.sh
-```
-
-The tailnet's rules let the desktop reach the laptop by SSH only, so the laptop's own address does not open there. To have
-that copy on the desktop, run this on the desktop, leave it open, and go to <http://127.0.0.1:4470/dev/evening/>:
-
-```bash
-ssh -N -L 4470:127.0.0.1:4470 tweenson@100.124.43.125
-```
-
-**The film** (a minute and forty; it shows some of the surprises): <https://claude.ai/artifact/ByKGMuVfebft8batpCReTV>, or
-`film.mp4` beside this file.
-
-**For Patrick:** the first address above. It opens for nobody else until Taylor shares it from its Share button.
+This is the guide to the first evening as it was on 23 December 2026 (the tag `first-evening-2026-12-23`). What it became is
+`/dev/cabin/`, and its guide is `studies/cabin/GUIDE.md`.
 
 Take the sound if you can: "Come in" has it on, "Come in quietly" does not.
 

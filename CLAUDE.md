@@ -17,6 +17,13 @@ in the same commit.
   the house (the workshop's hall, the Relaxation Area, the Vibe Corner, the
   loft), the canyon outside, and the hour and the weather over both, as one
   place to move through, on the development page `/dev/world/`.
+- **The cabin is the direction (Taylor, 2026-12-23; `REWRITE.md` § G, part
+  20).** `/dev/cabin/` (`src/dev-pages/cabin/`): that same world with Patch
+  living in it, to be carried, thrown, texted and watched. Taylor calls it
+  the foundation of the actual portfolio experience; work goes there first.
+  It is study code on a development page, and nothing ships it yet.
+  `studies/cabin/GUIDE.md` says how to visit it and what its address takes;
+  `RECOMMENDATIONS.md` beside it holds what is proposed and not settled.
 - **Build first, then show him.** "Rather than seeking my approval before
   implementing each design decision, I'd like you to simply build things,
   let me experience them, and allow me to give feedback afterward." The
@@ -178,7 +185,7 @@ everything that needs no graphics card (`--only a,b`, `--skip a,b`,
 src/content/        every fact and every sentence a visitor can read, as JSON, each fact with a source
 src/pages/          index (the stage + the paperwork), legal pages, 404
 src/layouts/        Paper (conventional pages), Stage (the home page)
-src/dev-pages/      development-only pages (parts catalogue, look tests); never in a normal build
+src/dev-pages/      development-only pages (parts catalogue, look tests, and cabin/, the present direction); never in a normal build
 src/workshop/
   sim/              world, parts, history, machines/, crew/, physics/, clock, rng   (runs in Node)
   view/             palette, kit/, materials/, light, camera, labels, effects, stations/
@@ -190,6 +197,7 @@ tests/              unit/, scenario/ (headless simulation), browser/ (Playwright
 scripts/            verify and the checks it runs; capture and perf tools
 integrations/       local Astro integrations: CNAME into the output, dev-only pages, legacy passthrough (temporary), the bake table, the physics engine's wasm glue
 legal-reference/    the approved text of record for the four compliance pages (byte-exact)
+studies/            Patch's studies: which are here and which only on the laptop (README.md), the cabin's guide and recommendations
 reference/          the pictures Taylor has approved: g1/ is the standard for the look, p2-room/ the room round the bench (never regenerated)
 legacy/             the old plain-HTML site, kept for migration; /resume/ and /ai/ are served from it until P3
 public/             assets/ at their old URLs, fonts/, robots.txt

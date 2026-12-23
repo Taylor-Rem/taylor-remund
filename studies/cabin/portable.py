@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The built page on its own, with relative addresses, so any plain web space can hold it.
-   python3 studies/evening/portable.py <out folder>      (after serve.sh build)"""
+   python3 studies/cabin/portable.py <out folder>      (after serve.sh build)"""
 import base64, json, re, sys, shutil, pathlib
 root = pathlib.Path(__file__).resolve().parents[2]; dist = root / 'dist'; out = pathlib.Path(sys.argv[1])
 seen, todo = {}, ['index.html']
 while todo:
     n = todo.pop()
     if n in seen: continue
-    p = dist / 'dev/evening/index.html' if n == 'index.html' else dist / '_astro' / n
+    p = dist / 'dev/cabin/index.html' if n == 'index.html' else dist / '_astro' / n
     b = p.read_bytes(); seen[n] = b
     if n.endswith(('.js', '.css', '.html')):
         todo += [m for m in set(re.findall(r'[\w@~.\-]+\.(?:js|css|wasm|gz|bin|jpg|png|woff2|webp|json)\b', b.decode('utf8', 'ignore'))) if (dist / '_astro' / m).exists()]

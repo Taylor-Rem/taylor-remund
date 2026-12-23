@@ -6,3 +6,6 @@ branch `checkpoint/2026-12-23-studies`. Their code is here, playable in developm
 `/dev/spring/`, `/dev/elbow/`, `/dev/flyer/`, `/dev/works/`.
 
 `evening/` is the guide and account of Patch's evening at the cabin, which became `/dev/cabin/`.
+
+`cabin/` is that page now: how to visit it (`GUIDE.md`), and what is recommended for getting about and for the workbench
+(`RECOMMENDATIONS.md`).
