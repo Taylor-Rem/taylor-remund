@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Puts the built cabin on this laptop's private addresses: itself, and the tailnet (so the desktop can open it).
+# Puts the built cabin on this laptop's private addresses: itself, and the tailnet (so the phone can open it;
+# the tailnet's rules let the desktop in by SSH only: GUIDE.md says what to do there).
 #   studies/evening/serve.sh          start, or restart, it
 #   studies/evening/serve.sh stop     stop it
 #   studies/evening/serve.sh build    build it again first, then start

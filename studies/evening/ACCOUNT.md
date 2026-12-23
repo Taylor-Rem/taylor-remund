@@ -41,12 +41,12 @@ beyond a mood, a few counters and the list of throws.
   doubts, whose bugs are fixed (a crash past the last seat, a stretching tail, a camera that left too early, light
   between the floorboards). While filming, one more turned up: a hard throw could drop the spring out of the world.
 - About 40 simulated minutes of random mischief on the final build, no errors, nothing stuck. 41 random spring throws, none lost.
-- On the laptop: about 48 frames a second at 1100 by 640; heavier at full screen, where it lowers its own resolution.
+- On the laptop: about 48 frames a second at 1100 by 640, and 27 to 30 at 1920 by 1000, where it lowers its own resolution.
 - **Nobody has heard it.** The sound is made in the page and I can only measure it. Levels may be wrong. The film's sound is
   the page's own notes, placed where they happened, over a plain wind and fire I made for it, not the cabin's own weather.
 - **The film is real play, but arranged:** a scripted hand, fixed steps, the invention started as if two throws had gone
   before, waits cut out.
-- **Patrick's page** was run in a sandboxed frame with a strict policy on this laptop, and he could be picked up in it. On claude.ai itself I
+- **The claude.ai page** was run in a sandboxed frame with a strict policy on this laptop, and he could be picked up in it. On claude.ai itself I
   saw only that it opens: the laptop's screen was asleep and Chrome drew nothing.
 - **Not tried on a real phone, nor on the desktop, nor in a browser other than Chrome.**
 - Texting him needs him to walk over and think; a hard coffee can take 40 seconds.
