@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Changing shifts · Hold This</title><link rel="icon" href="data:,"/>
+</head>
+<body>
+<canvas aria-label="Paired beds with independent flywheels"></canvas>
+<header><a href="/dev/hold/">← Hold This</a><span>18 × 10 &nbsp; / &nbsp; Machine studies</span><a href="/dev/bench/?work=1">Full bench ↗</a></header>
+<nav aria-label="Mechanism"></nav>
+<footer><div id="info" role="status"></div>
+<section><button id="swap" class="primary">Exchange</button>
+<button id="freeze">Pause</button><button id="a">Stop desktop</button><button id="b">Stop laptop</button>
+<button id="over">Above</button></section></footer>
+<script>import './hold/beds.ts'</script>
+<style is:global>
+@font-face{font-family:Plex;src:url(/fonts/IBMPlexSans-Regular-Latin1.woff2)}
+body{margin:0;font:16px Plex,sans-serif;background:#132a2e;color:#ffefcb}
+canvas{display:block;width:100%;height:100dvh;touch-action:none}
+a{color:inherit;text-decoration:none}
+header,nav,footer{position:fixed;text-align:center;left:0;right:0}
+header{top:0;display:flex;justify-content:space-between;padding:14px 3vw;background:#08151adc}
+nav,section{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+nav{top:66px}footer{bottom:0;padding:34px 10px 18px;background:linear-gradient(transparent,#061118)}
+button{color:inherit;font:inherit;min-height:44px;cursor:pointer;background:#112a2ef0;border:1px solid #fceab455;border-radius:24px;padding:8px 17px}
+button.primary,button[aria-pressed=true]{background:#fbd08b;color:#202425}
+button:hover,button:focus-visible{outline:2px solid #cbffff}
+#info{display:inline-block;padding:6px 14px;background:#122122e6;border-radius:8px;margin-bottom:12px}
+@media(max-width:660px),(max-height:550px){header span{display:none}nav{top:53px}button{font-size:13px;padding:5px 9px}footer{font-size:14px}}
+</style></body></html>

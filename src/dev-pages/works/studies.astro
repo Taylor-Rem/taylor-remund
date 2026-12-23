@@ -1,0 +1,52 @@
+---
+import film from '../../../studies/hold-this/works/The-Works.mp4?url';
+import highboy from '../../../studies/hold-this/works/highboy.jpg?url';
+import roundhouse from '../../../studies/hold-this/works/roundhouse.jpg?url';
+import wall from '../../../studies/hold-this/works/wall.jpg?url';
+import carrier from '../../../studies/hold-this/works/carrier.jpg?url';
+import archive from '../../../studies/hold-this/works/archive.jpg?url';
+import pilot from '../../../studies/hold-this/works/pilot.jpg?url';
+import desktop from '../../../studies/hold-this/works/desktop.jpg?url';
+import laptop from '../../../studies/hold-this/works/laptop.jpg?url';
+const sets = [
+  [highboy,'Highboy','A counterweight lifts the whole filing cabinet. Just one drawer comes forward. Watch the empty slot change floors.','../'],
+  [roundhouse,'Roundhouse','A three-arm turntable presents a tray under the hook. Nothing is hidden, and it takes up nearly half the room.','../?layout=1'],
+  [wall,'Back wall','The crane runs toward the window. A whole bank of shelves moves sideways behind the bench. Best seen from the rafters.','../?layout=2'],
+];
+const details = [
+  [carrier, 'Half a turn', 'See the two loaded beds passing at axle height. The control booth is hidden in this cutaway.','../?view=1'],
+  [archive, 'The empty drawer', 'Four little jaws slide under the brass studs. Try the brake just before the lift.','../?view=6'],
+  [pilot, 'Priorities', 'A dedicated piston, two grippers and a sliding lid protect one half-finished cup of coffee.','../?view=3'],
+  [desktop, 'Desktop', 'Copper cooling loops and a front fan. Watch the wren keep going on the lower deck.','../?view=2'],
+  [laptop, 'Laptop', 'Battery cells and a retracting instrument panel. Select Laptop from the worktop view to bring it upstairs.','../?view=2'],
+];
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>The Works · Mechanical studies</title><link rel="icon" href="data:,"/></head>
+<body>
+<header><div><small>Patch’s workshop &nbsp; / &nbsp; Mechanical studies</small><h1>The Works</h1></div>
+<nav><a href="../">Operate the machine</a><a href="../../spring/">Spring Loaded</a></nav></header>
+<section><video controls playsinline preload="metadata" poster={highboy} src={film} aria-label="Patch swaps computers and fetches a miniature battlefield"></video>
+<div><small>32 seconds &nbsp; / &nbsp; Sound</small><h2>One change of plan</h2>
+<p>Patch switches to the laptop, puts away the ledger and fetches Before the Guns. Keep an eye on his coffee.</p><nav><a href={film} download="The-Works.mp4">Download film</a><a href="../?show">Follow in 3D</a></nav></div></section>
+<h2>Three ways to file a project</h2>
+<main>{[...sets,...details].map(([src,title,copy,link],i)=><Fragment>
+{i===3&&<h2>Inside the machine</h2>}
+<article><a href={src}><img src={src} loading="lazy" alt={title}/></a><h3><a href={link}>{title} ↗</a></h3><p>{copy}</p></article></Fragment>)}</main>
+</body></html>
+<style>
+:global(body){background:#102121;color:#ffedcc;font:16px/1.55 system-ui,sans-serif;width:min(92vw,1460px);margin:40px auto 90px}
+header,nav{display:flex;gap:18px;align-items:center;flex-wrap:wrap;justify-content:space-between}
+nav{justify-content:start}a{color:#ffdc9b;text-underline-offset:5px}
+h1,h2,h3{font:normal clamp(40px,5vw,72px)/1.13 Georgia,serif;margin:5px 0;letter-spacing:-.035em}
+small{font:12px monospace;color:#e2b476;text-transform:uppercase;letter-spacing:.13em}
+h2{font-size:clamp(28px,3vw,46px);grid-column:1/-1;margin:28px 0 14px}
+h3{font-size:28px;margin:17px 0 0}h3 a{text-decoration:none}
+section{display:grid;grid-template-columns:2fr 1fr;gap:4vw;align-items:center;padding:28px 0;margin:22px 0 54px;border-block:1px solid #a7986f55}
+video,img{width:100%;display:block;aspect-ratio:1.6;border-radius:6px;background:#071516}
+main{display:grid;grid-template-columns:repeat(3,1fr);gap:23px}
+p{color:#c4cbbe;margin:12px 0 19px;max-width:48ch}
+@media(max-width:800px){section,main{grid-template-columns:1fr}}
+</style>

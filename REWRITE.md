@@ -1,5 +1,7 @@
 # REWRITE — taylorremund.com, the workshop
 
+For the character direction agreed on 2026-12-22, see [Patch's workshop](PATCH.md) and the [Hold This development study](studies/hold-this/README.md).
+
 **Status: draft 3, approved at G0 on 2026-11-17 (§ Approval log). P0 and
 P1 are built and G1 passed on 2026-11-18 (§ Approval log); P2, the
 playable bench, is built and G2 passed on 2026-11-20 (§ Approval log).

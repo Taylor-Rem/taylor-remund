@@ -1,0 +1,12 @@
+---
+import page from '../../../studies/hold-this/rival/index.html?raw';
+import steps from '../../../studies/hold-this/rival/steps.jpg?url';
+import elbow from '../../../studies/hold-this/rival/elbow.jpg?url';
+import tower from '../../../studies/hold-this/rival/tower.jpg?url';
+import climb from '../../../studies/hold-this/rival/climb.jpg?url';
+import map from '../../../studies/hold-this/rival/map.jpg?url';
+import pace from '../../../studies/hold-this/rival/pace.jpg?url';
+const html = Object.entries({ steps, elbow, tower, climb, map, pace })
+  .reduce((text, [name,url])=> text.replaceAll(name+'.jpg',url),page);
+---
+<Fragment set:html={html}/>

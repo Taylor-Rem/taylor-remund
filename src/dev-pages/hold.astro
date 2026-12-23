@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Hold This · Taylor Remund</title>
+<link rel="icon" href="data:,"/>
+</head><body>
+<canvas aria-label="Patch’s workbench. The controls below operate the same objects."></canvas>
+<header><a href="/resume/" class="maker">Taylor Remund</a><span> / </span><b>HOLD THIS</b>
+<nav><a href="/dev/hold/one-more/">One More</a><button id="audio">Sound off</button><button id="undo">Undo</button><a href="/resume/">Résumé ↗</a></nav></header>
+<aside id="tip"></aside>
+<footer>
+<div role="status" aria-live="polite" id="status">Opening the workshop…</div>
+<section id="controls" aria-label="On the bench"></section>
+<div id="extra" hidden></div>
+</footer>
+<script>import './hold/main.ts'</script>
+<style is:global>
+@font-face{font-family:Plex;src:url(/fonts/IBMPlexSans-Regular-Latin1.woff2)}
+@font-face{font-family:Mono;src:url(/fonts/IBMPlexMono-Regular-Latin1.woff2)}
+*{box-sizing:border-box}body{margin:0;background:#101d20;color:#fff4d8;font:16px Plex,sans-serif}
+canvas{display:block;width:100%;height:100dvh;touch-action:none}
+header,footer{position:fixed;left:0;width:100%;display:flex;align-items:center;gap:14px;pointer-events:none}
+header{padding:16px 3vw 44px;top:0;background:linear-gradient(#051217df,transparent)}
+a,button{font:inherit;color:inherit;text-decoration:none;cursor:pointer;pointer-events:auto}
+button,nav a,#extra a{border:1px solid #ffefc13b;background:#102327ee;padding:10px 16px;border-radius:24px;min-height:44px}
+nav,section,#extra{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+nav{margin-left:auto;font-size:14px}
+.maker{font:bold 21px Georgia,serif;letter-spacing:-.6px}
+header b{font:12px Mono;letter-spacing:.18em;color:#f3c77e}
+footer{bottom:0;flex-direction:column;padding:50px 3vw max(20px,env(safe-area-inset-bottom));background:linear-gradient(transparent,#071116df);gap:11px}
+#status{font:italic clamp(17px,2vw,23px) Georgia,serif;text-align:center;text-shadow:0 2px 5px black;background:#09191cbb;border-radius:14px;padding:7px 17px}
+#extra[hidden],[hidden]{display:none!important}#extra{max-width:700px;pointer-events:auto;background:#0a171bee;padding:10px;border-radius:20px;font-size:14px;max-height:36dvh;overflow:auto}
+.primary{background:#ffcf85;color:#231e15;border-color:#ffdea0}
+button:disabled{opacity:.65;cursor:auto}
+button:hover:enabled,a:hover{background:#fff0c8;color:#142229}
+button:focus-visible,a:focus-visible{outline:3px solid #7afaff;outline-offset:2px}
+#tip{position:fixed;pointer-events:none;display:none;background:#122224ef;border:1px solid #ecbf77;border-radius:8px;padding:6px 11px;font-size:14px}
+@media(max-width:650px),(max-height:550px){header{gap:5px;padding:8px 10px 33px}header b,header span{display:none}.maker{font-size:17px}button,nav a,#extra a{font-size:14px;padding:7px 11px}nav button,nav a{font-size:12px;padding:6px 8px}nav,section{gap:5px}footer{gap:6px;padding:22px 6px max(10px,env(safe-area-inset-bottom))}#status{font-size:16px}}
+@media(max-width:470px){header{flex-wrap:wrap;justify-content:center}nav{margin:0 auto}header>.maker{display:none}}
+</style></body></html>
