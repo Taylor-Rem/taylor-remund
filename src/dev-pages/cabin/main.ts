@@ -94,7 +94,10 @@ ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">$
 const $ = (s) => ui.querySelector(s), seats = [...ui.querySelectorAll('#places button')];
 seats.forEach((b, i) => { b.onclick = () => { E.you.go(i); canvas.focus?.(); }; });
 $('#snd').onclick = () => { const on = E.sound.toggle(); $('#snd').textContent = on ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', on); };
-const pop = (b, box) => { b.onclick = () => { const open = box.hidden; for (const [x, y] of [['#sky', '#skybox'], ['#try', '#trybox']]) { $(y).hidden = true; $(x).setAttribute('aria-expanded', false); } box.hidden = !open; b.setAttribute('aria-expanded', open); }; };
+const shut = () => { for (const [x, y] of [['#sky', '#skybox'], ['#try', '#trybox']]) { $(y).hidden = true; $(x).setAttribute('aria-expanded', false); } };
+// a panel and the telephone share that side of the picture: one at a time, and his ringing does not close what you are using
+{ const show = E.phone.show; E.phone.show = (v, quiet) => { if (v && !($('#skybox').hidden && $('#trybox').hidden)) { if (quiet) return; shut(); } show(v, quiet); }; $('#ring').onclick = () => E.phone.show(!E.phone.open); }
+const pop = (b, box) => { b.onclick = () => { const open = box.hidden; shut(); if (open) E.phone.show(false); box.hidden = !open; b.setAttribute('aria-expanded', open); }; };
 pop($('#sky'), $('#skybox')); pop($('#try'), $('#trybox'));
 canvas.addEventListener('pointerdown', () => { if (!$('#skybox').hidden && innerWidth < 640) $('#sky').click(); });
 // the hour and the weather: the same control /dev/world/ has
@@ -102,14 +105,14 @@ E.skies = mountSkyControl($('#skybox'), { set: (p) => { Object.assign(c.sky, p);
 $('#skybox .skyc').insertAdjacentHTML('beforeend', '<p>Weather takes half a minute to come in.</p>');
 $('#wipe').onclick = () => { E.invent.forget(); E.hello.forget(); location.reload(); };
 bench(E, ui); $('#cards').onclick = () => E.bench.show(E.bench.card === 'all' ? null : 'all'); $('#t-bench').onchange = (e) => { E.bench.set(e.target.checked); if (e.target.checked && innerWidth < 640) $('#try').click(); }; if (q.has('bench')) { $('#t-bench').checked = true; E.bench.set(true); }
-$('#t-walk').onchange = (e) => E.walk.set(e.target.checked);
-const enter = (loud) => { $('#door').classList.add('gone'); E.inside = true; E.enteredAt = E.time; if (loud) $('#snd').click(); };
+$('#t-walk').onchange = (e) => { E.walk.set(e.target.checked); if (e.target.checked) canvas.focus(); };
+canvas.tabIndex = -1; const enter = (loud) => { $('#door').classList.add('gone'); $('#door').inert = true; setTimeout(() => $('#door')?.remove(), 1200); canvas.focus(); E.inside = true; E.enteredAt = E.time; if (loud) $('#snd').click(); };
 $('#in').onclick = () => enter(true); $('#hush').onclick = () => enter(false);
 if (q.has('manual') || q.has('in')) { $('#door').remove(); E.inside = true; E.enteredAt = 0; }
 const held = {}, heads = () => { const k = held; E.you.keys = { x: (k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0), y: (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0), head: true }; };
-addEventListener('keydown', (e) => { if (e.target.closest?.('input, select') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key >= '1' && e.key <= '4') E.you.go(+e.key - 1); else if (e.key.startsWith('Arrow')) { held[e.key] = true; heads(); e.preventDefault(); } else if (e.key === 't' || e.key === 'T') { e.preventDefault(); E.phone.show(!E.phone.open); } else if (e.key === 'm' || e.key === 'M') $('#snd').click(); });
+addEventListener('keydown', (e) => { if (!E.inside || e.target.closest?.('input:not([type=checkbox]), select') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key >= '1' && e.key <= '4') E.you.go(+e.key - 1); else if (e.key.startsWith('Arrow')) { held[e.key] = true; heads(); e.preventDefault(); } else if (e.key === 't' || e.key === 'T') { e.preventDefault(); E.phone.show(!E.phone.open); } else if (e.key === 'm' || e.key === 'M') $('#snd').click(); });
 addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) { held[e.key] = false; heads(); } }); addEventListener('blur', () => { for (const k in held) held[k] = false; heads(); });
-$('#aside').onclick = () => E.you.face(E.patch.pos());
+$('#aside').onclick = () => E.you.face(E.patch.head());
 hello(E);
 let shownAt = -1;
 E.extra.push((dt) => {
@@ -117,7 +120,7 @@ E.extra.push((dt) => {
   const here = E.zone(E.patch.pos()); if (here !== E.hereAt) { E.hereAt = here; seats.forEach((b, i) => { b.classList.toggle('here', i === here); b.title = i === here ? 'Patch is here' : ''; }); }
   if ($('#t-walk').checked !== !!E.you.walk) $('#t-walk').checked = !!E.you.walk;
   // he is in this room, but behind you: his ears show at that edge of the picture
-  { const p = E.patch.pos(), cam = c.cam.position, d = Math.atan2(p.x - cam.x, -(p.z - cam.z)) - (E.you.yaw ?? 0), a = Math.atan2(Math.sin(d), Math.cos(d)), wide = Math.atan(Math.tan((c.cam.fov * Math.PI) / 360) * c.cam.aspect) + 0.06, out = E.inside && here === E.you.want && !E.you.travelling() && Math.abs(a) > wide && !E.patch.held; const b = $('#aside'); if (b.hidden === out) b.hidden = !out; if (out) b.className = a > 0 ? 'right' : 'left'; }
+  { const p = E.patch.pos(), cam = c.cam.position, d = Math.atan2(p.x - cam.x, -(p.z - cam.z)) - (E.you.yaw ?? 0), a = Math.atan2(Math.sin(d), Math.cos(d)), wide = Math.atan(Math.tan((c.cam.fov * Math.PI) / 360) * c.cam.aspect) + 0.06, out = E.inside && here === E.you.want && !E.you.travelling() && (Math.abs(a) > wide || E.you.project(E.patch.head()).y > canvas.clientHeight * 1.02) && !E.patch.held; const b = $('#aside'); if (b.hidden === out) b.hidden = !out; if (out) b.className = a > 0 ? 'right' : 'left'; }
   { const show = E.inside && !E.you.hasLooked && E.time - E.enteredAt > 32 && E.time - E.enteredAt < 90 && !E.manual; if ($('#tip').hidden === show) $('#tip').hidden = !show; }
   E.you.wide = E.invent.parts.length > 0;
   // while he is working something out, the eye keeps him company, unless it is busy with something of its own

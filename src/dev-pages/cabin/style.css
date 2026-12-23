@@ -1,4 +1,5 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #1b120c; overscroll-behavior: none; }
+canvas#stage:focus { outline: none; }
 canvas#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; touch-action: none; }
 :root { color-scheme: dark; --ink: #fbe9cd; --panel: #1f2a2fe8; --amber: #eda24c; }
 #ui { font: 16px/1.4 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; color: var(--ink); }
@@ -37,3 +38,5 @@ canvas#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 1
 @media (max-width: 640px) { #docket { left: 14px; top: auto; bottom: 74px; max-height: 44vh; } }
 #ui #docket.all .x { top: 10px; bottom: auto; }
 #skybox .skyc p { margin: 8px 2px 0; font-size: 14px; opacity: .7; }
+#ui:has(#docket:not([hidden])) #order { left: 370px; }
+@media (max-width: 640px) { #ui:has(#phone:not([hidden])) #docket { bottom: auto; top: 62px; max-height: 36vh; } #ui:has(#docket:not([hidden])) #order { display: none; } }

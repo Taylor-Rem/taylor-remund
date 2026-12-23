@@ -54,7 +54,7 @@ export function bench(E, ui) {
   };
   const again = () => { if (typeof me.card === 'number' && !el.hidden) { const y = el.scrollTop; me.show(me.card); el.scrollTop = y; } };
   me.toy = () => { X.play(); snd().play(['spring', 'coin', 'creak', 'ding'][r.current] ?? 'tok', 0.6, HUB); say('toy', r.current); };
-  me.bring = (id, who) => { const ok = X.want(id, who); if (ok) { snd().play('ding', 0.4, LEVER); again(); } else if (r.brake) judder(); return ok; };
+  me.bring = (id, who) => { if (!me.on || me.desired === false) return false; const ok = X.want(id, who); if (ok) { snd().play('ding', 0.4, LEVER); again(); } else if (r.brake) judder(); return ok; };
   const judder = () => { snd().play('tin', 0.7, HUB); you.shake = Math.max(you.shake, 0.25); say('braked'); };
 
   // ---- what a hand can take hold of
@@ -62,7 +62,7 @@ export function bench(E, ui) {
   const ray = new T.Raycaster(), box = new T.Box3(), hitAt = V(), RAY = new T.Ray();
   const hit = (a, b, d, e, f, g) => { box.min.set(a, b, d); box.max.set(e, f, g); return RAY.intersectBox(box, hitAt) ? hitAt.distanceTo(RAY.origin) : Infinity; };
   me.over = () => {
-    if (!me.on || you.walk) return null; for (const n in spots) { const s = you.project(spots[n]); if (s.z < 1 && Math.hypot(s.x - you.px[0], s.y - you.px[1]) < Math.max(20, 0.4 * you.pxPerUnit(spots[n]))) return { what: n, press: (e) => press(n, e) }; }
+    if (!me.on || you.walk || you.want !== 1 || you.travelling() || Math.abs(you.turned()) > 1.2) return null; for (const n in spots) { const s = you.project(spots[n]); if (s.z < 1 && Math.hypot(s.x - you.px[0], s.y - you.px[1]) < Math.max(20, 0.4 * you.pxPerUnit(spots[n]))) return { what: n, press: (e) => press(n, e) }; }
     ray.setFromCamera(you.ndc, c.cam); RAY.origin.copy(ray.ray.origin).sub(AT).divideScalar(K); RAY.direction.copy(ray.ray.direction); let best = null, bd = 1e9; const f = r.frame();
     f.pos.forEach((q, i) => { const d = hit(q[0] - 2.75, q[1] - 0.1, q[2] - 1.9, q[0] + 2.75, q[1] + 1.25, q[2] + 1.95); if (d < bd) { bd = d; best = { tray: i, moving: D.kind === 'hoist' && f.owners[i] === 'Hoist' }; } });
     { const d = hit(-8.6, 0.8, 1.2, -4.6, 6.2, 1.9); if (d < bd) { bd = d; best = { what: 'drawers' }; } }
@@ -80,7 +80,7 @@ export function bench(E, ui) {
   me.up = (e) => { const d = me.drag; if (!d) return false; me.drag = null; hurry(false); if (d.roll || d.haul) { D.grab = null; if (d.haul) D.motor = D.who === 'left' ? null : D.motor; return true; } if (!d.moved) tap(d.n, d.b); return true; };
   const tap = (n, b) => {
     if (n === 'bell') { r.ring(); snd().play('ding', 0.9, spots.bell); say('loud', { at: spots.bell, v: 0.5 }); me.rings = (me.rings ?? []).filter((t) => E.time - t < 6); me.rings.push(E.time); if (me.rings.length === 3 && P.mode === 'self' && phone.met && !M.asleep) phone.his(pick(SAY.bell)); return; }
-    if (n === 'wheel' && r.brake) { X.brake(false); snd().play('thud', 0.8, LEVER); say('released'); return; }
+    if (n === 'wheel' && r.brake) { X.brake(false); if (D.kind === 'hoist' && X.turning()) D.motor = 19; snd().play('thud', 0.8, LEVER); say('released'); return; }
     if (n === 'wheel') return void me.bring(r.decks[1 - r.active]); if (n === 'file') return void me.bring(r.shelves.find((q) => q >= 0));
     if (n === 'drawers') { snd().play('wood', 0.4, W(-6.5, 4, 1.9)); return me.show('all'); }
     if (n === 'tray') { me.show(b.tray); if (b.tray === r.current && !X.turning()) me.toy(); else me.bring(b.tray); } };
@@ -113,15 +113,16 @@ export function bench(E, ui) {
   // ---- asked for by telephone: the card at once, and he goes and works the machine
   A.operate = { once: true, *run(m, { id }) {
     me.job = id; if (r.brake) X.brake(false); yield* toDesk(); yield* turn(0.5, 0.2); P.lookAt = LEVER; P.act = at('Concentrating', { lean: 0.2, paws: [[-0.4, 1.0, 0.5], [0.45, 1.5, 0.95]] }); yield* wait(0.45);
-    while (r.current !== id || X.turning()) { if (!X.turning() || D.motor === null) me.bring(id, 'patch'); D.who = 'patch'; P.act = (a) => ({ face: 'Concentrating', pose: { lean: 0.25 + 0.06 * Math.sin(a * 7), paws: [[-0.3 + 0.2 * Math.sin(a * 7), 1.25, 0.95 + 0.15 * Math.cos(a * 7)], [0.45, 1.5, 0.95]] } }); P.lookAt = HUB; yield* wait(0.25); }
+    while (me.on && (r.current !== id || X.turning())) { if (!X.turning() || D.motor === null) me.bring(id, 'patch'); D.who = 'patch'; P.act = (a) => ({ face: 'Concentrating', pose: { lean: 0.25 + 0.06 * Math.sin(a * 7), paws: [[-0.3 + 0.2 * Math.sin(a * 7), 1.25, 0.95 + 0.15 * Math.cos(a * 7)], [0.45, 1.5, 0.95]] } }); P.lookAt = HUB; yield* wait(0.25); }
     me.job = null; P.lookAt = c.cam.position; yield* turn(eyeYaw(), 0.2); P.act = at('Satisfied', { paws: [[-0.75, 1.5, 0.5], [0.4, 1.0, 0.5]] }); snd().speak('proud', 0.7, P.feet); X.play(); yield* wait(1.6); P.lookAt = null;
   }, leave() { if (me.job != null) { const mid = X.turning() && D.who === 'patch'; if (mid) { D.who = 'left'; X.letGo(); } me.owed = { id: me.job, t: 0, mid }; } me.job = null; } };
   const NAMES = [[1, /ledger|payment|rebounce/], [2, /guns|war ?game/], [3, /council|\bvote/], [0, /wren|spring loaded|(show|bring|see|get).*bird/]];
   me.read = (l) => { if (!me.on) return null; for (const [id, t] of NAMES) if (t.test(l)) return { do: 'project', id }; const q = cards.find((k) => l.includes(k.title.toLowerCase().split(' ').slice(0, 2).join(' ')) || l.includes(k.title.toLowerCase())); if (q) return { do: 'project', card: q }; if (/project|portfolio|r[ée]sum[ée]|\bcv\b|taylor.*(make|made|build|built|do\b|work)|what.*taylor|real (work|thing)/.test(l) && !/who made|made you/.test(l)) return { do: 'project', all: true }; return null; };
   me.reply = (q) => { me.used = true; if (q.all) { phone.his(pick(SAY.all)); me.show('all'); return null; } if (q.card) { phone.his(pick(SAY.drawer)); me.show(q.card); return null; }
-    phone.his(SAY.trays[q.id]); me.show(q.id); if (q.id === r.current && !X.turning()) { me.toy(); return null; } if (X.turning() && D.kind === 'hoist') { phone.his(SAY.midair); return null; } return { act: 'operate', args: { id: q.id } }; };
+    phone.his(SAY.trays[q.id]); me.show(q.id); if (q.id === r.current && !X.turning()) { me.toy(); return null; } if (X.turning() && D.kind === 'hoist' && r.requested !== q.id) { phone.his(SAY.midair); return null; } if (X.turning() && D.kind === 'hoist' && D.motor !== null) return null; return { act: 'operate', args: { id: q.id } }; };
 
   E.extra.push((dt) => {
+    if (me.desired !== undefined) settle();
     if (!me.on) return;
     if (next) { const n = next; next = null; if (P.mode === 'self') M.ask(n, {}, true, 'bench'); else him = null; }
     for (const o of riders) { bedAt(o.ride.bed, o.mesh.position).add(o.ride.off); }
@@ -130,6 +131,8 @@ export function bench(E, ui) {
     if (me.owed) { if (!X.turning() && r.current === me.owed.id) { if (phone.met) phone.his(pick(SAY.finished)); me.owed = null; } else if (P.mode === 'self' && !E.carry.holding && !['recover', 'operate', 'ride', 'call', 'coffee'].includes(M.cur?.name)) { me.owed.t += dt; if (me.owed.t > 2.5) { const id = me.owed.id; me.owed = null; M.ask('operate', { id }, true, 'bench'); } } }
     const now = X.turning(); if (now !== me.was) { me.was = now; again(); }
   });
-  me.set = (v) => { me.on = v; X.setLive(v); if (!v) me.show(null); ui.querySelector('#cards').hidden = !v; };
+  // switched on or off: never in the middle of a turn (what is moving is brought to rest first)
+  const settle = () => { const v = me.desired; if (v === me.on) { me.desired = undefined; return; } if (X.turning()) { if (!v) { if (r.brake) X.brake(false); me.drag = null; me.owed = null; D.grab = null; if (D.kind === 'hoist') { D.motor = 19; D.rate = 2.4; } } return; } me.desired = undefined; me.on = v; if (!v && r.brake) X.brake(false); X.setLive(v); };
+  me.set = (v) => { me.desired = v; if (!v) me.show(null); ui.querySelector('#cards').hidden = !v; settle(); };
   return me;
 }

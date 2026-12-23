@@ -49,7 +49,9 @@ export function visitor(c, ph, canvas) {
   me.look = (dx, dy, dt = 0.016) => { if (me.trip < 1) return; me.aim = null; me.looked = me.clock; me.hasLooked = true; const o = me.walk; if (o) { o.yaw -= dx; o.pitch = clamp(o.pitch + dy, -1.1, 1.1); } else { me.turn.x += dx; me.turn.y = clamp(me.turn.y + dy, -0.72, 0.8); } const k = 1 / Math.max(0.008, dt); me.spin.x += (dx * k - me.spin.x) * 0.4; me.spin.y += (dy * k - me.spin.y) * 0.4; };
   me.home = () => { me.turn.x = circle(me.turn.x); me.aim = { x: 0, y: 0 }; me.zoomTo = 1; };
   /** Turn it to a place in the room. */
-  me.face = (p) => { if (me.trip < 1 || me.walk) return; const b = Math.atan2(p.x - cam.position.x, -(p.z - cam.position.z)), h = PLACES[me.want].home * RAD; me.turn.x = circle(me.turn.x); me.aim = { x: me.turn.x + circle(h - b - me.turn.x), y: 0 }; me.looked = me.clock; };
+  me.face = (p) => { if (me.trip < 1 || me.walk) return; const b = Math.atan2(p.x - cam.position.x, -(p.z - cam.position.z)), h = PLACES[me.want].home * RAD; me.turn.x = circle(me.turn.x); const s = sample(PLACES[me.want], b / RAD, innerHeight > innerWidth), up = Math.atan2(p.y - 0.6 - cam.position.y, Math.hypot(p.x - cam.position.x, p.z - cam.position.z)) - s.pitch * RAD, half = (s.fov * RAD) / 2; me.aim = { x: me.turn.x + circle(h - b - me.turn.x), y: Math.abs(up) > half * 0.72 ? clamp(up + Math.sign(-up) * half * 0.45, -0.72, 0.8) : 0 }; me.looked = me.clock; };
+  /** Is a point well inside the picture? */
+  me.framed = (p) => { const s = me.project(p), W = canvas.clientWidth, H = canvas.clientHeight; return s.z < 1 && s.x > W * 0.08 && s.x < W * 0.92 && s.y > H * 0.06 && s.y < H * 0.88; };
   /** Is the visitor looking about for themself? Then nothing else may turn their head. */
   me.mine = () => !!me.walk || me.clock - me.looked < 10 || Math.abs(circle(me.turn.x)) > 0.3;
   me.turned = () => circle(me.turn.x);

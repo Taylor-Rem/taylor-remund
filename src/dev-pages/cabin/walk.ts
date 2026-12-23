@@ -18,7 +18,7 @@ export function walking(E) {
     w.p.y += ((w.floor ?? w.p.y - EYE) + EYE - w.p.y) * (1 - Math.exp(-10 * dt));
     const z = zoneOf(w.p); if (z !== you.want) you.want = z; you.u += clamp(you.want - you.u, -dt * 1.4, dt * 1.4);
   };
-  const set = (e, on) => { if (e.key === 'Shift') key.shift = on; if (!you.walk || e.target?.closest?.('input, textarea')) { if (!on) key[e.key.toLowerCase()] = false; return; } const k = { w: 'w', a: 'a', s: 's', d: 'd' }[e.key.toLowerCase()]; if (k) { key[k] = on; e.preventDefault(); } };
+  const set = (e, on) => { if (e.key === 'Shift') key.shift = on; if (!you.walk || e.target?.closest?.('input:not([type=checkbox]), textarea')) { if (!on) key[e.key.toLowerCase()] = false; return; } const k = { w: 'w', a: 'a', s: 's', d: 'd' }[e.key.toLowerCase()]; if (k) { key[k] = on; e.preventDefault(); } };
   addEventListener('keydown', (e) => set(e, true), true); addEventListener('keyup', (e) => set(e, false), true); addEventListener('blur', () => { for (const k in key) key[k] = false; });
   me.key = key; E.walk = me; return me;
 }

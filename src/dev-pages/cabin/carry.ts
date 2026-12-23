@@ -44,10 +44,10 @@ export function carry(E, canvas) {
     const b = E.bench?.over(); if (b) return { hot: b };
     return null;
   };
-  let looking = null;
+  let looking = null, finger = null;
   const down = (e) => {
-    if (e.button > 0) return;
-    move(e); say('touch');
+    if (e.button > 0 || (finger !== null && finger !== e.pointerId && !e.isPrimary)) return; // (one finger at a time: a second changes nothing)
+    finger = e.pointerId; move(e); say('touch');
     const got = me.pick(e.pointerType === 'touch');
     canvas.setPointerCapture?.(e.pointerId);
     you.down = true; me.downAt = [e.clientX, e.clientY, performance.now()];
@@ -68,6 +68,7 @@ export function carry(E, canvas) {
     say(caught ? 'catch' : 'grab', { where, caught }); cursor();
   };
   const up = (e) => {
+    if (finger !== null && finger !== e.pointerId) return; finger = null;
     if (E.bench?.up(e)) { you.down = false; cursor(); return; }
     you.down = false; me.strum = false; if (looking && e.timeStamp - looking.t > 90) you.spin.x = you.spin.y = 0; looking = null; you.looking = false; if (!me.holding) cursor();
     if (!me.holding) return;
@@ -95,7 +96,7 @@ export function carry(E, canvas) {
   me.lose = () => { me.holding = null; you.down = false; cursor(); }; // (he has taken it back)
   me.shakeOff = (tap) => { say('shaken'); me.cling = 0; me.letGo(tap ? 1 : 1.2); };
   canvas.addEventListener('pointerdown', down);
-  canvas.addEventListener('pointermove', (e) => { move(e); { const b = E.bench?.move(e); if (b === 'look') { looking = { x: e.clientX, y: e.clientY, t: e.timeStamp }; you.looking = true; you.aim = null; cursor(); } else if (b) return; } if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { const k = (e.pointerType === 'touch' ? 1.75 : 1.5) * ((c.cam.fov * Math.PI) / 180) / canvas.clientHeight; you.look((e.clientX - looking.x) * k, (e.clientY - looking.y) * k, (e.timeStamp - looking.t) / 1000); looking.x = e.clientX; looking.y = e.clientY; looking.t = e.timeStamp; } });
+  canvas.addEventListener('pointermove', (e) => { if (finger !== null && finger !== e.pointerId) return; move(e); { const b = E.bench?.move(e); if (b === 'look') { looking = { x: e.clientX, y: e.clientY, t: e.timeStamp }; you.looking = true; you.aim = null; cursor(); } else if (b) return; } if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { const k = (e.pointerType === 'touch' ? 1.75 : 1.5) * ((c.cam.fov * Math.PI) / 180) / canvas.clientHeight; you.look((e.clientX - looking.x) * k, (e.clientY - looking.y) * k, (e.timeStamp - looking.t) / 1000); looking.x = e.clientX; looking.y = e.clientY; looking.t = e.timeStamp; } });
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); you.zoomTo = clamp(you.zoomTo * Math.exp(-e.deltaY * 0.0011), 0.85, 2.6); }, { passive: false });
   const cursor = () => { canvas.style.cursor = me.holding || me.cling || looking || E.bench?.drag?.moved ? 'grabbing' : me.hover ? (me.hover.hot && !me.hover.hot.grab ? 'pointer' : 'grab') : 'default'; };

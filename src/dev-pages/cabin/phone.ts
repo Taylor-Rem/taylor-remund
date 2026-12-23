@@ -71,11 +71,12 @@ export function phone(E, ui) {
     if (st === 'held') { P.lookAt = c.cam.position; snd().play('ring', 0.5, P.pos()); setTimeout(() => { his(line('held')); if (r.say && Math.random() < 0.5) setTimeout(() => his(r.say), 1300); finish(r, true); }, 1500); return; }
     if (st === 'air') { setTimeout(() => { his(line('air')); finish(r, true); }, 1200); return; }
     if (st === 'coffee') { setTimeout(() => { if (r.do === 'coffee') his(line('wait')); else busy(r); me.sending = false; }, 900); return; }
-    if (st === 'invent' && r.do !== 'coffee') { snd().play('ring', 0.5, P.pos()); setTimeout(() => { if (r.say || ['where', 'doing'].includes(r.do)) busy(r); else his(line('invent')); me.sending = false; }, 1600); return; }
+    if (st === 'invent' && r.do !== 'coffee') { snd().play('ring', 0.5, P.pos()); setTimeout(() => { if (r.say || ['where', 'doing'].includes(r.do)) busy(r); else { his(line('invent')); if (r.do === 'project') finish(r, true); } me.sending = false; }, 1600); return; }
     if (st === 'call') { me.answer?.(r); return; }
     M.ask('call', { st, r }, true, 'call'); };
-  const busy = (r) => { if (r.say || ['where', 'doing'].includes(r.do)) reply(r); else { his(line('after')); finish(r, true); } }; // (his paws are full, not his mouth)
-  const finish = (r, later) => { me.sending = false; if (later && ['go', 'come', 'coffee', 'tidy'].includes(r.do)) { if (r.do === 'coffee') { me.tests = r.tests; M.queue.unshift(['coffee', {}]); } else if (r.do === 'come') M.queue.unshift(['come', {}]); else if (r.act) M.queue.unshift([r.act, {}]); } };
+  const busy = (r) => { if (r.do === 'project') finish(r, true); else if (r.say || ['where', 'doing'].includes(r.do)) reply(r); else { his(line('after')); finish(r, true); } }; // (his paws are full, not his mouth)
+  const finish = (r, later) => { me.sending = false; if (later && r.do === 'project') { const n = reply(r); if (n) M.queue.unshift([n.act, n.args]); return; } // (the card is there at once, whatever he is doing)
+    if (later && ['go', 'come', 'coffee', 'tidy'].includes(r.do)) { if (r.do === 'coffee') { me.tests = r.tests; M.queue.unshift(['coffee', {}]); } else if (r.do === 'come') M.queue.unshift(['come', {}]); else if (r.act) M.queue.unshift([r.act, {}]); } };
   const { wait, face: turn, run, hop, jet, go, at, sit, eyeYaw, to } = M, A = M.acts;
   const HOLD = (f = 'Rest', o = {}) => at(f, { paws: [[-0.45, 1.0, 0.5], [0.28, 1.62, 0.78]], pitch: 0.32, ...o });
   A.call = { once: true, *run(m, { st, r, wait: patience = 6.5 }) {
@@ -104,7 +105,7 @@ export function phone(E, ui) {
     if (r.do === 'goon') { his(line('yours')); return { act: 'coffee', args: { plan: me.pending } }; }
     if (r.do === 'coffee') { me.tests = r.tests; me.pending = null; his(line('order')); ticket(); return { act: 'coffee' }; } }
   const SPOT = () => M.spot();
-  A.come = { once: true, *run() { const p = SPOT(); yield* go(p, { jet: P.feet.distanceTo(p) > 14 ? true : false }); yield* turn(eyeYaw(), 0.2); P.lookAt = c.cam.position; P.act = at('Rest', {}); yield* wait(1.4); P.act = at('Curious', {}); yield* wait(1.4); if (you.want === 3) return M.start('beside'); yield* wait(2); P.lookAt = null; } };
+  A.come = { once: true, *run() { const p = SPOT(); yield* go(p, { jet: P.feet.distanceTo(p) > 14 ? true : false }); yield* turn(eyeYaw(), 0.2); P.lookAt = c.cam.position; if (!you.walk && !E.carry.holding && !you.looking && !you.framed(P.head())) you.face(P.head()); P.act = at('Rest', {}); yield* wait(1.4); P.act = at('Curious', {}); yield* wait(1.4); if (you.want === 3) return M.start('beside'); yield* wait(2); P.lookAt = null; } };
 
   // ---- the order, pinned up while it is live
   ui.insertAdjacentHTML('beforeend', '<div id="order" hidden><b>One coffee</b><ul></ul></div>');
@@ -153,7 +154,7 @@ export function phone(E, ui) {
     if (p.how === 'wire') { hold(end.clone().add(V(0, 1.6, 0)), 0, 0, 0, lev); snd().play('ding', 0.6, end); cable.visible = false; } else { if (p.how === 'fly') { P.feet.copy(end); snd().play('soft', 0.7, end); } yield* turn(eyeYaw(), 0.2); P.lookAt = c.cam.position; P.act = at(lev < 0.12 ? 'Satisfied' : 'Delighted', { paws: [[-0.4, 1.0, 0.5], [0.42, 1.62, 1.12]] }); let w = 0; while (w < 1.5) { w += yield; hold(P.out([0.42, 1.62, 1.32]), P.yaw, 0, 0, lev); } P.jet = false; }
     // he puts it where you can reach it, and there it stays
     const put = V(end.x - 1.9, end.y, end.z + (you.turned() || end.z > 6 ? 0.9 : 0.1)); put.y = ph.ground(put.x, end.y + 1.5, put.z); hold(put.clone().add(V(0, 0.23, 0)), 0.4, 0, 0, lev); snd().play('clay', 0.6, put); me.last = { ...o }; if (o.delivered > 12) E.hello?.takes(me.tests); ticket(o); me.busy = false;
-    his(o.delivered < 12 ? line('drained') : o.spilled > 8 ? line('some') : o.loops ? line('loops') : o.poured < 75 ? line('short') : line('fine')); if (seen !== you.want) his(line('moved'));
+    his(o.delivered < 12 ? line('drained') : o.delivered < 45 && o.spilled > 8 ? line('little') : o.spilled > 8 ? line('some') : o.loops ? line('loops') : o.poured < 75 ? line('short') : line('fine')); if (seen !== you.want) his(line('moved'));
     add(`${o.delivered.toFixed(0)}% of a mug arrived, ${o.spilled < 0.5 ? 'none' : o.spilled.toFixed(0) + '%'} on the floor, ${o.time.toFixed(1)} s, ${o.temperature.toFixed(0)}°C`, 'fact');
     hint(pick(o.spilled > 5 ? ['Again, but do not spill it', 'Could you not wear it this time?'] : o.poured < 75 ? ['A FULL mug.', 'That is half a cup, Patch'] : o.lid ? ['No lid. That is cheating'] : o.wire || o.gadget ? ['No gadgets. No cables.'] : o.flew && !o.loops ? ['Three loops. No lid. Not a drop.'] : !o.flew ? ['Same again, but hurry'] : ['Without the jetpack?', 'Quietly this time']));
     if (p.how !== 'wire') { snd().speak('proud', 0.9, P.feet); P.act = at('Satisfied', { paws: [[0.26, 1.42, 0.62], [-0.24, 1.34, 0.7]] }); yield* wait(1.8); P.lookAt = null; if (Math.random() < 0.5 && place === 3) { M.left = null; return M.start(pick(['beside', 'fire'])); } if (P.feet.distanceTo(M.places.bed.at) > 14) { yield* jet(M.places.bed.at.clone()); M.on = 'bed'; } }

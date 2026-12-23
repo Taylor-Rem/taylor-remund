@@ -71,7 +71,7 @@ export function works(c, model) {
       D.v = Math.max(-2.4, Math.min(2.4, D.v)); D.phi += D.v * h;
     }
     const near = Math.round(D.phi), t = Math.floor(D.phi * 14); if (t !== D.tick) { D.tick = t; me.say?.('tick', Math.abs(D.v)); }
-    if (D.grab === null && Math.abs(D.phi - near) < 0.03 && Math.abs(D.v) < 0.16) { D.seat = near > Math.floor(D.phi) ? 'far' : 'here'; D.clunk = false; r.turns = D.seat === 'far' ? near - 1 : near; D.phi = near; D.v = 0; r.elapsed = D.seat === 'far' ? 7.05 : 2.8; return; }
+    if (D.grab === null && (D.motor === null || Math.abs(D.motor - D.phi) < 0.03) && Math.abs(D.phi - near) < 0.03 && Math.abs(D.v) < 0.16) { D.seat = near > Math.floor(D.phi) ? 'far' : 'here'; D.clunk = false; r.turns = D.seat === 'far' ? near - 1 : near; D.phi = near; D.v = 0; r.elapsed = D.seat === 'far' ? 7.05 : 2.8; return; }
     r.turns = Math.floor(D.phi); r.elapsed = 2.8 + 4.25 * inv(D.phi - r.turns);
   }
   function hoisting(dt) {

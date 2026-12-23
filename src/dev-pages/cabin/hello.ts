@@ -39,17 +39,20 @@ export function hello(E) {
         yield* dig('nut'); P.act = PHONE('Curious'); yield* wait(0.65); M.tool(null); // (not that)
       }
       yield* dig('phone'); P.act = PHONE('Rest'); yield* wait(0.45); yield* tap(2); if (here) P.lookAt = c.cam.position; P.act = PHONE('Curious', { pitch: 0.05 }); yield* wait(0.7);
-      first(); me.wide(); ph.ringing(); yield* wait(1.5); if (!E.carry.holding) ph.show(true, true); yield* wait(0.35); ph.his(LINES.first[0]); yield* wait(1.35); ph.his(LINES.first[1]); ph.suggest('Bring me a coffee.'); save();
+      me.last = E.time; me.wide(); ph.ringing(); yield* wait(1.5); if (!E.carry.holding) ph.show(true, true); yield* wait(0.35); first(); save(); ph.his(LINES.first[0]); me.half = true; yield* wait(1.35); rest();
       return M.start('call', { st: 'intro', r: null, wait: 24 });
     }
     // somebody he knows: he does not stop for it
     if (here) { P.lookAt = c.cam.position; yield* wait(0.7); if (P.poke) yield* wait(0.5); P.act = at('Content', { paws: [[-0.4, 1.0, 0.5], [0.5, 2.05, 0.5]] }); yield* wait(0.8); P.lookAt = SPOT; P.poke = false; }
     M.tool(null); yield* dig('phone'); yield* tap(2); first(); me.wide(); const h = me.gone / 3600e3, g = LINES.back; ph.ringing(); yield* wait(0.8);
     ph.his(h < 0.4 ? line2(g.soon) : h < 20 ? line2(g.today) : h < 44 ? line2(g.yesterday) : g.days(Math.round(h / 24))); ph.suggest(me.usual ? 'The usual' : 'Bring me a coffee.'); save(); yield* wait(1.2, PHONE('Rest')); M.tool(null); P.lookAt = null;
-  }, leave() { P.poke = false; M.tool(null); } };
+  }, leave() { P.poke = false; M.tool(null); rest(); } };
+  // (picked up between the two halves of it, he finishes the sentence from your hand)
+  const rest = () => { if (!me.half) return; me.half = false; if (ph.sent) return; ph.his(LINES.first[1]); ph.suggest('Bring me a coffee.'); };
   const line2 = (l) => l[Math.floor(Math.random() * l.length)];
 
   E.extra.push(() => {
+    if (E.inside && ph.sent && !ph.met) { first(); save(); ease(); } // (you wrote first: then there is nothing to introduce)
     if (!E.inside || ph.met || me.off) return; const n = M.cur?.name, since = E.time - (E.enteredAt ?? 0);
     if (!me.begun) { if (since < (me.visits < 3 ? 2.6 : me.when ??= 16 + Math.random() * 14)) return; me.begun = true; if (P.mode === 'self' && !M.asleep) M.ask('intro', { back: me.visits > 1 }, true, 'hello'); return; }
     // picked up in the middle of it, he tries again when he has the use of his paws
