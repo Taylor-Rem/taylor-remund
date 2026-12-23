@@ -94,13 +94,16 @@ export function mind(E) {
     hearth: { at: V(43.4, FB + 0.52, 12.1), yaw: 0.1, from: V(42.9, FB, 15), h: 0.5 },
     rug: { at: V(41.2, FB + 0.02, 16.8), yaw: Math.PI + 0.12, floor: true },
     glass: { at: V(46.5, FB, 24.4), yaw: Math.PI / 2 - 0.1, floor: true },
-    window: { at: V(22.2, F, -3.3), yaw: Math.PI, floor: true },
-    round: { at: V(-18.6, LOFT, 38.4), yaw: 0.05, floor: true },
+    window: { at: V(21.4, -0.42, -4.35), yaw: Math.PI, from: V(21.4, F, -1.6), h: 1.3 },
+    little: { at: V(7.7, 2.12, -4.75), yaw: Math.PI, *up() { yield* PL.bed.up(); yield* hop(W(9.4, 9.62, -0.4), 1.4, 0.6); yield* hop(PL.little.at, 0.9, 0.45); } }, // (over the top of his own shelves)
+    round: { at: V(-19.3, 14.3, 41.55), yaw: 0, from: V(-18.7, LOFT, 38.8), h: 1.6 },
     beside: { at: V(40.5, FB, 18.7), yaw: Math.PI + 0.15, floor: true },
     keys: { at: V(keysX, keysY, 33), yaw: Math.PI / 2, from: V(-22.2, LOFT, 32), h: 0.9 },
     daybed: { at: at3(day, 0, 0, 0.6), yaw: 0.6, from: V(-16.9, LOFT, 24), h: 0.8 },
     hoard: { at: V(45.0, FB + 0.52, 12.2), yaw: 0, from: V(44.6, FB, 14.7), h: 0.5 },
   };
+  // a sill to sit on at each window too high for him
+  for (const [k, w] of [['window', 5.2], ['round', 3.4], ['little', 2.6]]) { const q = PL[k].at, d = k === 'little' ? 0.8 : 1.3, dz = k === 'round' ? 0.25 : -0.25; ph.solid([w / 2, 0.1, d / 2], [q.x, q.y - 0.1, q.z + dz], 0, { name: 'sill', perch: k }); const m = props.mk((g) => { box(g, oak, 0, -0.1, dz, w, 0.2, d); for (const s of [-1, 1]) box(g, oak, s * (w / 2 - 0.4), -0.42, dz * 1.6, 0.2, 0.5, d * 0.55); }); m.position.copy(q); m.traverse((o) => { if (o.isMesh) o.receiveShadow = true; }); c.scene.add(m); }
   if (sofa2) { const x = sofa2[0] - 1.6, z = sofa2[2] + 1.25, y = ph.ground(x, FB + 5, z); PL.sill = { at: V(x, y, z), yaw: 0.02, from: V(x, FB, sofa2[2] - 3.2), h: 1.3 }; } // (the back of the sofa, looking south over the canyon: the gondola's side)
   M.places = PL;
   function* to(p) { yield* down(); const r = nav.route(P.feet, p); if (!r) return [nav.openAt(p)]; const s = r.slice(1); if (s.length) s[s.length - 1] = p.clone().setY(s.at(-1).y); return s.length ? s : [p]; }
@@ -158,7 +161,7 @@ export function mind(E) {
     // the weather, for its own sake. He finds the window nearest you, sits down, and that is all that happens.
     watch: { need: 'out', where: 'glass', *run(m) {
       const k = M.outside().kind; m.kind = k; const south = PL.sill && ['day', 'dusk', 'fog', 'rain'].includes(k);
-      const spot = you.want === 0 ? 'round' : you.want === 3 ? (south && Math.random() < 0.6 ? 'sill' : 'glass') : k === 'storm' ? pick(['glass', 'window']) : Math.random() < 0.5 ? 'window' : pick(['glass', 'sill', 'round']);
+      const spot = you.want === 0 ? 'round' : you.want === 3 ? (south && Math.random() < 0.6 ? 'sill' : 'glass') : you.want === 1 ? pick(['little', 'little', 'window']) : k === 'storm' ? 'window' : pick(['window', 'window', 'sill', 'round']);
       yield* go(PL[spot] ? spot : 'glass'); P.lookAt = null; const long = rnd(20, 38) * (k === 'storm' ? 1.8 : 1); let t = 0, big = 0, since = 0; m.seq = E.sky?.strike?.seq;
       const drift = (a) => ({ turn: 0.3 * Math.sin(a * 0.19), roll: 0.1 * Math.sin(a * 0.27) });
       const HOW = {

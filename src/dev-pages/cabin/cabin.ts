@@ -38,7 +38,7 @@ export async function cabin(canvas, { low = false, reduced = false, hour = 17.75
   for (const [r, y] of [[HALL, F], [BAY, FB]]) { const u = new T.Mesh(new T.BoxGeometry(r.x1 - r.x0 + 2.2, 0.1, r.z1 - r.z0 + 2.2), new T.MeshBasicMaterial({ color: 0x2b2119 })); u.position.set((r.x0 + r.x1) / 2, y - 0.75, (r.z0 + r.z1) / 2); scene.add(u); }
   for (const [x, z, w, d] of [[HALL.x0 - 0.7, (HALL.z0 + HALL.z1) / 2, 0.1, HALL.z1 - HALL.z0 + 2], [(HALL.x0 + HALL.x1) / 2, HALL.z0 - 0.7, HALL.x1 - HALL.x0 + 2, 0.1], [(HALL.x0 + HALL.x1) / 2, HALL.z1 + 0.7, HALL.x1 - HALL.x0 + 2, 0.1]]) { const u = new T.Mesh(new T.BoxGeometry(w, 1.5, d), new T.MeshBasicMaterial({ color: 0x2b2119 })); u.position.set(x, F - 0.05, z); scene.add(u); }
   { const g = new T.Mesh(new T.BoxGeometry(8, 1.4, 0.1), new T.MeshBasicMaterial({ color: 0x2b2119 })); g.position.set(33.6, FB + 0.2, ROCK_Z - 0.35); scene.add(g); }
-  { const u = new T.Mesh(new T.BoxGeometry(0.2, 5.2, 8.4), new T.MeshStandardMaterial({ color: 0x4a3c2e, roughness: 1 })); u.position.set(30.5, F - 0.7, HALL.z1 - 3.4); scene.add(u); } // (the foot of the hall's end wall, seen from the bay)
+  const foot = new T.Mesh(new T.BoxGeometry(0.2, 5.2, 8.4), new T.MeshBasicMaterial()); foot.position.set(30.5, F - 0.7, HALL.z1 - 3.4); scene.add(foot); // (the foot of the hall's end wall, seen from the bay)
   try { const w = realize(win.build(), base, { castShadow: false }); w.position.set(7, 2, -5); scene.add(w); } catch (e) { console.warn('window', e); }
   const outside = createOutside({ renderer: stage.renderer, panes: house.panes, eye: house.eye, reducedMotion: reduced });
   scene.add(outside.object);
@@ -103,6 +103,7 @@ export async function cabin(canvas, { low = false, reduced = false, hour = 17.75
 
   function light(dt, share, a, b, k) {
     const now = outside.update(dt, cam);
+    foot.material.color.set(0x5a4938).multiplyScalar(0.12 + 0.42 * (1 - now.dark));
     house.setShare(share);
     house.setViews(a, b, k);
     house.light(now, dt);
