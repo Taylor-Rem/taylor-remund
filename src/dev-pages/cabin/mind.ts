@@ -140,7 +140,7 @@ export function mind(E) {
       tool(null); m.stage = 0; m.times++;
       P.act = at('Delighted', { paws: [[-0.75, 1.9, 0.5], [0.75, 1.9, 0.5]] }); snd()?.speak('proud', 0.8, P.feet); yield* wait(0.75);
       P.lookAt = c.cam.position; P.act = at('Satisfied', {}); yield* wait(1.2); M.needs.work = 0;
-      if (Math.random() < 0.5 && E.works.turn()) { P.lookAt = null; P.act = at('Satisfied', sit()); yield* wait(3); }
+      if (Math.random() < 0.5 && (E.bench?.on ? (yield* hop(DESK, 0.7, 0.4), M.on = 'desk', !E.works.turning()) : true) && E.works.turn()) { P.lookAt = null; P.act = at('Satisfied', sit()); yield* wait(3); }
     } },
     rummage: { need: 'hoard', where: 'tin', *run() {
       yield* go('tin'); const top = PL.tin.at.y;

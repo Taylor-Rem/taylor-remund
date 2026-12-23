@@ -86,15 +86,15 @@ export function bench(E, ui) {
     if (n === 'tray') { me.show(b.tray); if (b.tray === r.current && !X.turning()) me.toy(); else me.bring(b.tray); } };
 
   // ---- the bed goes round, and what is on it goes with it: his spring, and sometimes him
-  const riders = []; let him = null, top0 = 0;
+  const riders = []; let him = null, top0 = 0, next = null; // (what he does about it waits for the next frame: it may be he who turned it)
   const bedAt = (i, v = V()) => { const b = r.frame().beds[i]; return v.set(b[0], b[1], b[2]).multiplyScalar(K).add(AT); };
   const onBed = (p, up = 2.4) => { const a = W(-3.4, 7.2, -2.4), b = W(3.4, 7.6, 2.4); return p.x > a.x && p.x < b.x && p.z > a.z && p.z < b.z && p.y > a.y - 0.4 && p.y < b.y + up; };
   X.say = (n, d) => {
     if (n === 'tick') { snd().play('tok', Math.min(0.5, 0.12 + d * 0.3), HUB); return; } if (n === 'unpinned') { snd().play('wood', 0.5, HUB); return; } if (n === 'clunk') { snd().play('thud', 0.8, HUB); snd().play('tin', 0.35, HUB); return; }
     if (n === 'turning' && D.kind === 'wheel') { E.solids.cols.bed?.setEnabled(false); top0 = r.active; const a = bedAt(top0);
       for (const o of props.list) if (!o.carried && !o.ride && onBed(o.body.translation(), 1.6)) { const t = o.body.translation(); o.ride = { bed: top0, off: V(t.x, t.y, t.z).sub(a) }; o.carried = true; o.body.setEnabled(false); riders.push(o); }
-      if (P.mode === 'self' && onBed(P.feet, 0.6) && !P.jet) { him = { bed: top0, off: P.feet.clone().sub(a) }; M.ask('ride', {}, true, 'bench'); } }
-    if (n === 'turning' && D.kind === 'hoist' && P.mode === 'self' && onBed(P.feet, 0.6)) M.ask('offbed', {}, true, 'bench');
+      if (P.mode === 'self' && onBed(P.feet, 0.6) && !P.jet) { him = { bed: top0, off: P.feet.clone().sub(a) }; next = 'ride'; } }
+    if (n === 'turning' && D.kind === 'hoist' && P.mode === 'self' && onBed(P.feet, 0.6)) next = 'offbed';
     if (n === 'seated') { E.solids.cols.bed?.setEnabled(true); for (const o of [...riders]) if (o.ride.bed === r.active) { riders.splice(riders.indexOf(o), 1); o.ride = null; o.carried = false; o.shadowY = undefined; o.body.setEnabled(true); const p = o.mesh.position; o.body.setTranslation({ x: p.x, y: p.y + 0.04, z: p.z }, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); }
       if (me.used && (me.card !== null || D.who === 'you') && me.card !== 'all') me.show(r.current); say('seated', r.current); } };
   const roll = () => { me.rolled = me.rolled.filter((t) => E.time - t < 50); me.rolled.push(E.time); say('roll'); };
@@ -123,6 +123,7 @@ export function bench(E, ui) {
 
   E.extra.push((dt) => {
     if (!me.on) return;
+    if (next) { const n = next; next = null; if (P.mode === 'self') M.ask(n, {}, true, 'bench'); else him = null; }
     for (const o of riders) { bedAt(o.ride.bed, o.mesh.position).add(o.ride.off); }
     if (me.drag?.haul && D.kind === 'hoist') D.grab = rail();
     // he was taken from the lever in the middle of it: it hangs there until somebody finishes
