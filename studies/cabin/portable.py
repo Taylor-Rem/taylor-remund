@@ -25,7 +25,7 @@ for n, b in seen.items():
         s = s.replace('function(e){return`/`+e}', 'function(e){return new URL(e,document.baseURI).href}').replace('_astro/', 'a/')   # what is fetched early
         for m in seen:
             if flat(m) != m: s = s.replace(m, flat(m))
-        if n == 'index.html': s = s.replace('</title>', '</title>\n  <meta name="claude:search" content="A small playable 3D place: a timber cabin on a snowy evening where Patch, a raccoon engineer, lives. Pick him up, carry and throw him, take his copper spring, sit by the fire and text him for coffee. A physics toy and character study.">', 1)
+        if n == 'index.html': s = s.replace('</title>', '</title>\n  <meta name="claude:search" content="A playable 3D cabin above a snowy canyon where Patch, a raccoon engineer, lives. Pick him up, throw him, text him for coffee, turn all the way round at the fire, choose the hour and the weather.">', 1)
         if n == 'index.html': s = s.replace('</head>', UNPACK + '</head>', 1)
         b = s.encode()
     if text(n): b = json.dumps(base64.b64encode(b).decode()).encode()

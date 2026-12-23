@@ -9,3 +9,6 @@ branch `checkpoint/2026-12-23-studies`. Their code is here, playable in developm
 
 `cabin/` is that page now: how to visit it (`GUIDE.md`), and what is recommended for getting about and for the workbench
 (`RECOMMENDATIONS.md`).
+
+Six pages show those films and pictures (`/dev/hold/one-more/` and its film, `/dev/spring/studies/`, `/dev/elbow/study/`,
+`/dev/flyer/film/`, `/dev/works/studies/`). A build made without the files leaves these pages out and says so.

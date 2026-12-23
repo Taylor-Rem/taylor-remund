@@ -1,4 +1,5 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AstroIntegration } from 'astro';
 
@@ -36,6 +37,17 @@ export function devPagePattern(relative: string): string {
   return stem === '' ? '/dev' : `/dev/${stem}`;
 }
 
+/**
+ * The files a page imports as `?url` or `?raw` that are not in this checkout.
+ * The studies' films and pictures are kept on one laptop (`studies/README.md`):
+ * a page made of them is left out elsewhere, and the rest of the build goes on.
+ */
+export function missingFiles(page: string): string[] {
+  return [...readFileSync(page, 'utf8').matchAll(/from\s+['"](\.{1,2}\/[^'"?]+)\?(?:url|raw)['"]/g)]
+    .map((m) => m[1]!)
+    .filter((file) => !existsSync(resolve(dirname(page), file)));
+}
+
 export default function devPages(): AstroIntegration {
   return {
     name: 'workshop:dev-pages',
@@ -43,7 +55,11 @@ export default function devPages(): AstroIntegration {
       'astro:config:setup': ({ command, config, injectRoute, logger }) => {
         if (!devPagesEnabled(command)) return;
         const dir = new URL('src/dev-pages/', config.root);
-        const pages = listDevPages(fileURLToPath(dir));
+        const pages = listDevPages(fileURLToPath(dir)).filter((page) => {
+          const missing = missingFiles(fileURLToPath(new URL(page, dir)));
+          if (missing.length > 0) logger.warn(`${devPagePattern(page)}/ left out: ${missing.length} of its files are not in this checkout (studies/README.md)`);
+          return missing.length === 0;
+        });
         for (const page of pages) {
           injectRoute({ pattern: devPagePattern(page), entrypoint: new URL(page, dir), prerender: true });
         }
