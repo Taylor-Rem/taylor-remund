@@ -57,7 +57,7 @@ export function carry(E, canvas) {
     if (got?.part) { const pr = E.invent.steal(got.part), t = pr.body.translation(); you.reachTo(0, c.cam.position.distanceTo(V(t.x, t.y, t.z))); me.holding = { prop: pr }; cursor(); return; }
     if (got?.hot) { got.hot.press(); return; }
     { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys' && h.normal.y > 0.3) { me.playing = -1; me.strum = true; const n = E.mind.noteAt(h.point.z); me.playing = n; E.sound.piano(n, 0.5, h.point); say('youplay', n); return; } if (h?.own?.works) say('knock', h.own.works); }
-    looking = { x: e.clientX, y: e.clientY, tx: you.turn.x, ty: you.turn.y };
+    looking = { x: e.clientX, y: e.clientY, t: e.timeStamp }; you.looking = true; you.spin.x = you.spin.y = 0; you.aim = null; cursor();
   };
   me.take = (where) => {
     if (E.mind?.dodge?.(where)) return;
@@ -67,7 +67,7 @@ export function carry(E, canvas) {
     say(caught ? 'catch' : 'grab', { where, caught }); cursor();
   };
   const up = (e) => {
-    you.down = false; me.strum = false; looking = null;
+    you.down = false; me.strum = false; if (looking && e.timeStamp - looking.t > 90) you.spin.x = you.spin.y = 0; looking = null; you.looking = false; if (!me.holding) cursor();
     if (!me.holding) return;
     if (me.holding.patch) {
       // sometimes it is he who has not let go
@@ -93,10 +93,10 @@ export function carry(E, canvas) {
   me.lose = () => { me.holding = null; you.down = false; cursor(); }; // (he has taken it back)
   me.shakeOff = (tap) => { say('shaken'); me.cling = 0; me.letGo(tap ? 1 : 1.2); };
   canvas.addEventListener('pointerdown', down);
-  canvas.addEventListener('pointermove', (e) => { move(e); if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { you.turn.x = clamp(looking.tx + (e.clientX - looking.x) * 0.0022, -0.75, 0.75); you.turn.y = clamp(looking.ty + (e.clientY - looking.y) * 0.0018, -0.3, 0.32); } });
+  canvas.addEventListener('pointermove', (e) => { move(e); if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { const k = (e.pointerType === 'touch' ? 1.75 : 1.5) * ((c.cam.fov * Math.PI) / 180) / canvas.clientHeight; you.look((e.clientX - looking.x) * k, (e.clientY - looking.y) * k, (e.timeStamp - looking.t) / 1000); looking.x = e.clientX; looking.y = e.clientY; looking.t = e.timeStamp; } });
   canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); you.zoomTo = clamp(you.zoomTo * Math.exp(-e.deltaY * 0.0011), 0.85, 2.6); }, { passive: false });
-  const cursor = () => { canvas.style.cursor = me.holding || me.cling ? 'grabbing' : me.hover ? 'grab' : 'default'; };
+  const cursor = () => { canvas.style.cursor = me.holding || me.cling || looking ? 'grabbing' : me.hover ? (me.hover.hot ? 'pointer' : 'grab') : 'default'; };
 
   me.update = (dt) => {
     if (!you.down && !me.cling && (me.hoverT = (me.hoverT ?? 0) + dt) > 0.08) { me.hoverT = 0; const h = me.pick(); if (!!h !== !!me.hover) { me.hover = h; cursor(); } me.hover = h; }
@@ -104,7 +104,8 @@ export function carry(E, canvas) {
       you.reachTo(dt);
       // carrying something to the edge of the picture takes you along
       const k = you.ndc.x, i = you.want;
-      if (!you.travelling()) { me.edge = Math.abs(k) > 0.86 ? (me.edge ?? 0) + dt : 0; if (me.edge > 0.28) { const n = i + (i === 0 ? (k > 0 ? 1 : 0) : Math.sign(k)); if (i === 1 && k < 0 && you.ndc.y < 0.3) { /* the loft is up */ } else if (PLACES_OK(n)) you.go(n); me.edge = 0; } if (i === 1 && you.ndc.y > 0.88 && k < 0.2) { me.edgeUp = (me.edgeUp ?? 0) + dt; if (me.edgeUp > 0.35) { you.go(0); me.edgeUp = 0; } } else me.edgeUp = 0; }
+      if (!you.travelling() && (you.walk || Math.abs(you.turned()) > 0.5 || (i === 3 && k > 0) || (i === 0 && k < 0))) { if (Math.abs(k) > 0.86) { you.look(-Math.sign(k) * dt * 1.25, 0, 1); you.spin.x = you.spin.y = 0; } } // (turned away from where the chair faces, the edge turns the chair; else it is the way to the next room)
+      else if (!you.travelling()) { me.edge = Math.abs(k) > 0.86 ? (me.edge ?? 0) + dt : 0; if (me.edge > 0.28) { const n = i + (i === 0 ? (k > 0 ? 1 : 0) : Math.sign(k)); if (i === 1 && k < 0 && you.ndc.y < 0.3) { /* the loft is up */ } else if (PLACES_OK(n)) you.go(n); me.edge = 0; } if (i === 1 && you.ndc.y > 0.88 && k < 0.2) { me.edgeUp = (me.edgeUp ?? 0) + dt; if (me.edgeUp > 0.35) { you.go(0); me.edgeUp = 0; } } else me.edgeUp = 0; }
     }
     if (me.holding?.prop || me.holding?.lamp) {
       const o = me.holding.prop ?? me.holding.lamp, b = o.body, t = b.translation(), v = b.linvel(), m = b.mass(), h = you.hand, K = me.holding.lamp ? 60 : 190, D = me.holding.lamp ? 8 : 19;

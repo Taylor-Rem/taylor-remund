@@ -17,7 +17,7 @@ export function mind(E) {
   const nav = navigation(ph);
   E.nav = nav;
   const MARK = [V(-21.1, LOFT, 30.8), V(1.3, F, 3.5), V(18.8, F, 15.4), V(39.7, FB, 16.6)];
-  const M = { mark: MARK, cur: null, on: 'bed', queue: [], left: null, t: 0, calm: 0, needs: { work: 0.75, warm: 0.25, tired: 0.12, music: 0.3, snow: 0.25, company: 0.15, hoard: 0.1 }, mem: { work: { stage: 0, t: 0, times: 0 }, piano: { i: 0, owed: false }, hoard: [], naps: 0, blanket: false, towers: 0 }, did: [], log: [] };
+  const M = { mark: MARK, cur: null, on: 'bed', queue: [], left: null, t: 0, calm: 0, needs: { work: 0.75, warm: 0.25, tired: 0.12, music: 0.3, out: 0.25, sip: 0.2, company: 0.15, hoard: 0.1 }, mem: { work: { stage: 0, t: 0, times: 0 }, piano: { i: 0, owed: false }, hoard: [], naps: 0, blanket: false, towers: 0 }, did: [], log: [] };
   E.mind = M; M.nav = nav;
 
   // ---- small tools he takes from nowhere in particular
@@ -26,7 +26,9 @@ export function mind(E) {
     hammer: (g) => { cyl(g, oak, 0, 0, 0, 0.04, 0.72); cyl(g, iron, 0, 0.36, 0.02, 0.1, 0.34).rotation.x = Math.PI / 2; },
     tape: (g) => { cyl(g, brass, 0, 0, 0, 0.17, 0.12).rotation.x = Math.PI / 2; cyl(g, wine, 0, 0, 0.02, 0.12, 0.13).rotation.x = Math.PI / 2; },
     clip: (g) => { box(g, maple, 0, 0, 0, 0.52, 0.66, 0.04, 0.01); box(g, '#f3e6c8', 0, -0.03, 0.03, 0.44, 0.54, 0.01); box(g, iron, 0, 0.31, 0.03, 0.2, 0.08, 0.05); for (let i = 0; i < 4; i++) box(g, ink, -0.03, 0.12 - i * 0.1, 0.037, 0.3 - (i % 2) * 0.09, 0.014, 0.004, 0); },
-    phone: (g) => { box(g, ink, 0, 0, 0, 0.2, 0.44, 0.06, 0.02); box(g, '#7fd0c0', 0, 0.02, 0.032, 0.16, 0.34, 0.006, 0); },
+    cup: (g) => { cyl(g, '#e9dfc8', 0, 0, 0, 0.2, 0.36); cyl(g, '#4a3527', 0, 0.165, 0, 0.17, 0.05); ring(g, '#e9dfc8', 0.23, 0, 0, 0.1, 0.03).rotation.x = 0; },
+    nut: (g) => { cyl(g, brass, 0, 0, 0, 0.12, 0.08).rotation.x = 1.1; cyl(g, ink, 0, 0.004, 0, 0.055, 0.085).rotation.x = 1.1; },
+    phone: (g) => { box(g, ink, 0, 0, 0, 0.2, 0.44, 0.06, 0.02); box(g, '#7fd0c0', 0, 0.02, 0.032, 0.16, 0.34, 0.006, 0); cyl(g, brass, 0.05, 0.15, -0.034, 0.028, 0.012).rotation.x = Math.PI / 2; box(g, wine, 0, -0.06, -0.032, 0.09, 0.09, 0.006, 0.02); },
   };
   const tools = {};
   const tool = (name, paw = 1) => { if (E.toolOn) E.toolOn.mesh.visible = false; E.toolOn = null; if (!name) return; const m = (tools[name] ??= (() => { const g = props.mk(TOOL[name]); c.scene.add(g); return g; })()); m.visible = true; E.toolOn = { mesh: m, paw, name, turn: V() }; };
@@ -93,11 +95,13 @@ export function mind(E) {
     rug: { at: V(41.2, FB + 0.02, 16.8), yaw: Math.PI + 0.12, floor: true },
     glass: { at: V(46.5, FB, 24.4), yaw: Math.PI / 2 - 0.1, floor: true },
     window: { at: V(22.2, F, -3.3), yaw: Math.PI, floor: true },
+    round: { at: V(-18.6, LOFT, 38.4), yaw: 0.05, floor: true },
     beside: { at: V(40.5, FB, 18.7), yaw: Math.PI + 0.15, floor: true },
     keys: { at: V(keysX, keysY, 33), yaw: Math.PI / 2, from: V(-22.2, LOFT, 32), h: 0.9 },
     daybed: { at: at3(day, 0, 0, 0.6), yaw: 0.6, from: V(-16.9, LOFT, 24), h: 0.8 },
     hoard: { at: V(45.0, FB + 0.52, 12.2), yaw: 0, from: V(44.6, FB, 14.7), h: 0.5 },
   };
+  if (sofa2) { const x = sofa2[0] - 1.6, z = sofa2[2] + 1.25, y = ph.ground(x, FB + 5, z); PL.sill = { at: V(x, y, z), yaw: 0.02, from: V(x, FB, sofa2[2] - 3.2), h: 1.3 }; } // (the back of the sofa, looking south over the canyon: the gondola's side)
   M.places = PL;
   function* to(p) { yield* down(); const r = nav.route(P.feet, p); if (!r) return [nav.openAt(p)]; const s = r.slice(1); if (s.length) s[s.length - 1] = p.clone().setY(s.at(-1).y); return s.length ? s : [p]; }
   function* down() { if (nav.onFloor(P.feet)) { M.on = null; return; } const p = nav.openAt(P.feet); if (p.y > P.feet.y + 1) return; yield* hop(p, 0.5 + Math.max(0, 0.12 * (P.feet.y - p.y)), 0.34 + 0.055 * Math.max(0, P.feet.y - p.y)); M.on = null; }
@@ -151,10 +155,34 @@ export function mind(E) {
       P.act = (a) => ({ face: 'Content', pose: sit({ turn: 0.25 * Math.sin(a * 0.23), pitch: 0.06 }), tail: [[-0.35, 0.72, -0.62], [-0.85, 0.35, -0.72], [-1.15, 0.24 + 0.1 * Math.max(0, Math.sin(a * 0.9)), -0.3], [-1.2, 0.26 + 0.3 * Math.max(0, Math.sin(a * 0.9 - 0.4)), 0.16]] });
       while (t < long) { const dt = yield; t += dt; M.needs.warm = Math.max(0, M.needs.warm - dt * 0.05); if (t > glance) { glance = t + rnd(8, 14); P.lookAt = c.cam.position; yield* wait(1.3); P.lookAt = null; } }
     } },
-    snow: { need: 'snow', where: 'glass', *run() { yield* go(Math.random() < 0.6 ? 'glass' : 'window'); P.lookAt = null; const long = rnd(14, 26); let t = 0; P.act = (a) => ({ face: 'Curious', pose: sit({ pitch: -0.18 + 0.14 * Math.sin(a * 0.31), turn: 0.35 * Math.sin(a * 0.19), roll: 0.12 * Math.sin(a * 0.27), paws: [[-0.3, 0.95, 0.75], [0.35, 0.62, 0.5]] }) }); while (t < long) t += yield; M.needs.snow = 0; } },
+    // the weather, for its own sake. He finds the window nearest you, sits down, and that is all that happens.
+    watch: { need: 'out', where: 'glass', *run(m) {
+      const k = M.outside().kind; m.kind = k; const south = PL.sill && ['day', 'dusk', 'fog', 'rain'].includes(k);
+      const spot = you.want === 0 ? 'round' : you.want === 3 ? (south && Math.random() < 0.6 ? 'sill' : 'glass') : k === 'storm' ? pick(['glass', 'window']) : Math.random() < 0.5 ? 'window' : pick(['glass', 'sill', 'round']);
+      yield* go(PL[spot] ? spot : 'glass'); P.lookAt = null; const long = rnd(20, 38) * (k === 'storm' ? 1.8 : 1); let t = 0, big = 0, since = 0; m.seq = E.sky?.strike?.seq;
+      const drift = (a) => ({ turn: 0.3 * Math.sin(a * 0.19), roll: 0.1 * Math.sin(a * 0.27) });
+      const HOW = {
+        snow: (a) => { const f = (a % 9) / 4; return sit({ ...drift(a), pitch: f < 1 ? -0.5 + 0.85 * ease(f) : -0.16, paws: [[-0.3, 0.95, 0.75], [0.35, 0.62, 0.5]] }); }, // (one flake, all the way down)
+        rain: (a) => { const f = ease((a % 7) / 3.4); return sit({ ...drift(a), pitch: 0.1 * f - 0.1, paws: [[-0.32, 0.62, 0.5], [0.24, 1.75 - 0.85 * f, 0.86]] }); }, // (one drop, with a finger on it)
+        fog: (a) => { const w = a % 11; return sit({ pitch: -0.05, roll: 0.06, paws: [[-0.32, 0.62, 0.5], w < 1.8 ? [0.3 + 0.28 * Math.sin(w * 9), 1.55, 0.84] : [0.35, 0.62, 0.5]] }); }, // (he wipes the glass; it is not the glass)
+        storm: (a) => sit({ turn: 0.18 * Math.sin(a * 0.3), pitch: -0.24, crouch: 1.25 - 0.18 * big, lean: 0.12 * big, paws: [[-0.3, 0.8, 0.7], [0.3, 0.8, 0.7]] }),
+        lights: (a) => sit({ turn: 0.35 * Math.sin(a * 0.11), pitch: -0.62, lean: -0.16 }), stars: (a) => sit({ turn: 0.45 * Math.sin(a * 0.09), pitch: -0.5, lean: -0.1 }),
+        dusk: (a) => sit({ pitch: -0.1, turn: 0.1 * Math.sin(a * 0.13) }), day: (a) => sit({ ...drift(a), pitch: -0.05 }),
+      };
+      P.act = (a) => ({ face: k === 'storm' ? (big > 0.45 ? 'Delighted' : 'Curious') : ['dusk', 'stars', 'lights'].includes(k) ? 'Content' : 'Curious', pose: (HOW[k] ?? HOW.day)(a), tail: k === 'storm' ? undefined : ROUND.map(([x, y, z]) => [-x * 0.9, y, z * 0.6]) });
+      while (t < long) { const dt = yield; t += dt; since += dt; const s = E.sky?.strike; if (s && s.seq !== m.seq) { m.seq = s.seq; if (s.power > 0.3) { big = Math.max(big, s.power); since = 0; } } if (since > 1.6) big *= Math.exp(-0.8 * dt); const g = ['day', 'dusk'].includes(k) && c.gondola?.visible ? c.gondola.position : null; if (g) P.lookAt = t % 24 < 9 ? g : null; }
+      P.lookAt = null; M.needs.out = k === 'storm' ? 0.3 : 0;
+    } },
+    // a mug of his own, at the hour for it. He does not share it, and nothing goes wrong with it.
+    sip: { need: 'sip', where: 'sofa', *run() {
+      yield* go('desk'); let t = 0; P.act = (a) => ({ face: 'Content', pose: { pitch: 0.4, paws: [[-0.3, 1.2, 0.85], [0.3, 1.35 + 0.04 * Math.sin(a * 5), 0.85]] } }); snd()?.play('pour', 0.7, P.feet); yield* wait(2.6); tool('cup');
+      const spot = you.want === 3 ? pick(['rug', 'glass']) : you.want === 0 ? 'round' : pick(['sofa', 'window', 'hearth']); P.act = null; yield* run(yield* to(PL[spot].from ?? PL[spot].at), 3.4, true); if (!PL[spot].floor) yield* hop(PL[spot].at, PL[spot].h, 0.5); M.on = spot; yield* face(PL[spot].yaw, 0.3); P.lookAt = null; const long = rnd(24, 40);
+      P.act = (a) => { const f = a % 6.5, up = f < 1.6 ? Math.sin((f / 1.6) * Math.PI) ** 0.6 : 0; return { face: 'Content', pose: sit({ pitch: -0.05 - 0.16 * up, blink: up > 0.7 ? 1 : 0, paws: [[-0.12, 1.12 + 0.5 * up, 0.72], [0.14, 1.16 + 0.5 * up, 0.74]] }) }; };
+      while (t < long) t += yield; tool(null); M.needs.sip = 0; M.needs.tired = Math.max(0, M.needs.tired - 0.25);
+    } },
     nap: { need: 'tired', where: 'hearth', quiet: true, *run(m) {
       const spot = M.napAt ?? (M.napAt = pick(['hearth', 'hearth', 'bed', 'sofa', 'daybed', 'keys'])); yield* go(spot, { jet: Math.random() < 0.3 ? undefined : false });
-      P.lookAt = null; P.act = at('Resigned', sit({ roll: 0.15 })); snd()?.speak('yawn', 0.7, P.feet); yield* wait(1.2); yield* face(P.yaw + 1.2, 0.5); M.asleep = true; let t = 0, z = 1.5; const long = rnd(34, 60);
+      P.lookAt = null; P.act = at('Resigned', sit({ roll: 0.15 })); snd()?.speak('yawn', 0.7, P.feet); yield* wait(1.2); yield* face(P.yaw + 1.2, 0.5); M.asleep = true; let t = 0, z = 1.5; const long = M.late() ? rnd(60, 100) : rnd(34, 60);
       P.act = (a) => ({ face: 'Content', blind: true, eyes: 0, pose: { ...curl, crouch: 2.1 + 0.05 * Math.sin(a * 1.7), roll: 0.34 }, tail: ROUND });
       while (t < long) { const dt = yield; t += dt; M.needs.tired = Math.max(0, M.needs.tired - dt * 0.03); z -= dt; if (z < 0) { z = 3.7; snd()?.speak('snore', 0.5, P.feet); } }
       M.asleep = false; M.napAt = null; P.act = at('Content', sit({ paws: [[-0.9, 1.9, 0.2], [0.9, 1.9, 0.2]] })); snd()?.speak('yawn', 0.6, P.feet); yield* wait(1.3); M.mem.naps++;
@@ -171,7 +199,7 @@ export function mind(E) {
       P.act = (a) => ({ face: 'Content', pose: sit({ turn: 0.2 * Math.sin(a * 0.2) }), tail: ROUND.map(([x, y, z]) => [-x * 0.9, y, z * 0.6]) });
       while (t < long) t += yield; M.needs.company = 0;
     } },
-    again: { *run() { const p = MARK[you.want]; if (nav.floorOf(p) !== nav.floorOf(P.feet)) return; yield* run(yield* to(nav.openAt(p)), 8); yield* face(eyeYaw(), 0.2); P.lookAt = c.cam.position; snd()?.speak('chitter', 0.9, P.feet); let t = 0; P.act = (a) => ({ face: a % 2.4 < 1.5 ? 'Delighted' : 'Almost laughing', pose: { paws: [[-0.8, 2.25 + 0.12 * Math.sin(a * 9), 0.55], [0.8, 2.25 - 0.12 * Math.sin(a * 9), 0.55]] } }); M.asking = true; while (t < 5.2) { t += yield; P.hopY = Math.max(0, Math.sin(t * 7)) * 0.14; } P.hopY = 0; M.asking = false; P.act = at('Resigned', {}); snd()?.speak('hm', 0.5, P.feet); yield* wait(0.8); }, leave() { M.asking = false; P.hopY = 0; } },
+    again: { *run() { const p = M.spot(); if (nav.floorOf(p) !== nav.floorOf(P.feet)) return; yield* run(yield* to(nav.openAt(p)), 8); yield* face(eyeYaw(), 0.2); P.lookAt = c.cam.position; snd()?.speak('chitter', 0.9, P.feet); let t = 0; P.act = (a) => ({ face: a % 2.4 < 1.5 ? 'Delighted' : 'Almost laughing', pose: { paws: [[-0.8, 2.25 + 0.12 * Math.sin(a * 9), 0.55], [0.8, 2.25 - 0.12 * Math.sin(a * 9), 0.55]] } }); M.asking = true; while (t < 5.2) { t += yield; P.hopY = Math.max(0, Math.sin(t * 7)) * 0.14; } P.hopY = 0; M.asking = false; P.act = at('Resigned', {}); snd()?.speak('hm', 0.5, P.feet); yield* wait(0.8); }, leave() { M.asking = false; P.hopY = 0; } },
     look: { *run(m, a) { // something fell, or moved, or made a noise
       const o = a.prop, p = o.body.translation(); if (o.carried) return; yield* go(nav.openAt(V(p.x, p.y, p.z)), { jet: false, speed: 6 }); const q = V(p.x, p.y, p.z); yield* face(q, 0.2); P.lookAt = q; P.act = at('Curious', { lean: 0.75, crouch: 0.6, pitch: 0.5 }); yield* wait(0.9);
       P.act = (g) => ({ face: 'Curious', pose: { lean: 0.6, crouch: 0.6, pitch: 0.5, paws: [[-0.3, 0.6, 0.6], [0.3, 0.55, 1.05 + 0.12 * Math.sin(g * 9)]] } }); snd()?.speak('huh', 0.6, P.feet); yield* wait(0.8); if (o.carried || q.distanceTo(o.body.translation()) > 1.5) return;
@@ -214,10 +242,19 @@ export function mind(E) {
     const mess = props.list.filter((o) => o.touched && !o.carried && !o.hoard && o.kind !== 'spring' && (o.seen ?? 0) < o.touched && o.body.isSleeping() && o.home.p.distanceTo(o.body.translation()) > 1.3 && nav.floorOf(V(...Object.values(o.body.translation()))) === nav.floorOf(P.feet));
     if (mess.length && Math.random() < 0.55) { const o = mess.sort((a, b) => P.feet.distanceTo(a.body.translation()) - P.feet.distanceTo(b.body.translation()))[0]; return start('look', { prop: o }); }
     if (!seen(P.feet) && you.want !== 2 && E.time > 70 && E.time - (M.towerAt ?? -200) > 200 && Math.random() < 0.4) { M.towerAt = E.time; return start('tower'); }
-    const last = M.did.slice(-2), w = Object.entries(A).filter(([n, a]) => a.need && !last.includes(n)).map(([n, a]) => [n, (M.needs[a.need] + 0.08) ** 1.6 * (a.need === 'company' ? (you.want === 3 ? 2.2 : 0.1) : 1) * (({ work: 1, rummage: 1, fire: 3, snow: 3, nap: 3, beside: 3, piano: 0 })[n] === you.want ? 1.5 + Math.min(1.8, (M.unseen ?? 0) / 25) : 1) * rnd(0.6, 1.4)]).sort((a, b) => b[1] - a[1]);
+    const last = M.did.slice(-2), w = Object.entries(A).filter(([n, a]) => a.need && !last.includes(n)).map(([n, a]) => [n, (M.needs[a.need] + 0.08) ** 1.6 * (a.need === 'company' ? (you.want === 3 ? 2.2 : 0.1) : 1) * M.lean(n) * (({ work: 1, rummage: 1, fire: 3, watch: 3, nap: 3, beside: 3, piano: 0, sip: 2 })[n] === you.want ? 1.5 + Math.min(1.8, (M.unseen ?? 0) / 25) : 1) * rnd(0.6, 1.4)]).sort((a, b) => b[1] - a[1]);
     start(w[0][0]);
   };
   M.choose = choose;
+  // ---- the hour and the weather, as he feels them: not orders, only what he is more inclined to
+  /** What there is to see outside just now, and how much it draws him. */
+  M.outside = () => { const s = E.sky; if (!s) return { kind: 'day', pull: 0.7 }; const h = s.hour, st = s.strike && s.strike.age < 25; return st && s.rain > 0.2 ? { kind: 'storm', pull: 3 } : (s.aurora?.strength ?? 0) > 0.2 && s.dark > 0.5 ? { kind: 'lights', pull: 2.4 } : s.snow > 0.25 ? { kind: 'snow', pull: 1.35 } : s.rain > 0.25 ? { kind: 'rain', pull: 1.25 } : s.fog > 0.4 ? { kind: 'fog', pull: 0.8 } : (h > 5.2 && h < 7.6) || (h > 17.4 && h < 20) ? { kind: 'dusk', pull: 1.8 } : s.dark > 0.7 && s.cloud < 0.55 ? { kind: 'stars', pull: 1.2 } : { kind: 'day', pull: 0.75 }; };
+  M.late = () => { const h = E.sky?.hour ?? 20; return h >= 22.5 || h < 5.5; };
+  M.lean = (n) => { const s = E.sky; if (!s) return 1; const h = s.hour, late = M.late(), morning = h >= 5.5 && h < 9.5, cold = s.snow > 0.25 || s.rain > 0.25; return { work: late ? 0.45 : h > 9 && h < 17 ? 1.35 : 1, nap: late ? 2.6 : h > 13 && h < 15.5 ? 1.7 : morning ? 0.4 : 1, piano: late ? 0.35 : h > 17 ? 1.4 : 0.8, fire: cold ? 1.4 : s.dark > 0.5 ? 1.15 : 0.45, watch: M.outside().pull, sip: morning ? 2.4 : late ? 0.3 : 0.7, rummage: late ? 0.6 : 1 }[n] ?? 1; };
+  /** A clear bit of floor in front of the visitor, whichever way they are facing. */
+  M.spot = () => { if (!you.walk && Math.abs(you.turned()) < 0.6) return MARK[you.want].clone(); const { eye, look } = you.sight(), f = nav.floorOf(eye.clone().setY(eye.y - 2)); for (const d of [8.5, 7, 10, 5.5, 12]) { const p = eye.clone().addScaledVector(look, d).setY(f.y), g = nav.openAt(p); if (nav.floorOf(g) !== f || g.distanceTo(p) > 1.3) continue; const to = g.clone().setY(f.y + 1.6).sub(eye), L = to.length(); to.normalize(); const h = ph.cast([eye.x, eye.y, eye.z], [to.x, to.y, to.z], L); if (!h) return g; } return MARK[you.want].clone(); };
+  // far lightning is worth a look whatever he is doing, if his eyes are free
+  let bolt; E.extra.push(() => { const s = E.sky?.strike; if (!s || s.seq === bolt) return; const first = bolt === undefined; bolt = s.seq; N.out = Math.min(1.2, N.out + 0.12 * s.power); if (first || s.power < 0.4 || P.mode !== 'self' || M.asleep || M.glance || M.busyEyes || E.time - (M.sawBolt ?? -99) < 9 || ['watch', 'coffee', 'call', 'intro', 'invent', 'recover', 'caught'].includes(M.cur?.name)) return; M.sawBolt = E.time; const p = P.head().add(V(s.toward[0], 0.12, s.toward[2]).multiplyScalar(18)); M.glance = { p, t: 1.5, was: P.lookAt }; P.lookAt = p; });
   // something of his is in your hand, and he can see it: he wants it back, and says so with his whole body
   A.mine = { once: true, *run(m, { prop: o }) {
     const got = () => E.carry.holding?.prop === o, where = () => V(...Object.values(o.body.translation())); let t = 0; snd()?.speak('oh', 0.9, P.feet); P.act = at('Panic', { paws: [[-0.9, 1.6, 0.4], [0.9, 1.6, 0.4]] }); yield* down();
@@ -242,7 +279,7 @@ export function mind(E) {
     const now = nav.floorOf(p), near = props.list.filter((o) => o.touched && E.time - o.touched < 6 && !o.carried && o.kind !== 'spring' && P.feet.distanceTo(o.body.translation()) < 5);
     if (!M.queue.length && P.flings - (M.flingsPaid ?? 0) >= 5 && you.want !== 0 && zoneOf(P.feet) === you.want) return start('revenge');
     if (!M.queue.length && sp < 6 && you.want === 3 && now.id === 'bay' && Math.random() < 0.85) return start(pick(['beside', 'fire', 'beside'])); // set down softly by the fire, he stays
-    if (!M.queue.length) { if (P.taken) return start('putback'); if (P.flings >= 2 && fun > 0.45 && Math.random() < 0.34 + 0.25 * fun && you.want !== 0) { return start('again'); } if (near.length && Math.random() < 0.4) return start('look', { prop: near[0] }); if (M.left && now.id === 'bay' && Math.random() < 0.45) { M.left = null; return start(pick(['fire', 'beside', 'snow'])); } }
+    if (!M.queue.length) { if (P.taken) return start('putback'); if (P.flings >= 2 && fun > 0.45 && Math.random() < 0.34 + 0.25 * fun && you.want !== 0) { return start('again'); } if (near.length && Math.random() < 0.4) return start('look', { prop: near[0] }); if (M.left && now.id === 'bay' && Math.random() < 0.45) { M.left = null; return start(pick(['fire', 'beside', 'watch'])); } }
   } };
 
   // ---- each frame
@@ -258,7 +295,7 @@ export function mind(E) {
     if (P.mode === 'self' && P.feet.y < FB - 1.5) { stop('fell'); M.left = null; const g = nav.openAt(V(clamp(P.feet.x, -24, 48), P.feet.x > 31 ? FB : F, clamp(P.feet.z, -3, 30))); P.stand(g, P.yaw, 0.4); M.on = null; say('rescued', { id: 'patch' }); } };
   M.update = (dt) => {
     M.t += dt; rescue(dt);
-    N.work += dt * 0.017; N.warm += dt * 0.008; N.tired += dt * 0.0052; N.music += dt * 0.007; N.snow += dt * 0.006; N.company += dt * (you.want === 3 ? 0.012 : 0.001); N.hoard += dt * 0.006;
+    N.work += dt * 0.017; N.warm += dt * ((E.sky?.dark ?? 1) > 0.5 || E.sky?.snow > 0.25 ? 0.008 : 0.004); N.tired += dt * 0.0052; N.music += dt * 0.007; N.out += dt * 0.0065; N.sip += dt * 0.0045; N.company += dt * (you.want === 3 ? 0.012 : 0.001); N.hoard += dt * 0.006;
     for (const k in N) N[k] = Math.min(1.2, N[k]);
     P.mood += ((P.flings ? 0.45 : 0.3) - P.mood) * dt * 0.012;
     if (M.glance) { M.glance.t -= dt; if (M.glance.t < 0) { if (P.mode === 'self') P.lookAt = M.glance.was; M.glance = null; } }
@@ -274,7 +311,7 @@ export function mind(E) {
     if (M.cur) { const r = M.cur.gen.next(dt); if (r.done && M.cur?.gen && r.value === undefined && !M.switching) { if (M.cur) { const k = M.cur; if (k.gen.next(0).done) M.cur = null; } } }
     if (!M.cur && P.mode === 'self') { M.calm += dt; if (M.calm > 0.35) { M.calm = 0; if (M.did.at(-1) !== 'think' && M.did.length && Math.random() < 0.5) start('think'); else choose(); } } else M.calm = 0;
     // in his hands
-    if (E.toolOn) { const m = E.toolOn.mesh, w = P.paws[E.toolOn.paw].p; m.position.copy(w).add(V(0, 0.08, 0.12).applyQuaternion(P.quat)); m.quaternion.copy(P.quat); if (E.toolOn.name === 'hammer') m.rotateX(-0.9); if (E.toolOn.name === 'driver') { m.rotateX(-0.5); m.rotateY(P.t * 9); } }
+    if (E.toolOn) { const m = E.toolOn.mesh, w = P.paws[E.toolOn.paw].p; m.position.copy(w).add(V(0, 0.08, 0.12).applyQuaternion(P.quat)); m.quaternion.copy(P.quat); if (E.toolOn.name === 'hammer') m.rotateX(-0.9); if (E.toolOn.name === 'phone') { m.rotateY(Math.PI - 0.25); m.rotateX(0.35); } if (E.toolOn.name === 'driver') { m.rotateX(-0.5); m.rotateY(P.t * 9); } }
     if (M.carryMesh) { const w = P.out([0, 1.3, 0.8]); M.carryMesh.position.copy(w); M.carryMesh.rotation.y = P.yaw; }
     // he moves with the machine he lies on
   };
@@ -282,7 +319,7 @@ export function mind(E) {
   A.revenge = { once: true, *run() {
     const soft = props.list.filter((o) => (o.sound === 'soft') && !o.carried && nav.floorOf(V(...Object.values(o.body.translation()))) === nav.floorOf(P.feet)).sort((a, b) => P.feet.distanceTo(a.body.translation()) - P.feet.distanceTo(b.body.translation()))[0] ?? E.pillow();
     M.flingsPaid = P.flings; if (soft.fromBench) yield* go('pillow'); else { const p = soft.body.translation(); yield* run(yield* to(nav.openAt(V(p.x, p.y, p.z))), 8); }
-    if (soft.carried) return; take(soft); yield* wait(0.35, at('Curious', {})); const spot = nav.openAt(MARK[you.want]); yield* run(yield* to(spot), 6); yield* face(eyeYaw(), 0.25); P.lookAt = c.cam.position;
+    if (soft.carried) return; take(soft); yield* wait(0.35, at('Curious', {})); const spot = M.spot(); yield* run(yield* to(spot), 6); yield* face(eyeYaw(), 0.25); P.lookAt = c.cam.position;
     P.act = at('Suspicious', { paws: [[-0.35, 1.3, 0.75], [0.35, 1.3, 0.75]] }); yield* wait(1.25); P.act = at('Almost laughing', { lean: -0.25, paws: [[-0.6, 1.4, 0.4], [0.75, 2.2, -0.55]] }); yield* wait(0.5); if (P.taken?.prop !== soft) return;
     P.act = at('Delighted', { lean: 0.45, paws: [[-0.5, 0.9, 0.2], [0.4, 1.9, 1.15]] }); P.taken = null; snd()?.play('whoosh', 0.9, P.feet); E.splat(soft); yield* wait(0.75); snd()?.speak('laugh', 1, P.feet); P.act = at('Delighted', { crouch: 0.5, lean: 0.3, paws: [[-0.2, 1.0, 0.5], [0.2, 1.0, 0.5]] }); yield* wait(1.5); P.lookAt = null; P.act = at('Satisfied', {}); yield* wait(0.6);
   } };

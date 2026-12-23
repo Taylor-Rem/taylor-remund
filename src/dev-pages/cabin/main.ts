@@ -1,5 +1,5 @@
 // @ts-nocheck
-// An evening at the cabin: the loop that ties it together.
+// The cabin, and Patch who lives in it: the loop that ties it together.
 import './style.css';
 import * as T from 'three';
 import { cabin, F, FB, LOFT } from './cabin.ts';
@@ -14,12 +14,15 @@ import { sound } from './sound.ts';
 import { box, paint } from '../works/metal.ts';
 import { invent } from './invent.ts';
 import { phone } from './phone.ts';
+import { hello } from './hello.ts';
+import { walking } from './walk.ts';
+import { mountSkyControl, hourText, presentationFromUrl } from '../world/sky-control.ts';
 
 const q = new URLSearchParams(location.search), V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const canvas = document.querySelector('canvas'), ui = document.getElementById('ui');
 ui.insertAdjacentHTML('beforeend', '<div id="load">Putting a log on…</div>');
-const c = await cabin(canvas, { low: q.has('low'), reduced, hour: Number(q.get('hour') ?? 17.75), weather: q.get('weather') ?? 'snow' });
+const c = await cabin(canvas, { low: q.has('low'), reduced, ...presentationFromUrl(location.search, { hour: 20.2, weather: 'snow' }) });
 const ph = await physics();
 for (const b of c.boxes) { if (b.c) ph.solid(b.half, b.c, b.yaw, b); else ph.solid(b.max.map((v, i) => (v - b.min[i]) / 2), b.max.map((v, i) => (v + b.min[i]) / 2), 0, b); }
 const E = { c, ph, V, T, reduced, q, time: 0, bus: new Map(), log: [], S, CY, ease, W, F, FB, LOFT, STATIC };
@@ -83,23 +86,44 @@ E.splat = (o) => {
     if (slide > 1.75) { E.extra.splice(E.extra.indexOf(job), 1); E.patch.haloAt = null; m.scale.setScalar(1); o.carried = false; o.shadowY = undefined; o.body.setEnabled(true); const p = cam.position.clone().addScaledVector(d, 3.2); p.y -= 1.2; const g = ph.ground(p.x, p.y + 3, p.z); p.y = Math.max(p.y, g + 0.5); o.body.setTranslation({ x: p.x, y: p.y, z: p.z }, true); o.body.setLinvel({ x: 0, y: 0, z: 0 }, true); o.touched = E.time; } };
   E.extra.push(job); };
 
-// ---- the little there is on the glass: where to sit, the sound, the telephone
-ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">${PLACES.map((p) => `<button data-p="${p.id}">${p.id === 'loft' ? 'Loft' : p.id === 'bench' ? 'Bench' : p.id === 'hall' ? 'Hall' : 'Fire'}</button>`).join('')}</nav><div id="more"><button id="snd" aria-pressed="false">Sound off</button><button id="wipe" title="Clears what he has built and learnt">Start fresh</button></div><div id="door"><h1>An evening<br>at the cabin</h1><p>Patch lives here. You can pick him up.</p><button id="in">Come in</button><button id="hush">Come in quietly</button></div>`);
+walking(E);
+
+// ---- the little there is on the glass: where to sit, the sky, the sound, the telephone
+ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">${PLACES.map((p) => `<button data-p="${p.id}">${p.name}</button>`).join('')}</nav><div id="more"><button id="sky" aria-expanded="false" aria-label="The hour and the weather"></button><button id="snd" aria-pressed="false">Sound off</button><button id="try" aria-expanded="false">Try</button></div><div id="skybox" hidden></div><div id="trybox" hidden><p>Not settled: things to try and compare.</p><label><input type="checkbox" id="t-walk"> <b>Walk about</b><span>W A S D to walk, drag to look. Any seat sits you down again.</span></label><button id="wipe">Start fresh</button><p>Clears what he has built and learnt, and that he has met you.</p></div><button id="aside" hidden aria-label="Look at Patch"></button><p id="tip" hidden>Drag to look round</p><div id="door"><h1>An evening<br>at the cabin</h1><p>Patch lives here. You can pick him up.</p><button id="in">Come in</button><button id="hush">Come in quietly</button></div>`);
 const $ = (s) => ui.querySelector(s), seats = [...ui.querySelectorAll('#places button')];
 seats.forEach((b, i) => { b.onclick = () => { E.you.go(i); canvas.focus?.(); }; });
 $('#snd').onclick = () => { const on = E.sound.toggle(); $('#snd').textContent = on ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', on); };
-$('#wipe').onclick = () => { E.invent.forget(); location.reload(); };
-const enter = (loud) => { $('#door').classList.add('gone'); E.inside = true; if (loud) $('#snd').click(); };
+const pop = (b, box) => { b.onclick = () => { const open = box.hidden; for (const [x, y] of [['#sky', '#skybox'], ['#try', '#trybox']]) { $(y).hidden = true; $(x).setAttribute('aria-expanded', false); } box.hidden = !open; b.setAttribute('aria-expanded', open); }; };
+pop($('#sky'), $('#skybox')); pop($('#try'), $('#trybox'));
+canvas.addEventListener('pointerdown', () => { if (!$('#skybox').hidden && innerWidth < 640) $('#sky').click(); });
+// the hour and the weather: the same control /dev/world/ has
+E.skies = mountSkyControl($('#skybox'), { set: (p) => { Object.assign(c.sky, p); c.outside.set(p); $('#sky').textContent = `${hourText(p.hour)} · ${p.weather}`; E.say('sky', p); } }, { ...c.sky });
+$('#wipe').onclick = () => { E.invent.forget(); E.hello.forget(); location.reload(); };
+$('#t-walk').onchange = (e) => E.walk.set(e.target.checked);
+const enter = (loud) => { $('#door').classList.add('gone'); E.inside = true; E.enteredAt = E.time; if (loud) $('#snd').click(); };
 $('#in').onclick = () => enter(true); $('#hush').onclick = () => enter(false);
-if (q.has('manual') || q.has('in')) { $('#door').remove(); E.inside = true; }
-addEventListener('keydown', (e) => { if (e.target.closest?.('input')) return; if (e.key >= '1' && e.key <= '4') E.you.go(+e.key - 1); else if (e.key === 'ArrowLeft') E.you.go(E.you.want - 1); else if (e.key === 'ArrowRight') E.you.go(E.you.want + 1); else if (e.key === 't' || e.key === 'T') { e.preventDefault(); E.phone.show(!E.phone.open); } else if (e.key === 'm' || e.key === 'M') $('#snd').click(); });
+if (q.has('manual') || q.has('in')) { $('#door').remove(); E.inside = true; E.enteredAt = 0; }
+const held = {}, heads = () => { const k = held; E.you.keys = { x: (k.ArrowRight ? 1 : 0) - (k.ArrowLeft ? 1 : 0), y: (k.ArrowUp ? 1 : 0) - (k.ArrowDown ? 1 : 0), head: true }; };
+addEventListener('keydown', (e) => { if (e.target.closest?.('input, select') || e.ctrlKey || e.metaKey || e.altKey) return; if (e.key >= '1' && e.key <= '4') E.you.go(+e.key - 1); else if (e.key.startsWith('Arrow')) { held[e.key] = true; heads(); e.preventDefault(); } else if (e.key === 't' || e.key === 'T') { e.preventDefault(); E.phone.show(!E.phone.open); } else if (e.key === 'm' || e.key === 'M') $('#snd').click(); });
+addEventListener('keyup', (e) => { if (e.key.startsWith('Arrow')) { held[e.key] = false; heads(); } }); addEventListener('blur', () => { for (const k in held) held[k] = false; heads(); });
+$('#aside').onclick = () => E.you.face(E.patch.pos());
+hello(E);
 let shownAt = -1;
 E.extra.push((dt) => {
   if (E.you.want !== shownAt) { shownAt = E.you.want; seats.forEach((b, i) => b.setAttribute('aria-pressed', i === shownAt)); }
-  { const z = E.zone(E.patch.pos()); if (z !== E.hereAt) { E.hereAt = z; seats.forEach((b, i) => { b.classList.toggle('here', i === z); b.title = i === z ? 'Patch is here' : ''; }); } }
+  const here = E.zone(E.patch.pos()); if (here !== E.hereAt) { E.hereAt = here; seats.forEach((b, i) => { b.classList.toggle('here', i === here); b.title = i === here ? 'Patch is here' : ''; }); }
+  if ($('#t-walk').checked !== !!E.you.walk) $('#t-walk').checked = !!E.you.walk;
+  // he is in this room, but behind you: his ears show at that edge of the picture
+  { const p = E.patch.pos(), cam = c.cam.position, d = Math.atan2(p.x - cam.x, -(p.z - cam.z)) - (E.you.yaw ?? 0), a = Math.atan2(Math.sin(d), Math.cos(d)), wide = Math.atan(Math.tan((c.cam.fov * Math.PI) / 360) * c.cam.aspect) + 0.06, out = E.inside && here === E.you.want && !E.you.travelling() && Math.abs(a) > wide && !E.patch.held; const b = $('#aside'); if (b.hidden === out) b.hidden = !out; if (out) b.className = a > 0 ? 'right' : 'left'; }
+  { const show = E.inside && !E.you.hasLooked && E.time - E.enteredAt > 32 && E.time - E.enteredAt < 90 && !E.manual; if ($('#tip').hidden === show) $('#tip').hidden = !show; }
   E.you.wide = E.invent.parts.length > 0;
-  // while he is working something out, the eye keeps him company
-  const n = E.mind.cur?.name; if (n === 'coffee' && E.patch.jet && E.zone(E.patch.feet) === E.you.want && !E.carry.holding) { E.you.focusW = 0.22; E.you.focus = E.phone.stage ?? E.patch.pos(); } else if ((n === 'invent' || n === 'fetch') && E.you.want !== 3 && E.you.want !== 0 && !E.carry.holding && !(E.carry.watch > 0)) { const z = E.zone(E.patch.feet); if (z === E.you.want || z === 1 || z === 2) { E.you.focusW = 0.6; E.you.focus = E.patch.pos(); } } else if (E.you.focusW < 0.8 && !(E.carry.watch > 0)) { E.you.focus = null; if ((E.you.focusK ?? 0) < 0.05) E.you.focusW = 0.88; }
+  // while he is working something out, the eye keeps him company, unless it is busy with something of its own
+  const n = E.mind.cur?.name, z = E.zone(E.patch.feet), you = E.you; let to = null, w = 0.88;
+  if (E.lean) { to = E.lean.p; w = E.lean.w; }
+  else if (you.mine() || E.carry.holding) to = null;
+  else if (n === 'coffee' && E.patch.jet && z === you.want) { w = 0.22; to = E.phone.stage ?? E.patch.pos(); }
+  else if ((n === 'invent' || n === 'fetch') && (you.want === 1 || you.want === 2) && (z === you.want || z === 1 || z === 2)) { w = 0.6; to = E.patch.pos(); }
+  if (E.carry.watch > 0) E.glancing = false; else if (to) { you.focus = to; you.focusW = w; E.glancing = true; } else { if (E.glancing) { you.focus = null; E.glancing = false; } if (!you.focus && (you.focusK ?? 0) < 0.05) you.focusW = 0.88; }
 });
 E.on('fling', () => { E.you.focusW = 0.88; });
 // a slower machine gets a slightly softer picture

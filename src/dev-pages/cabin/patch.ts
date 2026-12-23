@@ -22,6 +22,8 @@ export async function patch(c, ph, props, say) {
   holder.traverse((o) => { o.frustumCulled = false; });
   // the jetpack and goggles, from Frequent Flyer, shown when he wants them
   const mock = new Flyer(), closet = new T.Scene(), dress = extras(closet, model, mock);
+  let tongue = null; model.head.traverse((o) => { if (o.isMesh && o.material?.color?.getHexString?.() === 'cd786a') tongue = o; });
+  tongue?.material.color.set('#b8392f');
   let jet = false, thrust = 0;
   Object.defineProperty(mock, 'glasses', { get: () => jet });
   mock.revision = 1; mock.at = [0, 9, 0];
@@ -38,7 +40,7 @@ export async function patch(c, ph, props, say) {
   const R = ph.R;
   const me = {
     model, holder, body, mode: 'self', t: 0, age: 0, feet: V(0, 0, 0), yaw: 0, vel: V(), face: 'Rest', lookAt: null, held: null, clutch: null, taken: null,
-    act: null, pace: 0, step: 0, speed: 0, mood: 0.3, flings: 0, grabs: 0, gentle: 0, air: 0, quiet: 0, rise: null, tilt: 0, twirl: 0, blinkAt: 2, blink: 0, last: 'floor', limp: 0,
+    act: null, pace: 0, step: 0, speed: 0, mood: 0.3, flings: 0, grabs: 0, gentle: 0, air: 0, quiet: 0, rise: null, tilt: 0, twirl: 0, blinkAt: 2, blink: 0, last: 'floor', limp: 0, lick: [0.13, -1.5, -0.735, 0.1, 0.06, 0.105],
     get jet() { return jet; }, set jet(v) { jet = v; }, get thrust() { return thrust; }, set thrust(v) { thrust = v; },
   };
   const q = new T.Quaternion(), qi = new T.Quaternion(), p0 = V(), tmp = V(), tmp2 = V(), av = V();
@@ -262,6 +264,7 @@ export async function patch(c, ph, props, say) {
     p.yaw = 0; p.tilt = 0; p.x = p.y = p.z = 0;
     me.shownFace = face;
     paint(p, face, T0, dt, me.poke);
+    if (me.poke && tongue) { const [x, y, z, a, b, c] = me.lick; tongue.position.set(x, y, z); tongue.scale.set(a, b, c); }
     holder.position.copy(p0); holder.quaternion.copy(q);
     if (jet || me.wasJet) { mock.beat = jet && thrust > 0.05 ? 'pilot' : null; mock.kind = jet ? 'flight' : 'work'; mock.age = 0.9; mock.time += dt; dress(); }
     else if (me.wasJet === undefined) { mock.beat = null; mock.kind = 'work'; dress(); }
