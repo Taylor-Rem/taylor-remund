@@ -98,7 +98,7 @@ E.extra.push((dt) => {
   if (E.you.want !== shownAt) { shownAt = E.you.want; seats.forEach((b, i) => b.setAttribute('aria-pressed', i === shownAt)); }
   E.you.wide = E.invent.parts.length > 0;
   // while he is working something out, the eye keeps him company
-  const n = E.mind.cur?.name; if (n === 'coffee' && E.patch.jet && E.zone(E.patch.feet) === E.you.want && !E.carry.holding) { E.you.focusW = 0.62; E.you.focus = E.patch.pos(); } else if ((n === 'invent' || n === 'fetch') && E.you.want !== 3 && E.you.want !== 0 && !E.carry.holding && !(E.carry.watch > 0)) { const z = E.zone(E.patch.feet); if (z === E.you.want || z === 1 || z === 2) { E.you.focusW = 0.6; E.you.focus = E.patch.pos(); } } else if (E.you.focusW < 0.8 && !(E.carry.watch > 0)) { E.you.focus = null; if ((E.you.focusK ?? 0) < 0.05) E.you.focusW = 0.88; }
+  const n = E.mind.cur?.name; if (n === 'coffee' && E.patch.jet && E.zone(E.patch.feet) === E.you.want && !E.carry.holding) { E.you.focusW = 0.22; E.you.focus = E.phone.stage ?? E.patch.pos(); } else if ((n === 'invent' || n === 'fetch') && E.you.want !== 3 && E.you.want !== 0 && !E.carry.holding && !(E.carry.watch > 0)) { const z = E.zone(E.patch.feet); if (z === E.you.want || z === 1 || z === 2) { E.you.focusW = 0.6; E.you.focus = E.patch.pos(); } } else if (E.you.focusW < 0.8 && !(E.carry.watch > 0)) { E.you.focus = null; if ((E.you.focusK ?? 0) < 0.05) E.you.focusW = 0.88; }
 });
 E.on('fling', () => { E.you.focusW = 0.88; });
 // a slower machine gets a slightly softer picture
