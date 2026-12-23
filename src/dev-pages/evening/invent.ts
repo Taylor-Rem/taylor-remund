@@ -108,7 +108,7 @@ export function invent(E) {
   const springAt = () => V(...Object.values(spring.body.translation()));
   const HOME = spring.home.p.clone();
   function* bringBack() { P.clutchTo({ prop: spring, point: P.pos(), name: 'spring' }, 1); yield* go('bed'); P.act = at('Concentrating', { lean: 0.45, paws: [[-0.2, 1.1, 0.9], [0.4, 1.0, 1.0]] }); yield* wait(0.45); M.dropAt(spring, HOME); spring.touched = 0; snd()?.play('spring', 0.4, HOME); yield* wait(0.5, at('Satisfied', {})); }
-  function* reachIt() { for (let n = 0; n < 3; n++) { const p = springAt(); if (p.y > F + 1.6 || p.x < -13) { yield* jet(p.clone().add(V(0.4, 0.1, 0.5)), { quick: true }); } else yield* run(yield* to(E.nav.openAt(p)), n ? 9 : 6.5); if (P.feet.distanceTo(springAt()) < 3.2) break; } yield* turn(springAt(), 0.15); }
+  function* reachIt() { for (let n = 0; n < 3; n++) { const p = springAt(); if (p.y > F + 1.6 || p.x < -13 || P.feet.distanceTo(p) > 17) { yield* jet(p.clone().add(V(0.4, 0.1, 0.5)), { quick: true }); } else yield* run(yield* to(E.nav.openAt(p)), n ? 9 : 6.5); if (P.feet.distanceTo(springAt()) < 3.2) break; } yield* turn(springAt(), 0.15); }
   A.fetch = { *run(m, a) {
     me.fetched++; P.lookAt = springAt(); P.act = at(me.fetched > 1 ? 'Annoyed' : 'Curious', {}); yield* wait(me.fetched > 1 ? 0.8 : 0.5); P.lookAt = null; if (spring.carried) return;
     yield* reachIt(); if (E.carry.holding?.prop === spring) return; P.act = at('Curious', { lean: 0.8, crouch: 0.7, pitch: 0.5, paws: [[-0.3, 0.5, 0.7], [0.3, 0.4, 0.9]] }); yield* wait(0.4);

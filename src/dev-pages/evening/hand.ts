@@ -68,9 +68,11 @@ export function visitor(c, ph, canvas) {
     // in the open he is held up where he can be looked at; over a table, a seat or the floor he goes to it
     const easy = PLACES[me.want].hold ?? 8.6;
     let want = easy, rate = 3.2;
-    if (hit && hit.normal.y > 0.5) { const over = hit.t - 1.9 / Math.max(0.3, -d.y); want = Math.max(4.5, over); rate = 4.2; if (d.y > -0.12) want = Math.min(want, easy + 5); }
+    if (hit && hit.normal.y > 0.5) { const over = hit.t - 1.9 / Math.max(0.3, -d.y); want = Math.max(4.5, over); rate = 4.2; want = Math.min(want, easy + 5.5); }
     else if (hit) want = Math.min(easy, hit.t - 1.4);
     if (hit) want = Math.min(want, hit.t - 1.1);
+    // things worth meeting draw the hand to their own distance: a lamp, the keys, a seat
+    for (const m of me.magnets?.() ?? []) { const s = me.project(m.p), w = me.pxPerUnit(m.p) * m.r; if (s.z < 1 && Math.abs(s.x - me.px[0]) < w && s.y - me.px[1] < w * (m.below ?? 1) && me.px[1] - s.y < w * (m.above ?? 1)) { want = o.distanceTo(m.p) - (m.near ?? 0.1); rate = 6; break; } }
     if (first === undefined) hand.depth += (clamp(want, 4, 40) - hand.depth) * damp(rate, dt);
     const to = A.copy(o).addScaledVector(d, hand.depth);
     // never into the floor

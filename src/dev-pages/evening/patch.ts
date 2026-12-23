@@ -32,7 +32,7 @@ export async function patch(c, ph, props, say) {
   const halo = new T.PointLight(0xffd9a8, 9, 7.5, 1.6); c.scene.add(halo); me0.halo = halo;
 
   const body = ph.body({
-    at: [0, 3, 3], kind: 'kinematic', lin: 0.12, ang: 1.1, group: PATCH, ccd: true, own: { kind: 'patch' },
+    at: [0, 3, 3], kind: 'kinematic', lin: 0.12, ang: 1.7, group: PATCH, ccd: true, own: { kind: 'patch' },
     shapes: [{ cap: [0.19, 0.38], at: [0, -0.1, 0], mass: 1.5, bouncy: 0.32, friction: 0.55, loud: 10 }, { ball: 0.49, at: [0, 0.63, 0.02], mass: 0.55, bouncy: 0.4, friction: 0.5, loud: 10 }],
   });
   const R = ph.R;
@@ -142,16 +142,18 @@ export async function patch(c, ph, props, say) {
       const lv = body.linvel(), an = body.angvel();
       const ax = w.x - t.x, ay = w.y - t.y, az = w.z - t.z;
       const vx = lv.x + an.y * az - an.z * ay, vy = lv.y + an.z * ax - an.x * az, vz = lv.z + an.x * ay - an.y * ax;
-      const hd = me.held.hand, K = 230, D = 21;
-      let fx = (hd.p.x - w.x) * K - (vx - hd.v.x) * D, fy = (hd.p.y - w.y) * K - (vy - hd.v.y) * D + G * 0.92, fz = (hd.p.z - w.z) * K - (vz - hd.v.z) * D;
+      const hd = me.held.hand, K = 230, D = 21, drop = me.held.where === 'tail' ? 1.05 : 0; // (by the tail, the tail is the rope)
+      let fx = (hd.p.x - w.x) * K - (vx - hd.v.x) * D, fy = (hd.p.y - drop - w.y) * K - (vy - hd.v.y) * D + G * 0.92, fz = (hd.p.z - w.z) * K - (vz - hd.v.z) * D;
       const f = Math.hypot(fx, fy, fz), max = me.clutch ? 150 : 420, k = f > max ? max / f : 1;
       body.applyImpulseAtPoint({ x: fx * k * m * h, y: fy * k * m * h, z: fz * k * m * h }, { x: w.x, y: w.y, z: w.z }, true);
-      me.held.stretch = Math.hypot(hd.p.x - w.x, hd.p.y - w.y, hd.p.z - w.z);
+      me.held.stretch = Math.hypot(hd.p.x - w.x, hd.p.y - drop - w.y, hd.p.z - w.z);
       // he turns to see who it is
       const fwd = tmp2.set(0, 0, 1).applyQuaternion(q), yaw = Math.atan2(fwd.x, fwd.z), want = me.held.faceYaw ?? 0, up = tmp.set(0, 1, 0).applyQuaternion(q);
+      // held, he swings; he does not spin: a cat's sense of which way is down
+      { const tailed = me.held.where === 'tail', sg = tailed ? -1 : 1, k = 15 * m * h * 0.5; body.applyTorqueImpulse({ x: (-up.z * sg * k) - an.x * 1.5 * m * h * 0.5, y: 0, z: (up.x * sg * k) - an.z * 1.5 * m * h * 0.5 }, true); if (up.y * sg < -0.55) body.applyTorqueImpulse({ x: 0, y: 0, z: 9 * m * h * 0.5 }, true); }
       if (Math.abs(up.y) > 0.35) body.applyTorqueImpulse({ x: 0, y: (wrap(want - yaw) * 3.2 - an.y * 0.5) * m * h * Math.sign(up.y) * 0.5, z: 0 }, true);
     } else if (me.mode === 'air' && !me.clutch) {
-      if (me.righting) { const up = tmp.set(0, 1, 0).applyQuaternion(q.set(...Object.values(body.rotation()))), an = body.angvel(); body.applyTorqueImpulse({ x: (up.z * 9 - an.x) * m * h * 0.35, y: -an.y * m * h * 0.3, z: (-up.x * 9 - an.z) * m * h * 0.35 }, true); }
+      if (me.righting) { const up = tmp.set(0, 1, 0).applyQuaternion(q.set(...Object.values(body.rotation()))), an = body.angvel(); body.applyTorqueImpulse({ x: (-up.z * 9 - an.x) * m * h * 0.35, y: -an.y * m * h * 0.3, z: (up.x * 9 - an.z) * m * h * 0.35 }, true); }
     }
   };
 
@@ -251,6 +253,7 @@ export async function patch(c, ph, props, say) {
       spring(o, dt, out(...tailRest[i + 1].toArray()), wind.clone().multiplyScalar(0.75));
       tether(o, root, o.len);
       const fl = me.floorY ?? -99; if (o.p.y < fl + 0.13) { o.p.y = fl + 0.13; o.v.y = Math.max(0, o.v.y); o.v.multiplyScalar(0.94); }
+      if (me.held?.where === 'tail') { const k = (i + 1) / 3.6, a = out(...tailRest[0].toArray()); o.p.lerpVectors(a, me.held.hand.p, Math.min(1, k)); if (i === 3) o.p.y += 0.12; o.v.set(0, 0, 0); }
       root = o.p; pts.push(into(o.p));
     });
     p.tailPts = pts;
@@ -263,8 +266,8 @@ export async function patch(c, ph, props, say) {
     if (jet || me.wasJet) { mock.beat = jet && thrust > 0.05 ? 'pilot' : null; mock.kind = jet ? 'flight' : 'work'; mock.age = 0.9; mock.time += dt; dress(); }
     else if (me.wasJet === undefined) { mock.beat = null; mock.kind = 'work'; dress(); }
     me.wasJet = jet;
-    jetLight.intensity += ((jet && thrust > 0.05 ? 60 * thrust : 0) - jetLight.intensity) * damp(12, dt);
-    jetLight.position.copy(p0).add(V(0, -0.7, 0.2));
+    jetLight.intensity += ((jet && thrust > 0.05 ? 17 * thrust : 0) - jetLight.intensity) * damp(12, dt);
+    jetLight.position.copy(p0).add(V(0, -1.5, 0.2));
     // what he carries
     if (me.taken) { const k = me.taken, w = paws[k.paw].p, m = k.prop.mesh; m.position.copy(w).add(tmp.set(0, 0.12, 0.1).applyQuaternion(q)); m.quaternion.copy(q); }
     const eye = view?.eye?.() ?? null; if (eye) { tmp.copy(eye).sub(p0).setLength(2.6); halo.position.copy(p0).add(tmp).add(V(-0.7, 1.5, 0)); if (me.haloAt) halo.position.copy(me.haloAt); }

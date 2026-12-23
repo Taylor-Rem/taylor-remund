@@ -180,7 +180,7 @@ export function mind(E) {
       if (o.shiny === 1 && o.by === 'you' && !o.hoard && o.kind !== 'spring') { P.lookAt = c.cam.position; P.act = at('Suspicious', {}); yield* wait(0.9); yield* keep(o); }
       else { yield* carryHome(o); }
     } },
-    tower: { hidden: true, *run(m) {
+    tower: { hidden: true, once: true, *run(m) {
       const base = V(20.4, F, 12.6), pool = props.list.filter((p) => !p.carried && !p.hoard && p.kind !== 'spring' && ['crate', 'head', 'book', 'stool', 'books', 'cushion', 'mug', 'pickleball', 'boxingGloves'].includes(p.kind) && p.body.translation().x > -13 && p.body.translation().x < 29).sort((a, b) => b.r - a.r).slice(0, 9);
       let y = F; M.tower = [];
       for (const o of pool) { const p = o.body.translation(); yield* go(nav.openAt(V(p.x, p.y, p.z)), { jet: false, speed: 14 }); if (o.carried) continue; take(o); yield* run(yield* to(V(base.x + 1.3, F, base.z + 0.9)), 9); yield* face(base, 0.12); const h = height(o); const k = M.tower.length; drop(o, V(base.x + (k % 2 ? 0.05 : -0.05), y + h / 2 + 0.02, base.z), new T.Quaternion().setFromAxisAngle(V(0, 1, 0), k * 0.5)); y += h + 0.01; M.tower.push(o); snd()?.play('tok', 0.4, base); yield* wait(0.2); }

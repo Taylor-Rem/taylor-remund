@@ -14,7 +14,7 @@ export function carry(E, canvas) {
   for (const [n, [a, b]] of Object.entries(E.solids)) if (LEDGE.test(n)) ledges.push({ name: n, min: V(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z)), max: V(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z)) });
   const find = (from, reach) => {
     let best = null, bd = reach;
-    for (const l of props.lamps) { const t = l.body.translation(), p = V(t.x, t.y + l.r * 0.8, t.z), d = p.distanceTo(from); if (d < bd + 0.5) { bd = Math.min(bd, d); best = { point: p, body: l.body, name: 'lamp', lamp: l }; } }
+    for (const l of props.lamps) { const t = l.body.translation(), mid = V(t.x, t.y, t.z), p = mid.clone().add(from.clone().sub(mid).setLength(l.r * 0.96)), d = p.distanceTo(from); if (d < bd + 0.75) { bd = Math.min(bd, d); best = { point: p, body: l.body, name: 'lamp', lamp: l }; } }
     if (best) return best;
     for (const b of ledges) { const p = V(clamp(from.x, b.min.x, b.max.x), b.max.y, clamp(from.z, b.min.z, b.max.z)), d = p.distanceTo(from); if (d < bd && from.y < b.max.y + 0.9) { bd = d; best = { point: p, name: b.name }; } }
     if (!P.taken && !best) for (const o of props.list) { if (o.r > 0.42 || o.carried || o === me.holding?.prop) continue; const t = o.body.translation(), p = V(t.x, t.y, t.z), d = p.distanceTo(from); if (d < bd * 0.85) { bd = d; best = { point: p, prop: o, name: o.kind }; } }
@@ -22,6 +22,8 @@ export function carry(E, canvas) {
   };
   me.find = find;
 
+  const rest = [['keys', 1.7, 1.6], ['sofa', 1.6, 1.3], ['hearth', 1.4, 1.2], ['bed', 1.8, 1.4], ['pillow', 1.5, 1.3], ['tin', 1.3, 1.5]];
+  you.magnets = () => { if (!me.holding && !me.cling) return []; const out = props.lamps.map((l) => { const t = l.body.translation(); return { p: V(t.x, t.y - 0.6, t.z), r: 2.3, below: 1.3, above: 1 }; }); if (me.holding?.patch || me.cling) for (const [k, r, up] of rest) { const q = E.mind?.places[k]?.at; if (q) out.push({ p: V(q.x, q.y + up, q.z), r, near: 0 }); } return out; };
   // ---- the pointer
   const rect = () => canvas.getBoundingClientRect();
   const move = (e) => { const r = rect(); you.px = [e.clientX - r.left, e.clientY - r.top]; you.ndc.set((you.px[0] / r.width) * 2 - 1, 1 - (you.px[1] / r.height) * 2); };
@@ -78,10 +80,10 @@ export function carry(E, canvas) {
     cursor();
   };
   me.letGo = (boost = 1.12) => {
-    const n = P.clutch ? 1 : boost, sp = P.release(n);
+    const n = P.clutch ? 1 : boost, sp = P.release(n); if (P.clutch) { P.clutch.t = 0.5; P.clutch.hold = 2.6 + Math.random() * 2; you.focusW = 0.5; }
     P.trick = sp > 9 ? (P.flings % 3) : 0; P.righting = sp < 5;
     me.holding = null; me.cling = 0; you.focus = null;
-    if (sp > 7) { const v = P.body.linvel(), p = P.pos(), t = 1.1; const z = zoneOf(V(p.x + v.x * t, p.y + v.y * t - 11 * t * t, p.z + v.z * t)); if (z !== you.want && (z > 0 || p.y + v.y * 0.6 > LOFT)) you.go(z); }
+    if (sp > 7) { const v = P.body.linvel(), p = P.pos(), t = 0.75, cap = (q) => Math.max(-17, Math.min(17, q)); const z = zoneOf(V(p.x + cap(v.x) * t, p.y + v.y * t - 11 * t * t, p.z + cap(v.z) * t)); if (z !== you.want && (z > 0 || p.y + v.y * 0.6 > LOFT)) you.go(z); }
     say(sp > 7 ? 'fling' : 'putdown', { speed: sp });
     if (sp > 7) me.clungLately = false;
     cursor();
@@ -114,9 +116,9 @@ export function carry(E, canvas) {
     if (me.cling) {
       me.cling += dt;
       // a hand that shakes: many turns of direction at speed
-      const v = you.hand.v, turn = me.lastV && v.dot(me.lastV) < 0 && v.length() > 7; me.lastV = (me.lastV ?? V()).copy(v);
+      const v = you.hand.v, turn = me.lastV && v.dot(me.lastV) < 0 && v.length() > 3.5; me.lastV = (me.lastV ?? V()).copy(v);
       me.jolt = Math.max(0, me.jolt - dt * 1.1) + (turn ? 1 : 0);
-      if (me.jolt > 3.2) me.shakeOff(); else if (me.cling > 14) { say('bored'); me.letGo(1); }
+      if (me.jolt > 2.7) me.shakeOff(); else if (me.cling > 14) { say('bored'); me.letGo(1); }
     }
     // ---- his own hands
     if ((P.mode === 'held' || P.mode === 'air') && !P.clutch && P.t > (P.clutchRest ?? 0)) {
@@ -126,7 +128,9 @@ export function carry(E, canvas) {
       if (got && okay) {
         me.tempt += dt * (got.lamp ? 3.2 : got.prop ? 1.3 : 1.7) * (0.6 + P.mood);
         if (me.tempt > 0.42) P.reach = { point: got.point, paw: P.out([0.4, 1.7, 0]).distanceTo(got.point) < P.out([-0.4, 1.7, 0]).distanceTo(got.point) ? 1 : 0 };
-        if (me.tempt > 0.62 && P.reach && P.paws[P.reach.paw].p.distanceTo(got.point) < 0.5) { P.clutchTo(got, P.reach.paw); P.reach = null; me.tempt = -1.2; }
+        // he means it: he throws his weight that way
+        if (P.reach && !got.prop) { const d = got.point.clone().sub(P.pos()).normalize(), m = P.body.mass() * dt * (got.lamp ? 74 : 46); P.body.applyImpulse({ x: d.x * m, y: d.y * m, z: d.z * m }, true); }
+        if (me.tempt > 0.62 && P.reach && P.paws[P.reach.paw].p.distanceTo(got.point) < 0.55) { P.clutchTo(got, P.reach.paw); P.reach = null; me.tempt = -1.2; }
       } else { me.tempt = Math.max(-1, me.tempt - dt); P.reach = null; if (!got) me.near = null; }
     } else P.reach = null;
     if (P.clutch) {
