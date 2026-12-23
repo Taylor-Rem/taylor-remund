@@ -11,13 +11,13 @@ times leads to a machine that is searched for, built, tested and kept, and can b
 whatever he is doing. (5) About 30 frames a second or better on the laptop. (6) A film, a guide and an honest account.
 
 **Scope.** Everything lives in `src/dev-pages/evening/` and `studies/evening/`. The house, sky, things and sound are used
-as they are. Astra's studies are copied into the branch unchanged and imported from (`works`, `rival`, `hold`, `elbow`).
+as they are. The parts of Astra's studies it uses
+are copied into the branch (`works`, `rival`, `hold`, `elbow`, `flyer`); their pages are not, and the originals are untouched.
 One line of `astro.config.ts` lets a worktree keep its caches to itself.
 
 **Shape.** One Rapier world at 120 Hz. Patch is a real body while held or flying and a driven one while he has his feet
 under him; paws, feet and tail are sprung points round it. His life is a set of activities offered by places; each
 remembers where it was when interrupted. Invention is a seeded search over the same code the thrown spring flies by.
 
-**Lifecycle.** `localStorage["evening-1"]`: his inventions (parts, the throws they answer, revision) and what he has
-collected. Written after a revision passes its tests; read once at start; "Forget everything" in the menu clears it.
+**Lifecycle.** `localStorage["evening-1"]`: his inventions (parts, the throws they answer, revision). Written after a revision passes its tests; read once at start; "Start fresh" clears it.
 Bad or old data is dropped whole. No network, no other persistent state.
