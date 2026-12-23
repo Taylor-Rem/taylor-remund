@@ -31,6 +31,7 @@ export function carry(E, canvas) {
   me.pick = (touch) => {
     const k = touch ? 1.35 : 1, moving = P.mode === 'air' ? 1.5 : 1;
     const parts = [['scruff', P.head(), 0.62], ['scruff', P.out([0, 1.35, 0.1]), 0.6], ['scruff', P.out([0, 0.5, 0.1]), 0.5], ['left', P.paws[0].p, 0.24], ['right', P.paws[1].p, 0.24], ['tail', P.tailTips[1].p, 0.34], ['tail', P.tailTips[2].p, 0.36], ['tail', P.tailTips[3].p, 0.34]];
+    { const o = P.taken?.prop; if (o && P.mode === 'self') { const d = near(P.paws[P.taken.paw].p, 0.42 * k); if (d !== false && d < 1) return { prop: o, snatch: true }; } }
     let best = null, bd = 1;
     for (const [w, p, r] of parts) { const d = near(p, r * k * moving); if (d !== false && d < bd) { bd = d; best = { patch: w, d }; } }
     if (best && !(best.patch === 'tail' && bd > 0.9)) return best;
@@ -51,6 +52,7 @@ export function carry(E, canvas) {
     you.down = true; me.downAt = [e.clientX, e.clientY, performance.now()];
     if (me.cling) { me.shakeOff(true); return; }
     if (got?.patch) return me.take(got.patch);
+    if (got?.snatch) { P.drop({ x: 0, y: 0, z: 0 }); E.mind.snatched?.(got.prop); }
     if (got?.prop || got?.lamp) { const o = got.prop ?? got.lamp, t = o.body.translation(); you.reachTo(0, c.cam.position.distanceTo(V(t.x, t.y, t.z))); me.holding = got; o.body.wakeUp(); if (got.prop) { got.prop.touched = E.time; got.prop.by = 'you'; } say('hold', got); cursor(); return; }
     if (got?.part) { const pr = E.invent.steal(got.part), t = pr.body.translation(); you.reachTo(0, c.cam.position.distanceTo(V(t.x, t.y, t.z))); me.holding = { prop: pr }; cursor(); return; }
     if (got?.hot) { got.hot.press(); return; }
@@ -88,6 +90,7 @@ export function carry(E, canvas) {
     if (sp > 7) me.clungLately = false;
     cursor();
   };
+  me.lose = () => { me.holding = null; you.down = false; cursor(); }; // (he has taken it back)
   me.shakeOff = (tap) => { say('shaken'); me.cling = 0; me.letGo(tap ? 1 : 1.2); };
   canvas.addEventListener('pointerdown', down);
   canvas.addEventListener('pointermove', (e) => { move(e); if (me.strum) { const r = new T.Raycaster(); r.setFromCamera(you.ndc, c.cam); const o = r.ray.origin, d = r.ray.direction, h = ph.cast([o.x, o.y, o.z], [d.x, d.y, d.z], 60); if (h?.own?.perch === 'keys') { const n = E.mind.noteAt(h.point.z); if (n !== me.playing) { me.playing = n; E.sound.piano(n, 0.42, h.point); say('youplay', n); } } } if (looking) { you.turn.x = clamp(looking.tx + (e.clientX - looking.x) * 0.0022, -0.75, 0.75); you.turn.y = clamp(looking.ty + (e.clientY - looking.y) * 0.0018, -0.3, 0.32); } });
@@ -109,6 +112,8 @@ export function carry(E, canvas) {
       b.applyImpulse({ x: ((h.p.x - t.x) * K - (v.x - h.v.x) * D) * m * dt, y: ((h.p.y - t.y) * K - (v.y - h.v.y) * D + 23 * 0.95) * m * dt, z: ((h.p.z - t.z) * K - (v.z - h.v.z) * D) * m * dt }, true);
       const a = b.angvel(); b.setAngvel({ x: a.x * 0.94, y: a.y * 0.94, z: a.z * 0.94 }, true);
     }
+    // wedged somewhere he cannot come out of: he slips out of the hand, with a pop
+    if (P.held && !P.clutch) { me.wedge = P.held.stretch > 2.5 ? (me.wedge ?? 0) + dt : 0; if (me.wedge > 0.5) { me.wedge = 0; E.sound.play('pop', 1, P.pos()); say('slipped'); P.body.setLinvel({ x: 0, y: 5, z: 3 }, true); me.letGo(1); } }
     if (P.held) {
       const w = P.pos(); P.held.faceYaw = Math.atan2(c.cam.position.x - w.x, c.cam.position.z - w.z);
       P.lookAt = you.speed > 9 ? null : c.cam.position; you.focus = null;
@@ -152,7 +157,7 @@ export function carry(E, canvas) {
       // the picture follows a throw
       const s = you.project(p); if (P.launched > 6 && (s.x < 0 || s.x > canvas.clientWidth || s.y < -60 || s.y > canvas.clientHeight + 30)) { me.lost = (me.lost ?? 0) + dt; if (me.lost > 0.12) { you.go(zoneOf(p)); me.lost = 0; } } else me.lost = 0;
     }
-    if ((P.mode === 'air' && P.launched > 6 && P.air > 0.05) || (P.mode === 'down' && P.launched > 6)) { you.focus = P.pos(); me.watch = 1.4; } else if (me.watch > 0) { me.watch -= dt; you.focus = P.mode === 'held' ? null : P.pos(); if (me.watch <= 0) { you.focus = null; const z = zoneOf(P.pos()); if (P.mode === 'self' && z !== you.want && !you.travelling()) you.go(z); } }
+    if ((P.mode === 'air' && P.launched > 6 && P.air > 0.05) || (P.mode === 'down' && P.launched > 6)) { you.focus = P.pos(); me.watch = 1.4; } else if (me.watch > 0) { if (E.mind?.cur?.name !== 'recover' && !P.rise) me.watch -= dt; you.focus = P.mode === 'held' ? null : P.pos(); if (me.watch <= 0) { you.focus = null; const z = zoneOf(P.pos()); if (P.mode === 'self' && z !== you.want && !you.travelling()) you.go(z); } }
     if (P.mode === 'down' && !E.mind) { if (P.age > 0.9) { const p = P.pos(); P.stand(V(p.x, ph.ground(p.x, p.y + 0.3, p.z), p.z), P.held?.faceYaw ?? 0); } }
   };
   const PLACES_OK = (n) => n >= 0 && n < 4;

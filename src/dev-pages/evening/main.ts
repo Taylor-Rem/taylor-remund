@@ -84,7 +84,7 @@ E.splat = (o) => {
   E.extra.push(job); };
 
 // ---- the little there is on the glass: where to sit, the sound, the telephone
-ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">${PLACES.map((p) => `<button data-p="${p.id}">${p.id === 'loft' ? 'Loft' : p.id === 'bench' ? 'Bench' : p.id === 'hall' ? 'Hall' : 'Fire'}</button>`).join('')}</nav><div id="more"><button id="snd" aria-pressed="false">Sound off</button><button id="wipe" title="Clears what he has built and learnt">Start fresh</button></div><div id="door"><h1>An evening<br>at the cabin</h1><button id="in">Come in</button><button id="hush">Come in quietly</button></div>`);
+ui.insertAdjacentHTML('beforeend', `<nav id="places" aria-label="Where to sit">${PLACES.map((p) => `<button data-p="${p.id}">${p.id === 'loft' ? 'Loft' : p.id === 'bench' ? 'Bench' : p.id === 'hall' ? 'Hall' : 'Fire'}</button>`).join('')}</nav><div id="more"><button id="snd" aria-pressed="false">Sound off</button><button id="wipe" title="Clears what he has built and learnt">Start fresh</button></div><div id="door"><h1>An evening<br>at the cabin</h1><p>Patch lives here. You can pick him up.</p><button id="in">Come in</button><button id="hush">Come in quietly</button></div>`);
 const $ = (s) => ui.querySelector(s), seats = [...ui.querySelectorAll('#places button')];
 seats.forEach((b, i) => { b.onclick = () => { E.you.go(i); canvas.focus?.(); }; });
 $('#snd').onclick = () => { const on = E.sound.toggle(); $('#snd').textContent = on ? 'Sound on' : 'Sound off'; $('#snd').setAttribute('aria-pressed', on); };
@@ -96,6 +96,7 @@ addEventListener('keydown', (e) => { if (e.target.closest?.('input')) return; if
 let shownAt = -1;
 E.extra.push((dt) => {
   if (E.you.want !== shownAt) { shownAt = E.you.want; seats.forEach((b, i) => b.setAttribute('aria-pressed', i === shownAt)); }
+  { const z = E.zone(E.patch.pos()); if (z !== E.hereAt) { E.hereAt = z; seats.forEach((b, i) => { b.classList.toggle('here', i === z); b.title = i === z ? 'Patch is here' : ''; }); } }
   E.you.wide = E.invent.parts.length > 0;
   // while he is working something out, the eye keeps him company
   const n = E.mind.cur?.name; if (n === 'coffee' && E.patch.jet && E.zone(E.patch.feet) === E.you.want && !E.carry.holding) { E.you.focusW = 0.22; E.you.focus = E.phone.stage ?? E.patch.pos(); } else if ((n === 'invent' || n === 'fetch') && E.you.want !== 3 && E.you.want !== 0 && !E.carry.holding && !(E.carry.watch > 0)) { const z = E.zone(E.patch.feet); if (z === E.you.want || z === 1 || z === 2) { E.you.focusW = 0.6; E.you.focus = E.patch.pos(); } } else if (E.you.focusW < 0.8 && !(E.carry.watch > 0)) { E.you.focus = null; if ((E.you.focusK ?? 0) < 0.05) E.you.focusW = 0.88; }

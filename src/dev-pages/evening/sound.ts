@@ -20,7 +20,7 @@ export function sound(E) {
   me.start = () => { if (!A) me.graph(new AudioContext()); A.resume(); on = true; world.setOn(true); };
   me.toggle = () => { if (!on) me.start(); else { on = false; world.setOn(false); A?.suspend(); } return on; };
   /** Where a sound is: left or right in the picture, near or far, and dull when it is in another room. */
-  const where = (p) => { if (!p) return { g: 1, pan: 0, dull: 20000 }; const cam = E.c.cam.position, d = cam.distanceTo(p), s = E.you.project(p), far = E.zone(p) !== E.you.want; return { g: (far ? 0.42 : 1) * Math.min(1, 9 / Math.max(7, d)), pan: Math.max(-0.8, Math.min(0.8, s.z < 1 ? (s.x / innerWidth) * 1.6 - 0.8 : 0)), dull: far ? 900 : 16000 }; };
+  const where = (p) => { if (p?.dull) return p; if (!p) return { g: 1, pan: 0, dull: 20000 }; const cam = E.c.cam.position, d = cam.distanceTo(p), s = E.you.project(p), far = E.zone(p) !== E.you.want; return { g: (far ? 0.42 : 1) * Math.min(1, 9 / Math.max(7, d)), pan: Math.max(-0.8, Math.min(0.8, s.z < 1 ? (s.x / innerWidth) * 1.6 - 0.8 : 0)), dull: far ? 900 : 16000 }; };
   const chan = (p, wet = 0.5) => { const w = where(p), g = A.createGain(), pn = A.createStereoPanner(), f = A.createBiquadFilter(); g.gain.value = w.g; pn.pan.value = w.pan; f.type = 'lowpass'; f.frequency.value = w.dull; g.connect(f).connect(pn).connect(out); const s = A.createGain(); s.gain.value = wet; pn.connect(s).connect(verb); return g; };
   const tone = (c, t, f0, f1, d, v, type = 'sine') => { const o = A.createOscillator(), g = A.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0002, t + d); o.connect(g).connect(c); o.start(t); o.stop(t + d + 0.02); return o; };
   const hiss = (c, t, f, q, d, v, type = 'bandpass', at = 0.002) => { const s = A.createBufferSource(), b = A.createBiquadFilter(), g = A.createGain(); s.buffer = noise; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(0.0002, t + d); s.connect(b).connect(g).connect(c); s.start(t, Math.random()); s.stop(t + d + 0.02); };
@@ -65,6 +65,13 @@ export function sound(E) {
   me.note = (n, d, p, when) => { if (me.record) me.record.push({ t: E.time + (when ?? 0), n, d, p: p ? where(p) : null }); };
   me.play = (n, v = 1, p = null, when = 0) => { me.note(n, { v }, p, when); if (!me.ready() || v < 0.02) return; S[n]?.(chan(p), A.currentTime + 0.002 + when, Math.min(1.4, v)); };
   me.speak = (n, v = 1, p = null) => { if (E.time - (me.said ?? -9) < 0.22) return; me.said = E.time; me.note('voice:' + n, { v }, p, 0); if (!me.ready()) return; voice(chan(p, 0.35), A.currentTime + 0.002, N[n]?.() ?? N.huh(), v); };
+  /** The film's sound: the notes of a stretch of time played again, by the same instruments, into a buffer. */
+  me.render = async (notes, jets, secs) => {
+    const keep = [A, out, noise, verb, jet, on], ctx = new OfflineAudioContext(2, Math.ceil(48000 * secs), 48000); me.offline = true; on = true; me.graph(ctx);
+    for (const n of notes) { if (n.n === 'piano') me.piano(n.d.m, n.d.v, n.p, n.t); else if (n.n.startsWith('voice:')) voice(chan(n.p, 0.35), n.t + 0.002, N[n.n.slice(6)]?.() ?? N.huh(), n.d.v); else me.play(n.n, n.d.v, n.p, n.t); }
+    for (const j of jets) { jet.g.gain.setTargetAtTime(j.g, j.t, 0.06); jet.f.frequency.setTargetAtTime(j.f, j.t, 0.06); jet.p.pan.setTargetAtTime(j.pan, j.t, 0.05); }
+    const b = await ctx.startRendering(); me.offline = false; [A, out, noise, verb, jet, on] = keep; return b; };
+  me.jetNow = () => { const P = E.patch, th = P.jet ? P.thrust : 0, w = where(P.pos()); return { g: th * 0.3 * w.g, f: (210 + P.vel.length() * 32) * (w.dull < 1000 ? 0.6 : 1), pan: w.pan }; };
   me.update = (dt, sky) => {
     if (!on) return; const c = E.c.cam; world.update(dt, sky, c.position.toArray(), E.c.facing.toArray());
     const P = E.patch, th = P.jet ? P.thrust : 0, w = where(P.pos()); jet.g.gain.setTargetAtTime(th * 0.3 * w.g, A.currentTime, 0.06); jet.f.frequency.setTargetAtTime((210 + P.vel.length() * 32) * (w.dull < 1000 ? 0.6 : 1), A.currentTime, 0.06); jet.p.pan.setTargetAtTime(w.pan, A.currentTime, 0.05);

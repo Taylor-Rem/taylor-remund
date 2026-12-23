@@ -57,7 +57,7 @@ export async function patch(c, ph, props, say) {
   const feet = [tip(V(-0.27, 0.12, 0), V(-0.28, 0.9, 0), 0.92), tip(V(0.27, 0.12, 0), V(0.28, 0.9, 0), 0.92)];
   const TAIL = [V(0, 1.05, -0.15), V(-0.3, 1.0, -0.66), V(-0.85, 0.62, -0.98), V(-1.3, 0.5, -0.75), V(-1.55, 0.72, -0.4)];
   const tail = TAIL.slice(1).map((r, i) => tip(r, null, [0.56, 0.68, 0.52, 0.45][i], 1));
-  me.paws = paws; me.tailTips = tail; me.footTips = feet;
+  me.into = into; me.paws = paws; me.tailTips = tail; me.footTips = feet;
   const spring = (o, dt, target, wind) => {
     if (!o.set) { o.p.copy(target); o.set = true; }
     const n = 3, h = dt / n;
@@ -253,7 +253,7 @@ export async function patch(c, ph, props, say) {
       spring(o, dt, out(...tailRest[i + 1].toArray()), wind.clone().multiplyScalar(0.75));
       tether(o, root, o.len);
       const fl = me.floorY ?? -99; if (o.p.y < fl + 0.13) { o.p.y = fl + 0.13; o.v.y = Math.max(0, o.v.y); o.v.multiplyScalar(0.94); }
-      if (me.held?.where === 'tail') { const k = (i + 1) / 3.6, a = out(...tailRest[0].toArray()); o.p.lerpVectors(a, me.held.hand.p, Math.min(1, k)); if (i === 3) o.p.y += 0.12; o.v.set(0, 0, 0); }
+      if (me.held?.where === 'tail') { const k = (i + 1) / 3.6, a = out(...tailRest[0].toArray()), end = me.held.hand.p.clone().sub(a); if (end.length() > 1.75) end.setLength(1.75); o.p.copy(a).addScaledVector(end, Math.min(1, k)); /* (a tail is only so long) */ if (i === 3) o.p.y += 0.12; o.v.set(0, 0, 0); }
       root = o.p; pts.push(into(o.p));
     });
     p.tailPts = pts;
@@ -270,7 +270,7 @@ export async function patch(c, ph, props, say) {
     jetLight.position.copy(p0).add(V(0, -1.5, 0.2));
     // what he carries
     if (me.taken) { const k = me.taken, w = paws[k.paw].p, m = k.prop.mesh; m.position.copy(w).add(tmp.set(0, 0.12, 0.1).applyQuaternion(q)); m.quaternion.copy(q); }
-    const eye = view?.eye?.() ?? null; if (eye) { tmp.copy(eye).sub(p0).setLength(2.6); halo.position.copy(p0).add(tmp).add(V(-0.7, 1.5, 0)); if (me.haloAt) halo.position.copy(me.haloAt); }
+    const eye = view?.eye?.() ?? null; if (eye) { tmp.copy(eye).sub(p0).setLength(2.6); halo.position.copy(p0).add(tmp).add(V(-0.7, 1.5, 0)); halo.intensity = 9 + clamp((eye.distanceTo(p0) - 14) * 1.7, 0, 26); halo.distance = 7.5 + clamp((eye.distanceTo(p0) - 14) * 0.3, 0, 4); if (me.haloAt) halo.position.copy(me.haloAt); }
     // the soft shadow under him
     const gy = ph.ground(p0.x, p0.y - 0.1, p0.z, STATIC); me.floorY = gy;
     const hg = Math.max(0, p0.y - CY * S - gy), kk = 1.75 * (1 + hg * 0.12);

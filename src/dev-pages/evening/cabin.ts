@@ -34,6 +34,9 @@ export async function cabin(canvas, { low = false, reduced = false, hour = 17.75
   scene.add(wallObj);
   // (a dark backing: the planks have gaps, and the snow is bright)
   { const back = new T.Mesh(new T.BoxGeometry(27, 14, 0.1), new T.MeshBasicMaterial({ color: 0x0b1614 })); back.position.set(0, 2.2, -5.62); scene.add(back); const hole = [[-4.3, 27 - 8.6 + 0.0]]; back.geometry.dispose(); const g = new T.Shape(); g.moveTo(-13.4, -4); g.lineTo(13.4, -4); g.lineTo(13.4, 10); g.lineTo(-13.4, 10); g.lineTo(-13.4, -4); const w = new T.Path(); w.moveTo(5.5, 1.9); w.lineTo(8.5, 1.9); w.lineTo(8.5, 4.75); w.lineTo(5.5, 4.75); w.lineTo(5.5, 1.9); g.holes.push(w); back.geometry = new T.ShapeGeometry(g); back.material.side = T.DoubleSide; back.position.set(0, 0, -5.42); }
+  // (and under every floor, and a little way out past the walls: the snow shone up between the boards)
+  for (const [r, y] of [[HALL, F], [BAY, FB]]) { const u = new T.Mesh(new T.BoxGeometry(r.x1 - r.x0 + 2.2, 0.1, r.z1 - r.z0 + 2.2), new T.MeshBasicMaterial({ color: 0x120b07 })); u.position.set((r.x0 + r.x1) / 2, y - 0.75, (r.z0 + r.z1) / 2); scene.add(u); }
+  for (const [x, z, w, d] of [[HALL.x0 - 0.7, (HALL.z0 + HALL.z1) / 2, 0.1, HALL.z1 - HALL.z0 + 2], [(HALL.x0 + HALL.x1) / 2, HALL.z0 - 0.7, HALL.x1 - HALL.x0 + 2, 0.1], [(HALL.x0 + HALL.x1) / 2, HALL.z1 + 0.7, HALL.x1 - HALL.x0 + 2, 0.1]]) { const u = new T.Mesh(new T.BoxGeometry(w, 1.5, d), new T.MeshBasicMaterial({ color: 0x120b07 })); u.position.set(x, F - 0.05, z); scene.add(u); }
   { const g = new T.Mesh(new T.BoxGeometry(8, 1.4, 0.1), new T.MeshBasicMaterial({ color: 0x120b07 })); g.position.set(33.6, FB + 0.2, ROCK_Z - 0.35); scene.add(g); }
   try { const w = realize(win.build(), base, { castShadow: false }); w.position.set(7, 2, -5); scene.add(w); } catch (e) { console.warn('window', e); }
   const outside = createOutside({ renderer: stage.renderer, panes: house.panes, eye: house.eye, reducedMotion: reduced });

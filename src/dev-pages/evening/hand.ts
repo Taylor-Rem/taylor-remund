@@ -7,7 +7,7 @@ const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), clamp = (x, a, b) => 
 const sm = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (6 * x - 15) + 10); };
 /** Where one can sit in the cabin, in order along the way through it. `v`: whose lamps light it. */
 export const PLACES = [
-  { id: 'loft', pos: [-14.4, 15.7, 27.4], to: [-24.6, 13.3, 32.4], fov: 52, v: 'vibe', phone: { pos: [-9.6, 16.8, 29], fov: 70 } },
+  { id: 'loft', pos: [-14.4, 15.7, 27.4], to: [-24.6, 13.3, 32.4], fov: 52, v: 'vibe', phone: { pos: [-13.9, 16.4, 28.4], fov: 80 } },
   { id: 'bench', pos: [0.5, 2.5, 13.6], to: [0.3, -0.95, -1], fov: 44, v: 'room', phone: { pos: [0.4, 2.2, 18.5], fov: 62 } },
   { id: 'hall', pos: [14.6, 4.9, 28.4], to: [14.9, -2.0, 6], fov: 46, v: 'room', phone: { fov: 70 } },
   { id: 'fire', pos: [37.7, -1.2, 25.9], to: [41.2, -3.3, 12], fov: 48, v: 'relax', phone: { pos: [38.6, -1.2, 27.5], fov: 64 } },
@@ -22,7 +22,7 @@ export function visitor(c, ph, canvas) {
   me.eye = () => cam.position;
   const place = (i) => { const a = PLACES[i], tall = innerWidth < innerHeight * 0.9, o = tall ? { ...a, ...a.phone } : a; return o; };
   const A = V(), B = V(), C = V(), D = V(), dir = V(), ray = new T.Raycaster();
-  me.go = (i) => { i = typeof i === 'string' ? PLACES.findIndex((p) => p.id === i) : i; if (i < 0 || i === me.want) return; me.from = me.u; me.want = i; me.trip = 0; me.len = 0.7 + Math.abs(me.from - i) * 0.5; me.turn.x = me.turn.y = 0; };
+  me.go = (i) => { i = typeof i === 'string' ? PLACES.findIndex((p) => p.id === i) : i; if (!PLACES[i] || i === me.want) return; me.from = me.u; me.want = i; me.trip = 0; me.len = 0.7 + Math.abs(me.from - i) * 0.5; me.turn.x = me.turn.y = 0; };
   me.at = () => PLACES[me.want].id;
   me.travelling = () => me.trip < 1;
   rig.update = (dt) => {
@@ -40,6 +40,8 @@ export function visitor(c, ph, canvas) {
     me.focusK = clamp((me.focusK ?? 0) + (me.focus ? dt * 3.2 : -dt * 0.7), 0, 1);
     if (me.focus) (me.focusAt ??= V()).lerp(me.focus, me.focusK < 0.05 ? 1 : damp(11, dt));
     if (me.focusK > 0 && me.focusAt) { const far = D.copy(me.focusAt).sub(A).length(); C.lerp(me.focusAt, (me.focusW ?? 0.88) * sm(me.focusK)); if (far < 5) A.addScaledVector(D.normalize(), -(5 - far) * me.focusK); }
+    // a long throw ends far away: one leans in to see how he took it
+    { const far = me.focus && (me.focusW ?? 0.88) > 0.8 ? D.copy(me.focus).sub(A).length() : 0; me.near = (me.near ?? 1) + ((far > 15 ? Math.max(0.56, 15 / far) : 1) - (me.near ?? 1)) * damp(far > 15 ? 2.2 : 1.6, dt); fov *= me.near; }
     me.zoom += (me.zoomTo - me.zoom) * damp(5, dt);
     dir.copy(C).sub(A); const dist = dir.length(); dir.normalize();
     me.lean.x += ((me.down ? 0 : me.ndc.x) - me.lean.x) * damp(3, dt); me.lean.y += ((me.down ? 0 : me.ndc.y) - me.lean.y) * damp(3, dt);

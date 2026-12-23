@@ -16,7 +16,7 @@ export function mind(E) {
   const { patch: P, props, ph, you, say, c } = E, snd = () => E.sound;
   const nav = navigation(ph);
   E.nav = nav;
-  const MARK = [V(-18.2, LOFT, 30.2), V(1.6, F, 5.2), V(18.8, F, 15.4), V(39.7, FB, 16.6)];
+  const MARK = [V(-21.1, LOFT, 30.8), V(1.3, F, 3.5), V(18.8, F, 15.4), V(39.7, FB, 16.6)];
   const M = { mark: MARK, cur: null, on: 'bed', queue: [], left: null, t: 0, calm: 0, needs: { work: 0.75, warm: 0.25, tired: 0.12, music: 0.3, snow: 0.25, company: 0.15, hoard: 0.1 }, mem: { work: { stage: 0, t: 0, times: 0 }, piano: { i: 0, owed: false }, hoard: [], naps: 0, blanket: false, towers: 0 }, did: [], log: [] };
   E.mind = M; M.nav = nav;
 
@@ -208,15 +208,28 @@ export function mind(E) {
   M.seen = seen;
   const choose = () => {
     if (M.queue.length) { const [n, a] = M.queue.shift(); return start(n, a); }
+    if (P.taken) return start('putback');
     if (M.left && E.time - M.left.at < 90 && Math.random() < 0.82) { const l = M.left; M.left = null; return start(l.name, l.args); }
     M.left = null;
     const mess = props.list.filter((o) => o.touched && !o.carried && !o.hoard && o.kind !== 'spring' && (o.seen ?? 0) < o.touched && o.body.isSleeping() && o.home.p.distanceTo(o.body.translation()) > 1.3 && nav.floorOf(V(...Object.values(o.body.translation()))) === nav.floorOf(P.feet));
     if (mess.length && Math.random() < 0.55) { const o = mess.sort((a, b) => P.feet.distanceTo(a.body.translation()) - P.feet.distanceTo(b.body.translation()))[0]; return start('look', { prop: o }); }
     if (!seen(P.feet) && you.want !== 2 && E.time > 70 && E.time - (M.towerAt ?? -200) > 200 && Math.random() < 0.4) { M.towerAt = E.time; return start('tower'); }
-    const last = M.did.slice(-2), w = Object.entries(A).filter(([n, a]) => a.need && !last.includes(n)).map(([n, a]) => [n, (M.needs[a.need] + 0.08) ** 1.6 * (a.need === 'company' ? (you.want === 3 ? 2.2 : 0.1) : 1) * rnd(0.6, 1.4)]).sort((a, b) => b[1] - a[1]);
+    const last = M.did.slice(-2), w = Object.entries(A).filter(([n, a]) => a.need && !last.includes(n)).map(([n, a]) => [n, (M.needs[a.need] + 0.08) ** 1.6 * (a.need === 'company' ? (you.want === 3 ? 2.2 : 0.1) : 1) * (({ work: 1, rummage: 1, fire: 3, snow: 3, nap: 3, beside: 3, piano: 0 })[n] === you.want ? 1.5 + Math.min(1.8, (M.unseen ?? 0) / 25) : 1) * rnd(0.6, 1.4)]).sort((a, b) => b[1] - a[1]);
     start(w[0][0]);
   };
   M.choose = choose;
+  // something of his is in your hand, and he can see it: he wants it back, and says so with his whole body
+  A.mine = { once: true, *run(m, { prop: o }) {
+    const got = () => E.carry.holding?.prop === o, where = () => V(...Object.values(o.body.translation())); let t = 0; snd()?.speak('oh', 0.9, P.feet); P.act = at('Panic', { paws: [[-0.9, 1.6, 0.4], [0.9, 1.6, 0.4]] }); yield* down();
+    while (got() && t < 11) { const p = where(); P.lookAt = p; const under = nav.openAt(p), d = Math.hypot(under.x - P.feet.x, under.z - P.feet.z); if (p.distanceTo(P.feet) > 13 || nav.floorOf(under) !== nav.floorOf(P.feet)) break;
+      if (d > 0.6) { const s = Math.min(d - 0.4, 0.034 * 7); P.yaw += wrap(Math.atan2(p.x - P.feet.x, p.z - P.feet.z) - P.yaw) * 0.25; const to = V(P.feet.x + ((under.x - P.feet.x) / d) * s, P.feet.y, P.feet.z + ((under.z - P.feet.z) / d) * s); to.y = ph.ground(to.x, to.y + 1.1, to.z); if (Math.abs(to.y - P.feet.y) < 0.6) P.feet.copy(to); P.step += 0.05; }
+      const l = P.into(p); P.act = () => ({ face: t % 3 < 2 ? 'Annoyed' : 'Concentrating', pose: { lean: -0.05, paws: [[clamp(l.x - 0.42, -1.1, 0.5), 2.75, clamp(l.z, 0.05, 0.5)], [clamp(l.x + 0.42, -0.5, 1.1), 2.85, clamp(l.z, 0.05, 0.5)]] } }); P.hopY = Math.max(0, Math.sin(t * 6.5)) * 0.85; if (P.hopY < 0.02 && Math.random() < 0.06) snd()?.speak('hup', 0.6, P.feet);
+      if (t > 0.9 && Math.min(P.paws[0].p.distanceTo(p), P.paws[1].p.distanceTo(p)) < 0.95) { E.carry.lose(); P.hopY = 0; take(o); say('tookback', o); snd()?.speak('proud', 1, P.feet); P.lookAt = c.cam.position; P.act = at('Satisfied', { paws: [[-0.4, 1.0, 0.5], [0.4, 1.7, 0.7]] }); yield* wait(1.4); return M.start('putback'); }
+      t += yield; }
+    P.hopY = 0; P.lookAt = where(); yield* wait(0.4, at('Annoyed', {}));
+  }, leave() { P.hopY = 0; } };
+  A.putback = { once: true, *run() { const o = P.taken?.prop; if (!o) return; if (o.kind === 'spring') { yield* go('bed'); P.act = at('Concentrating', { lean: 0.45, paws: [[-0.2, 1.1, 0.9], [0.4, 1.0, 1.0]] }); yield* wait(0.45); drop(o, o.home.p.clone()); o.touched = 0; snd()?.play('spring', 0.4, o.home.p); yield* wait(0.5, at('Satisfied', {})); } else if (o.shiny === 1) yield* keep(o); else yield* carryHome(o); } };
+  M.snatched = (o) => { if (P.mode !== 'self') return; stop('snatched'); M.left = null; M.pend = o; };
 
   // ---- after a fall
   A.recover = { *run(m, a) {
@@ -228,7 +241,8 @@ export function mind(E) {
     P.lookAt = null;
     const now = nav.floorOf(p), near = props.list.filter((o) => o.touched && E.time - o.touched < 6 && !o.carried && o.kind !== 'spring' && P.feet.distanceTo(o.body.translation()) < 5);
     if (!M.queue.length && P.flings - (M.flingsPaid ?? 0) >= 5 && you.want !== 0 && zoneOf(P.feet) === you.want) return start('revenge');
-    if (!M.queue.length) { if (P.flings >= 2 && fun > 0.45 && Math.random() < 0.34 + 0.25 * fun && you.want !== 0) { return start('again'); } if (near.length && Math.random() < 0.4) return start('look', { prop: near[0] }); if (M.left && now.id === 'bay' && Math.random() < 0.45) { M.left = null; return start(pick(['fire', 'beside', 'snow'])); } }
+    if (!M.queue.length && sp < 6 && you.want === 3 && now.id === 'bay' && Math.random() < 0.85) return start(pick(['beside', 'fire', 'beside'])); // set down softly by the fire, he stays
+    if (!M.queue.length) { if (P.taken) return start('putback'); if (P.flings >= 2 && fun > 0.45 && Math.random() < 0.34 + 0.25 * fun && you.want !== 0) { return start('again'); } if (near.length && Math.random() < 0.4) return start('look', { prop: near[0] }); if (M.left && now.id === 'bay' && Math.random() < 0.45) { M.left = null; return start(pick(['fire', 'beside', 'snow'])); } }
   } };
 
   // ---- each frame
@@ -249,6 +263,8 @@ export function mind(E) {
       if (P.mode === 'down') { landT += dt; P.landFace = (M.fell?.speed ?? 0) > 12 ? (landT < 0.5 ? 'Confused' : 'Almost laughing') : 'Confused'; if (landT > ((M.fell?.speed ?? 0) > 9 ? 0.95 : 0.3)) { const p = P.pos(); const g = ph.ground(p.x, p.y + 0.4, p.z); P.stand(V(p.x, g, p.z), eyeYaw(), 0.5); M.on = null; start('recover', { speed: M.fell?.speed }); } }
       return;
     }
+    M.unseen = seen(P.feet) ? 0 : (M.unseen ?? 0) + dt;
+    { const h = E.carry.holding?.prop; if (M.pend) { const o = M.pend; M.pend = null; if (h === o) start('mine', { prop: o }); } else if (h?.kind === 'spring' && !['mine', 'coffee', 'call'].includes(M.cur?.name) && !M.asleep && seen(P.feet) && P.feet.distanceTo(h.body.translation()) < 6.5) { M.want = (M.want ?? 0) + dt; if (M.want > 0.9) { M.want = 0; stop('mine'); start('mine', { prop: h }); } } else M.want = 0; }
     // found out: in the middle of something he does only when nobody is looking
     if (M.cur?.a.hidden && seen(P.feet)) { stop('seen'); M.left = null; start('caught'); }
     if (M.cur) { const r = M.cur.gen.next(dt); if (r.done && M.cur?.gen && r.value === undefined && !M.switching) { if (M.cur) { const k = M.cur; if (k.gen.next(0).done) M.cur = null; } } }

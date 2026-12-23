@@ -54,7 +54,7 @@ export function phone(E, ui) {
     if (is(/come (here|over|sit|down|up)|join me|sit with|keep me company|over here|get over/)) return { do: 'come' }; if (is(/play|piano|music|song|tune/)) return { do: 'go', act: 'piano', say: line('play') };
     if (is(/sleep|nap|bed|rest\b/) && !is(/good ?night/)) return { do: 'go', act: 'nap', say: line('sleep') }; if (is(/work|bench|build|make something/)) return { do: 'go', act: 'work', say: line('dowork') }; if (is(/warm|fire(side|place)?\b/)) return { do: 'go', act: 'fire', say: 'Now you are talking.' }; if (is(/clean|tidy|pick (it|that|this) up|mess/)) return { do: 'tidy' };
     if (is(/spring/)) return is(/have it|took|got it|it'?s (here|by|in|on)/) ? { say: line('spring_yes') } : { say: 'My spring. Copper. About so long. Leave it be.' }; if (is(/stop|quit|enough|drop it/)) return { do: 'go', act: 'think', say: line('stop') }; if (is(/throw|toss|fling/)) return { say: line('throw') };
-    for (const [k, r] of [['sorry', /sorry|apolog/], ['thanks', /thank|cheers|ta\b/], ['love', /love|adore|cute|adorable|best raccoon/], ['night', /good ?night|night night|bed ?time/], ['lonely', /lonely|happy\?|miss me/], ['joke', /joke|funny/], ['who', /who (are|r) (you|u)|your name/], ['noise', /noise|what was that|hear that/], ['snowq', /snow|weather|cold out/], ['bird', /bird|wren/], ['good', /good (boy|job|work)|well done|nice|great|amazing|brilliant/], ['bad', /bad|stupid|useless|rude|idiot|dumb/], ['hello', /^(hi|hey|hello|yo|evening|patch)\b/]]) if (is(r)) return { say: line(k) };
+    for (const [k, r] of [['made', /who.{0,12}(made|built|build|designed|drew|created)|made (you|this)/], ['hurt', /hurt|are you ok|you ok|all right\?|alright/], ['sorry', /sorry|apolog/], ['thanks', /thank|cheers|ta\b/], ['love', /love|adore|cute|adorable|best raccoon/], ['night', /good ?night|night night|bed ?time/], ['lonely', /lonely|happy\?|miss me/], ['joke', /joke|funny/], ['who', /who (are|r) (you|u)|your name/], ['noise', /noise|what was that|hear that/], ['snowq', /snow|weather|cold out/], ['bird', /bird|wren/], ['good', /good (boy|job|work)|well done|nice|great|amazing|brilliant/], ['bad', /bad|stupid|useless|rude|idiot|dumb/], ['hello', /^(hi|hey|hello|yo|evening|patch)\b/]]) if (is(r)) return { say: line(k) };
     return { say: line('lost') }; };
   me.read = read;
 
@@ -65,10 +65,11 @@ export function phone(E, ui) {
     me.queue = { r, st, text, t: 0 };
     if (st === 'held') { P.lookAt = c.cam.position; snd().play('ring', 0.5, P.pos()); setTimeout(() => { his(line('held')); if (r.say && Math.random() < 0.5) setTimeout(() => his(r.say), 1300); finish(r, true); }, 1500); return; }
     if (st === 'air') { setTimeout(() => { his(line('air')); finish(r, true); }, 1200); return; }
-    if (st === 'coffee') { setTimeout(() => { his(r.do === 'coffee' ? line('wait') : line('coffee')); me.sending = false; }, 900); return; }
-    if (st === 'invent' && r.do !== 'coffee') { snd().play('ring', 0.5, P.pos()); setTimeout(() => { his(line('invent')); me.sending = false; }, 1600); return; }
+    if (st === 'coffee') { setTimeout(() => { if (r.do === 'coffee') his(line('wait')); else busy(r); me.sending = false; }, 900); return; }
+    if (st === 'invent' && r.do !== 'coffee') { snd().play('ring', 0.5, P.pos()); setTimeout(() => { if (r.say || ['where', 'doing'].includes(r.do)) busy(r); else his(line('invent')); me.sending = false; }, 1600); return; }
     if (st === 'call') { me.answer?.(r); return; }
     M.ask('call', { st, r }, true, 'call'); };
+  const busy = (r) => { if (r.say || ['where', 'doing'].includes(r.do)) reply(r); else { his(line('after')); finish(r, true); } }; // (his paws are full, not his mouth)
   const finish = (r, later) => { me.sending = false; if (later && ['go', 'come', 'coffee', 'tidy'].includes(r.do)) { if (r.do === 'coffee') { me.tests = r.tests; M.queue.unshift(['coffee', {}]); } else if (r.do === 'come') M.queue.unshift(['come', {}]); else if (r.act) M.queue.unshift([r.act, {}]); } };
   const { wait, face: turn, run, hop, jet, go, at, sit, eyeYaw, to } = M, A = M.acts;
   const HOLD = (f = 'Rest', o = {}) => at(f, { paws: [[-0.45, 1.0, 0.5], [0.28, 1.62, 0.78]], pitch: 0.32, ...o });
