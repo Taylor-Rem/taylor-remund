@@ -1,0 +1,8 @@
+# Studies
+
+Patch's studies by Astra (`hold-this/`, `meet-patch/`: films, Blender sources, contact sheets and notes, about 250 MB) are
+kept on the laptop and not in this public repository: in the main checkout's `studies/`, and committed whole on the local
+branch `checkpoint/2026-12-23-studies`. Their code is here, playable in development: `/dev/hold/`, `/dev/hold/one-more/`,
+`/dev/spring/`, `/dev/elbow/`, `/dev/flyer/`, `/dev/works/`.
+
+`evening/` is the guide and account of Patch's evening at the cabin, which became `/dev/cabin/`.

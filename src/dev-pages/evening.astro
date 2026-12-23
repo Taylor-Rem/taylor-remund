@@ -1,15 +1,7 @@
+---
+// The evening's old address (2026-12-23). The place moved to /dev/cabin/; the evening as first played is the tag first-evening-2026-12-23.
+---
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <meta name="robots" content="noindex" />
-  <title>An evening at the cabin</title>
-  <link rel="icon" href="data:," />
-</head>
-<body>
-  <canvas id="stage" aria-label="A timber cabin at dusk, snowing. Patch the raccoon lives here."></canvas>
-  <main id="ui"></main>
-  <script>import './evening/main.ts';</script>
-</body>
-</html>
+<html lang="en"><head><meta charset="utf-8" /><meta name="robots" content="noindex" /><title>The cabin</title>
+<script is:inline>location.replace(new URL('../cabin/' + location.search, location.href));</script></head>
+<body><a href="../cabin/">The cabin</a></body></html>
