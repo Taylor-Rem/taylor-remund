@@ -11,6 +11,8 @@ const here = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '');
 export default defineConfig({
   site: 'https://taylorremund.com',
   output: 'static',
+  // (evening study) a worktree with borrowed node_modules keeps its caches to itself
+  ...(process.env['EVENING_CACHE'] ? { cacheDir: process.env['EVENING_CACHE'] + '/astro' } : {}),
   outDir: 'dist',
   build: { format: 'directory' },
   // Astro 7 defaults to 'jsx' whitespace rules, which rewrite whitespace in
@@ -22,6 +24,7 @@ export default defineConfig({
   // Agent worktrees live under .claude/worktrees/ (git-ignored copies of the
   // project); the dev server must not watch or serve them.
   vite: {
+    ...(process.env['EVENING_CACHE'] ? { cacheDir: process.env['EVENING_CACHE'] + '/vite' } : {}),
     // Ignore THIS checkout's .claude/ (other agents' worktrees), by absolute path:
     // a '**/.claude/**' glob would also match a worktree's own files, since a
     // worktree lives under .claude/worktrees/, and its dev server would never reload.

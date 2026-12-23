@@ -1,0 +1,9 @@
+---
+import html from '../../../../studies/hold-this/one-more/index.html?raw';
+import movie from '../../../../studies/hold-this/one-more/One-more.mp4?url';
+import blend from '../../../../studies/hold-this/one-more/One-more.blend?url';
+import poster from '../../../../studies/hold-this/one-more/poster.jpg?url';
+const page = html.replaceAll('One-more.mp4',movie).replaceAll('One-more.blend',blend).replaceAll('poster.jpg',poster)
+  .replace('</section>', ' · <a href="../">Meet Patch in 3D</a></section>');
+---
+<Fragment set:html={page} />
