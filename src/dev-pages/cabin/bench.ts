@@ -42,6 +42,7 @@ export function bench(E, ui) {
   me.show = (what) => {
     me.card = what; if (what === null) { el.hidden = true; return; } el.replaceChildren(); el.hidden = false; el.className = '';
     if (what === 'all') {
+      el.classList.add('all');
       el.append(h('h2', '', 'In the drawers'), close()); const list = (name, items) => { if (!items.length) return; el.append(h('p', 'stamp', name)); const u = h('ul', 'index'); for (const i of items) { const b = h('button'), l = h('li'); b.append(h('b', '', i.title), h('span', '', i.sub ?? '')); b.onclick = () => me.show(i.tray ?? i); l.append(b); u.append(l); } el.append(u); };
       list('Taylor’s work · Kingsley Management Corporation', cards.filter((q) => q.kind === 'work').map((q) => (q.title === TRAYS[1].title ? TRAYS[1] : q))); list('Taylor’s own', cards.filter((q) => q.kind === 'own')); const a = h('a', '', 'The whole résumé'); a.href = SITE + '/resume/'; a.target = '_blank'; a.rel = 'noopener'; const n = h('nav'); n.append(a); el.append(n); el.scrollTop = 0; return; }
     const id = typeof what === 'number' ? what : what.tray ?? -1, k = id >= 0 ? TRAYS[id] : what; el.classList.add(k.kind);

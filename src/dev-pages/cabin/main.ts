@@ -99,6 +99,7 @@ pop($('#sky'), $('#skybox')); pop($('#try'), $('#trybox'));
 canvas.addEventListener('pointerdown', () => { if (!$('#skybox').hidden && innerWidth < 640) $('#sky').click(); });
 // the hour and the weather: the same control /dev/world/ has
 E.skies = mountSkyControl($('#skybox'), { set: (p) => { Object.assign(c.sky, p); c.outside.set(p); $('#sky').textContent = `${hourText(p.hour)} · ${p.weather}`; E.say('sky', p); } }, { ...c.sky });
+$('#skybox .skyc').insertAdjacentHTML('beforeend', '<p>Weather takes half a minute to come in.</p>');
 $('#wipe').onclick = () => { E.invent.forget(); E.hello.forget(); location.reload(); };
 bench(E, ui); $('#cards').onclick = () => E.bench.show(E.bench.card === 'all' ? null : 'all'); $('#t-bench').onchange = (e) => { E.bench.set(e.target.checked); if (e.target.checked && innerWidth < 640) $('#try').click(); }; if (q.has('bench')) { $('#t-bench').checked = true; E.bench.set(true); }
 $('#t-walk').onchange = (e) => E.walk.set(e.target.checked);
